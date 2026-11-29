@@ -1,0 +1,49 @@
+import { http, HttpResponse } from 'msw/http';
+import { errorResponse, rejectAnonymous } from '../responses.js';
+import { getMockAccount } from '../session.js';
+import { MOCK_STORES } from '@/map/storeCatalog.js';
+
+// CONTRACTS_API.md 「1」 상인회 방문 흐름(C20)의 목. 숫자 묶음은 5명 미만이면 숨긴다({ count: null, belowMinimum: true }).
+// 값은 화면 확인용 고정 예시(같은 가게 쌍은 늘 같은 값).
+
+const MIN_PEOPLE = 5;
+
+/** 고정 예시 숫자(0 · 1 ~ 4(숨김) · 5 이상이 섞이게) */
+function sampleCount(a, b, salt) {
+  // 목업 지도처럼 선이 20 ~ 30개쯤 되게 대부분은 0
+  const seed = (a * 7 + b * 13 + salt * 29) % 37;
+  if (seed < 30) return 0;
+  if (seed < 32) return 1 + (seed % 4);
+  return 5 + ((a + b + seed) * 7) % 40;
+}
+
+const group = (count) => (count > 0 && count < MIN_PEOPLE ? { count: null, belowMinimum: true } : { count, belowMinimum: false });
+
+function mockLinks() {
+  const links = [];
+  MOCK_STORES.forEach((from, i) => {
+    MOCK_STORES.forEach((to, j) => {
+      if (i === j) return;
+      const moves = sampleCount(i, j, 1);
+      const exposures = sampleCount(j, i, 2) * 3;
+      if (moves === 0 && exposures === 0) return;
+      links.push({ fromStoreId: from.id, toStoreId: to.id, moves: group(moves), exposures: group(exposures) });
+    });
+  });
+  return links;
+}
+
+export const analyticsHandlers = [
+  // GET /api/v1/association/visit-flows (C20) — 상인회만(자기 권역)
+  http.get('/api/v1/association/visit-flows', () => {
+    const blocked = rejectAnonymous();
+    if (blocked) return blocked;
+    if (getMockAccount().role !== 'association') return errorResponse(403, 'forbidden_role', '상인회만 볼 수 있어요.');
+    const links = mockLinks();
+    const top = links
+      .filter((link) => !link.moves.belowMinimum && link.moves.count > 0)
+      .sort((a, b) => b.moves.count - a.moves.count || a.fromStoreId.localeCompare(b.fromStoreId) || a.toStoreId.localeCompare(b.toStoreId))
+      .slice(0, 3);
+    return HttpResponse.json({ links, top });
+  }),
+];

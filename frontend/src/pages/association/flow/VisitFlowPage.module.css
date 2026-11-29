@@ -1,0 +1,208 @@
+/* 상인회 방문 흐름 — 확정 목업 AssocFlow.dc.html */
+.page {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 8px var(--layout-gutter) 24px;
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+.title {
+  margin: 8px 0 14px;
+  background: linear-gradient(100deg, #130a0d 0%, #523344 55%, #4a2347 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  font-size: 24px;
+  line-height: 30px;
+  font-weight: 800;
+  letter-spacing: -0.3px;
+}
+
+.cap {
+  margin: 8px 4px 0;
+  color: var(--color-ink-500);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.metrics {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  margin-bottom: 12px;
+  padding: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.55);
+}
+
+.metric {
+  min-height: 40px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--color-ink-600);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.metricOn {
+  background: #523344;
+  color: #fff;
+}
+
+.card {
+  padding: 10px;
+  border: 1px solid var(--color-surface-border);
+  border-radius: 24px;
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+}
+
+.map {
+  position: relative;
+  aspect-ratio: 330 / 163.1;
+  overflow: hidden;
+  border-radius: 18px;
+  background: #e1d4db;
+}
+
+.mapImage {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.mapVeil {
+  position: absolute;
+  inset: 0;
+  background: rgba(246, 244, 239, 0.22);
+}
+
+.mapLines {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/* 지도가 커져도 선 굵기는 목업(폭 330) 그대로 */
+.mapLines line {
+  vector-effect: non-scaling-stroke;
+}
+
+.baseLine {
+  stroke: #fff;
+  stroke-width: 0.5;
+  opacity: 0.35;
+}
+
+.flowLine {
+  stroke: #fff;
+  stroke-linecap: round;
+  opacity: 0.85;
+}
+
+.hiddenLine {
+  stroke: #fff;
+  stroke-linecap: round;
+  stroke-dasharray: 3 3;
+  opacity: 0.7;
+}
+
+.dot {
+  position: absolute;
+  width: 9px;
+  height: 9px;
+  margin: -4.5px 0 0 -4.5px;
+  border-radius: 50%;
+  background: #3f242a;
+  box-shadow:
+    0 0 0 2px #fff,
+    0 1px 4px rgba(19, 10, 13, 0.45);
+}
+
+.label {
+  position: absolute;
+  height: 18px;
+  margin-top: 15px;
+  padding: 0 6px;
+  transform: translate(-50%, -50%);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.88);
+  box-shadow:
+    inset 0 0 0 1px #cdbbc5,
+    0 2px 8px rgba(19, 10, 13, 0.22);
+  color: #130a0d;
+  font-size: 11px;
+  line-height: 18px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.legend {
+  margin: 12px 4px 0;
+  color: #574050;
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.sectionTitle {
+  margin: 24px 0 8px;
+  font-size: 18px;
+  line-height: 26px;
+  font-weight: 800;
+}
+
+.count {
+  color: var(--color-ink-500);
+  font-size: 14px;
+}
+
+.listCard {
+  padding: 4px 18px;
+  border-radius: 20px;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 0;
+  border-bottom: 1px solid #e4d9df;
+  font-size: 14px;
+}
+
+.row:last-child {
+  border-bottom: 0;
+}
+
+.rank {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #997b8c;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 24px;
+  text-align: center;
+}
+
+.rowName {
+  flex: 1;
+  min-width: 0;
+  font-weight: 700;
+}
+
+.hidden {
+  color: var(--color-ink-500);
+  font-weight: 700;
+}
