@@ -279,13 +279,40 @@ C2 ~ C21. 로그인 · 회원가입 · 역할 · 비회원 조회, 가게 가입
 #### `GET /api/v1/guest/reservations` — 내 비회원 예약 목록
 
 - 역할: 비회원 제한 세션만. 로그인 안 함 `401 unauthorized`, 계정 세션 `403 forbidden_role`.
-- 응답 `200`: `{ "items": [Reservation] }` — 그 전화번호의 (파기되지 않은) 비회원 예약 전체, 방문 일시가 늦은 것부터. 페이지 없음(비회원 한 명의 예약 수).
+- 응답 `200`: `{ "items": [Reservation + 취소 안내] }` — 그 전화번호의 (파기되지 않은) 비회원 예약 전체, 방문 일시가 늦은 것부터. 페이지 없음(비회원 한 명의 예약 수).
+  - 항목은 `Reservation`의 칸 그대로에 **`cancelable`**(지금 취소할 수 있는지: 신청 · 확정이고 가게 취소 마감 전) · **`refundIfCanceled`**(지금 취소하면 돌려받는 예약금, 취소할 수 없으면 `null`)를 더한 것. 회원 내 예약(D13)과 같은 뜻 · 같은 D6 규칙이다.
+  - 취소 · 변경은 아래 「비회원 취소 · 변경 (D6 · D8)」.
 
 #### 다른 기능이 제한 세션을 받는 법 (서버 내부)
 
 - 예약 변경 · 취소(D), 정식 코스 제안(3.1), 지도 추천의 '같은 날 제외'(3.1) 등 비회원 제한 세션을 받는 기능은 `@AuthenticationPrincipal GuestPrincipal`(또는 principal 타입 확인)으로 세션을 알아보고, 대상 예약이 `GuestSessionService.reservationIds(guest)` 안에 없으면 `404 not_found`(IDOR).
 - 제한 세션으로 새 로그인 필요 경로를 열려면 `SecurityConfig`의 비회원 허용 경로에 더한다(C 확인).
 - 예약 신청(D2)은 제한 세션에서도 비회원 신청이다(`GuestPrincipal`은 계정 이름이 없다).
+
+### 정보 공유 설정 (C11)
+
+상인회가 권역의 가게 간 공유 항목을 켜고 끈다(A-08, FR-CUS-06). 항목 값은 `CONTRACTS.md` 「3」 `shareItem`. 이름 · 연락처 · 방문한 가게 목록은 **항상 공유하는 필수 항목**이라 끌 수 없다(11-24 (5)). 가게(사장님)는 바꿀 수 없다.
+
+- 바꾼 값은 **그 뒤 예약**의 공유 동의 기록(C8, 예약 신청 단계 82)에 바로 쓰인다. 이미 남은 동의 기록은 바꾸지 않는다.
+- `gender_age_group`이 꺼진 권역에서는 추천(E, `RecommendationService`)이 회원의 성별 · 연령대를 쓰지 않는다. 다른 손님 방문 기록과 성별 · 연령대를 비교하는 것도 빠진다(FR-CUS-06 #1).
+- 다른 기능이 항목 공유 여부를 볼 때는 `ShareConsentService.isShared(regionId, item)`을 쓴다(서버 내부).
+- 공유 항목 `SharePolicyItem`: `{ "item": "gender_age_group", "enabled": true, "required": false }` — `required`가 `true`면 끌 수 없다.
+
+#### `GET /api/v1/association/share-policy` — 공유 설정 보기
+
+- 역할: 상인회(자기 권역). 사장님 · 손님은 `403 forbidden_role`.
+- 응답 `200`: `{ "items": [SharePolicyItem] }` — 6개, `name` · `phone` · `visited_stores` · `party_size` · `visit_datetime` · `gender_age_group` 순서. 처음에는 모두 켜짐.
+- 실패: `unauthorized` · `forbidden_role`
+
+#### `PUT /api/v1/association/share-policy/{item}` — 항목 하나 켜기 · 끄기
+
+- 역할: 상인회(자기 권역). `X-XSRF-TOKEN` 필요.
+- 요청: `{ "enabled": false }` (필수)
+- 응답 `200`: `GET`과 같은 전체 목록
+- 실패:
+  - `invalid` — 없는 항목 · `enabled` 없음
+  - `conflict` — 필수 항목을 끄려 함(FR-CUS-06 #2 · #3). 필수 항목을 켜는 요청은 그대로 `200`
+  - `unauthorized` · `forbidden_role` · `csrf_invalid`
 
 ### 알림 (C14)
 
@@ -359,6 +386,19 @@ C2 ~ C21. 로그인 · 회원가입 · 역할 · 비회원 조회, 가게 가입
 ### 방문 신고 (C23)
 
 회원의 '금액이 달라요'(금액 신고)와 '방문했어요'(미처리 신고)를 받아, 상인회가 사장님에게 확인을 요청하고 결과를 기록한다(FR-STL-08, 05-policy 「방문 금액 확인 · 신고」). 표는 `visit_report`, 값은 `CONTRACTS.md` 「3」 `visitReport.*`. 결과가 '맞음'인 뒤의 금액 정정 · 늦은 방문 처리는 D22 · D23이 한다.
+
+> **11-29 정책 변경 예정 — #334 (C24) · #335 (D25), 아직 구현 전.** 아래 본문은 지금 구현된 계약이다. 최종 필드 이름 · 상태 enum · 경로 · 에러는 각 이슈가 구현 PR에서 이 절과 `CONTRACTS.md` 「3」을 함께 고칠 때 정한다(기획 저장소 `docs/reviews/decision-meeting-2026-11-29.md`).
+> - 정한 것:
+>   - 신고하기 요청에서 `claimedAmount`를 뺀다(손님은 금액을 적지 않음).
+>   - 사장님은 답변과 확인 근거(텍스트)를 낸다. 기존 `ownerReply`를 넓힐지 근거 필드를 따로 둘지는 협의한다.
+>   - 상인회 결과 기록은 인정 · 불인정과, 인정이면 인정 금액(쿠폰 할인 전 방문 금액)을 받는다.
+>   - 불인정은 판정으로 끝난다. 인정은 금액 정정 · 늦은 방문 처리가 성공해야 끝난다. 지금처럼 결과 기록 즉시 `done`이 되지 않는다.
+>   - 사장님 무응답 · 근거 부족은 자동 인정하지 않는다.
+>   - 상인회 · 사장님 응답에 손님 이름 · 연락처를 넣지 않는 것은 그대로다.
+> - 변경 제안(협의 필요):
+>   - 상태: `received` · `owner_check_requested` · (인정 뒤) 조치 대기 · `done`. 이름 · 전이와 조치 실패 뒤 다시 처리하는 방법은 정해야 한다.
+>   - `VisitReport`에서 `claimedAmount`를 빼고, 확인 근거 · 인정 금액 · 조치 완료 시각을 더한다.
+>   - `unprocessedReportCount`에 '인정 후 조치 미완료'를 넣는다.
 
 - 상태: `received` 접수 → (상인회) `owner_check_requested` 사장님 확인 요청 → (상인회) `done` 처리 완료 + `result`(`valid` 맞음 · `invalid` 아님). 되돌리지 않는다. 허위 신고 페널티는 없다.
 - **그 달**: 신고된 예약의 시작 시각이 속한 달(운영 시간대 Asia/Seoul). 월 정산(D17)과 같은 기준이다. 그 달 정산이 확정되면 신고를 받지 않고, 처리 완료되지 않은 신고가 있으면 그 달을 확정할 수 없다(`unprocessedReportCount`).
@@ -434,6 +474,158 @@ C2 ~ C21. 로그인 · 회원가입 · 역할 · 비회원 조회, 가게 가입
 #### 서버 내부: `VisitReportService.hasValidReport(reservationId, type)` (D22 · D23이 씀)
 
 - 그 예약에 상인회가 '맞음'(`valid`)으로 기록한 그 종류 신고가 있으면 `true`. 금액 정정(D22)은 `"amount"`, 늦은 방문 처리(D23)는 `"not_processed"`로 확인하고, 없으면 거절한다(FR-STL-09 #4). 상수는 `VisitReport.TYPE_AMOUNT` · `VisitReport.TYPE_NOT_PROCESSED`.
+
+### 분석 공통: 5명 미만 숨김 (C20)
+
+- 상인회 화면(FR-ANL-03 · 05)과 사장님 손님 흐름(FR-ANL-02)의 묶음 숫자는 **고유 인원이 1 ~ 4명이면 숨긴다**. 응답 모양은 `{ "count": 12, "belowMinimum": false }`이고, 숨기면 `{ "count": null, "belowMinimum": true }`다. 화면은 `belowMinimum`이면 '5명 미만'으로 보여준다.
+- 0명(기록 없음)은 아무도 드러내지 않으므로 `count: 0`으로 준다.
+- 기준 5명은 정해진 값이다(`MinimumGroup.MIN_PEOPLE`). 사장님 세그먼트(FR-ANL-01)에는 쓰지 않는다.
+- 집계는 네이티브 SQL로 다른 도메인 표를 읽기만 한다. 응답에 손님 · 방문자 단위 값(ID 등)을 넣지 않는다.
+
+### 상인회 방문 흐름 (C20)
+
+#### `GET /api/v1/association/visit-flows` — 방문 흐름 (A-03)
+
+- 역할: 상인회(자기 권역). 사장님 · 손님은 `403 forbidden_role`.
+- 응답 `200`:
+
+  ```json
+  {
+    "links": [
+      { "fromStoreId": "3", "toStoreId": "7",
+        "moves": { "count": 12, "belowMinimum": false },
+        "exposures": { "count": null, "belowMinimum": true } }
+    ],
+    "top": [ /* links와 같은 모양, 최대 3개 */ ]
+  }
+  ```
+
+  - `links`: 참여 가게(승인 · 탈퇴 신청 중) 사이의 **방향 있는** 연결 중 이동이나 노출 기록이 있는 것만, 가게 ID 순. 기록이 없는 나머지 선은 화면이 가게 목록(`GET /api/v1/stores`)으로 그린다. 탈퇴한 가게가 낀 연결은 넣지 않는다(기록은 지우지 않음).
+  - `moves`(확인된 연계 방문 수, 선 굵기): 같은 손님이 **같은 날**(예약 시작 시각, Asia/Seoul) 두 가게를 **연달아 방문 처리**한 횟수. 날짜 · 순서 기준은 추천 실제 기록 점수(E6)와 같다. 한쪽이라도 취소 · 미방문이면 세지 않는다(FR-ANL-03 #2). 같은 가게를 연달아 간 것은 이동이 아니다. 고유 손님 수로 숨김을 정한다.
+  - `exposures`(추천 노출 수): `fromStoreId`를 기준 가게로 `toStoreId`를 추천 카드에 보여준 횟수(3.1 노출 기록). 고유 방문자 수로 숨김을 정한다. 확인된 이동과 따로 보여준다(FR-ANL-03 #4).
+  - `top`(인기 연결 TOP 3): 숨기지 않은 연결 중 `moves`가 많은 순(같으면 가게 ID 순), 최대 3개(FR-ANL-03 #3).
+- 기간은 전체다. 업종별 이동 비율 · 시간대별 예약(FR-ANL-08, 여유)은 이 API에 없다.
+- 실패: `unauthorized` · `forbidden_role`
+
+### 사장님 손님 흐름 (C17)
+
+#### `GET /api/v1/owner/customer-flows` — 우리 가게 손님 흐름 (O-07)
+
+- 역할: 사장님(`requireApprovedOwnStore`, 내 가게). 상인회 · 손님은 `403 forbidden_role`.
+- 응답 `200`:
+
+  ```json
+  {
+    "inbound":  [ { "storeId": "3", "storeName": "string", "moves": { "count": 6, "belowMinimum": false } } ],
+    "outbound": [ { "storeId": "7", "storeName": "string", "moves": { "count": null, "belowMinimum": true } } ]
+  }
+  ```
+
+  - `inbound`: 다른 가게에 들렀다가 같은 날 이어서 우리 가게에 온 이동. `outbound`: 우리 가게 뒤 같은 날 이어서 다른 가게로 간 이동. 이동 정의는 「상인회 방문 흐름 (C20)」의 `moves`와 같다.
+  - 다른 가게가 드러나므로 고유 손님 1 ~ 4명 묶음은 「분석 공통: 5명 미만 숨김」대로 숨긴다(FR-ANL-02 #1).
+  - 참여 가게(승인 · 탈퇴 신청 중)만, 기록이 있는 가게만. 순서는 보이는 묶음을 많은 순으로 먼저, 숨긴 묶음은 뒤에 가게 ID 순(숨긴 값의 크기가 순서로 드러나지 않게).
+  - 묶음 숫자만 준다. 손님 단위 값은 없다(FR-CUS-05). 기간은 전체.
+- 실패: `unauthorized` · `forbidden_role`
+
+### 사장님 세그먼트 분석 (C16)
+
+#### `GET /api/v1/owner/segments` — 우리 가게 세그먼트 (O-06)
+
+- 역할: 사장님(`requireApprovedOwnStore`, 내 가게). 상인회 · 손님은 `403 forbidden_role`.
+- 대상: 우리 가게를 한 번이라도 **방문 처리**한 손님(취소 · 신청은 세지 않음).
+- 기준(FR-ANL-01): 손님마다 '이용한 전체 가게 중 우리 가게를 이용한 비율' = 우리 가게 방문 처리 수 ÷ 권역 전체 방문 처리 수(탈퇴한 가게 방문도 포함). 이 비율로 네 묶음에 나눈다.
+
+  | `segment` | 비율 |
+  | --- | --- |
+  | `exclusive` 우리 가게만 | 100% |
+  | `mostly` 주로 우리 가게 | 50% 이상 100% 미만 |
+  | `sometimes` 가끔 | 25% 이상 50% 미만 |
+  | `rarely` 드물게 | 25% 미만 |
+
+  경계는 팀이 정한 값이다(`SegmentService.Segment`). 경계값은 위 구간에 든다(정확히 50%는 `mostly`).
+- 응답 `200`: `{ "totalCustomers": 7, "segments": [ { "segment": "exclusive", "customerCount": 3, "visitCount": 4 }, … ] }` — 네 묶음을 위 순서로 항상 준다(없으면 0).
+  - `customerCount`: 그 묶음 손님 수. `visitCount`: 그 묶음 손님들의 우리 가게 방문 처리 수.
+  - **5명 미만 숨김을 적용하지 않는다**(11-23 (2), FR-ANL-01 #1). 묶음 숫자만이고 다른 가게 이름 · 손님 단위 값은 없다.
+- 기간은 전체.
+- 실패: `unauthorized` · `forbidden_role`
+
+### 상인회 성공 지표 (C18)
+
+#### `GET /api/v1/association/success-metrics?month=2026-11` — 성공 지표 (A-01)
+
+- 역할: 상인회(세션 계정의 권역). 사장님 · 손님은 `403 forbidden_role`.
+- `month`(선택, `YYYY-MM`): 수수료 총액의 달. 없으면 서버 시각 기준 이번 달(운영 시간대). 수락률 · 재방문율은 전체 기간이다.
+- 응답 `200`:
+
+  ```json
+  {
+    "acceptance": { "shownProposals": 200, "acceptedProposals": 30, "rate": 0.15 },
+    "revisit": {
+      "revisitDays": 60,
+      "region": { "customers": 6, "revisitedCustomers": 2, "rate": 0.3333, "belowMinimum": false },
+      "stores": [ { "storeId": "1", "storeName": "…", "revisit": { "customers": null, "revisitedCustomers": null, "rate": null, "belowMinimum": true } } ]
+    },
+    "referralFee": { "month": "2026-11", "amount": 2000 }
+  }
+  ```
+
+- **코스 제안 수락률**(FR-ANL-06 #1 ~ #3)
+  - 분모 `shownProposals`: 권역 가게 예약에 표시된 정식 코스 제안 수(`course_proposal`, 같은 기준 예약 · 추천 가게 조합은 1건).
+  - 분자 `acceptedProposals`: 그중 코스 예약이 방문 처리되어 소개가 확정된(`referral_fee`가 있는) 제안 수. 한 제안으로 여러 예약이 확정돼도 1이다.
+  - `rate`: 분자 ÷ 분모(소수 넷째 자리, 0.15 = 15%). 분모가 0이면 `null`(표시하지 않음). 지도 추천 · 오늘의 코스 노출은 세지 않는다.
+- **재방문율**(FR-ANL-06 #4): 방문 처리된 손님 중 60일(`revisit_days` 설정값) 안에 다른 날짜에 다시 방문 처리된 손님의 비율이다.
+  - 날짜는 예약 시작 시각의 운영 시간대 날짜다. 같은 날 두 번은 재방문이 아니다. 간격이 정확히 60일이면 재방문이다.
+  - `region`은 권역 안 어느 가게든, `stores[].revisit`은 그 가게만 센다.
+  - `stores`: 참여 가게(승인 · 탈퇴 신청 중), 이름 순. 방문이 없으면 `0 · 0 · null`.
+  - 방문 손님이 1 ~ 4명이면 숫자를 모두 `null`로 숨기고 `belowMinimum: true`다(「분석 공통」).
+- **소개 수수료 총액**: 그 달(방문 처리된 달 = `settlement_month`)의 권역 소개 수수료 합계다. 금액 신고 정정 차액을 포함해 월 정산(A-04)과 같은 기준이다. 확정 여부와 관계없다.
+- 실패: `invalid`(`month` 형식) · `unauthorized` · `forbidden_role`
+
+### 상인회 가게 성과 비교 (C19)
+
+#### `GET /api/v1/association/store-performance` — 가게 성과 비교 (A-02)
+
+- 역할: 상인회(세션 계정의 권역). 사장님 · 손님은 `403 forbidden_role`.
+- 기간: 전체 기간(성공 지표 C18의 수락률 · 재방문율과 같다).
+- 응답 `200`:
+
+  ```json
+  {
+    "revisitDays": 60,
+    "stores": [
+      {
+        "storeId": "1",
+        "storeName": "…",
+        "reservations": {
+          "total": 51, "visited": 40, "canceled": 10, "cancelRate": 0.2,
+          "cancelRateByReason": { "customerCanceled": 0.12, "storeRejected": 0.06, "autoCanceled": 0.02 },
+          "belowMinimum": false
+        },
+        "referral": {
+          "sent": { "count": 5, "belowMinimum": false },
+          "received": { "count": null, "feePaid": null, "belowMinimum": true }
+        },
+        "revisit": { "customers": 10, "revisitedCustomers": 0, "rate": 0.0, "belowMinimum": false },
+        "acceptance": { "shownProposals": 10, "acceptedProposals": 0, "rate": 0.0 }
+      }
+    ]
+  }
+  ```
+
+- `stores`: 참여 가게(승인 · 탈퇴 신청 중), 이름 순.
+- **예약 · 방문 · 취소율**(FR-ANL-04 #1, FR-ANL-07 #1)
+  - `total`: 모든 상태의 예약 수. `visited`: 방문 처리된 예약 수. `canceled`: 취소된 예약 수.
+  - `cancelRate`: 취소 ÷ (방문 + 취소). 신청 · 확정 중인 예약은 결과가 정해지지 않아 분모에 넣지 않는다. 분모가 0이면 `null`.
+  - `cancelRateByReason`: 사유(`reservation.cancelReason`)별 취소 ÷ 같은 분모. 셋을 더하면 `cancelRate`다(반올림 차이는 있을 수 있다).
+  - 취소 건은 다른 지표(방문 · 재방문율 · 소개 · 수락)에 들지 않는다.
+- **소개 실적**: 확정된 소개(`referral_fee`, 예약 한 건당 1)만 센다.
+  - `sent.count`: 이 가게 예약에서 만든 코스 제안으로 확정된 소개 수(사장님 소개 실적 `sentCount`와 같은 기준).
+  - `received.count`: 이 가게가 받은 확정 소개 수. `received.feePaid`: 낸 수수료 합계(금액 신고 정정 차액 포함).
+  - 상대 가게는 내보내지 않는다.
+- **재방문율** `revisit`: C18 `stores[].revisit`과 같다.
+- **수락률** `acceptance`: C18 수락률을 이 가게 예약에 표시된 제안(기준 가게 = 이 가게)으로 나눈 값이다. 분모가 0이면 `rate: null`. 숨기지 않는다(제안 건수).
+- **5명 미만**(FR-ANL-04 #2, 「분석 공통」): 칸마다 고유 손님이 1 ~ 4명이면 그 칸의 숫자를 모두 `null`로 숨기고 `belowMinimum: true`다. 칸은 `reservations`(예약한 손님) · `sent`(소개된 손님) · `received`(받은 손님, `feePaid` 포함) · `revisit`(방문 손님)이다.
+- 실패: `unauthorized` · `forbidden_role`
 
 ## 2. 예약 · 잔액 · 수수료 · 정산 · 서버 시계 (담당 D)
 
@@ -585,13 +777,13 @@ D2 ~ D18. 예약 신청 · 상태 · 승인 · 취소 · 변경 · 코스 예약
 
 - 환불은 상태 변경 이벤트를 받은 예약금 환불(D10)이 같은 트랜잭션에서 한다. 회원은 잔액으로, 비회원은 전화번호 기록으로. 쿠폰 적용 취소(E) · 알림(C)도 같은 이벤트로.
 - 실패: `not_found` · `conflict`(신청 · 확정이 아님, 마감 지남) · `unauthorized` · `forbidden_role` · `csrf_invalid`
-- **비회원 취소:** 비회원 예약 조회 세션(C13)이 생기면 같은 서비스 `ReservationStateService.cancelByCustomer(customerId, reservationId)`를 부른다(규칙 · 응답 같음).
+- **비회원 취소:** `POST /api/v1/guest/reservations/{id}/cancel`(아래 「비회원 취소 · 변경」).
 
 ### 예약 변경 (D8)
 
 #### `POST /api/v1/reservations/{id}/change` — 회원 손님 예약 변경 (G-05, FR-RSV-07)
 
-- 역할: 회원 손님(내 예약). `X-XSRF-TOKEN` 필요. 비회원은 비회원 예약 조회 세션(C13)에서 같은 `ReservationStateService.requestChange`를 부른다.
+- 역할: 회원 손님(내 예약). `X-XSRF-TOKEN` 필요. 비회원은 `POST /api/v1/guest/reservations/{id}/change`(아래 「비회원 취소 · 변경」).
 - 요청: `{ "startAt": "2026-11-29T10:00:00Z", "partySize": 3 }` — 둘 중 하나 이상(바뀐 값이 없으면 `invalid`).
 - `confirmed`만, **가게 취소 마감 전까지**(기획 11-27). 새 시각 · 인원은 예약 신청과 같은 규칙(영업시간 · 휴무일 · 기간 · 자리 · 한 팀 최대 인원).
 - 결과: `status: "requested"`, 원래 `startAt` · `partySize`는 그대로, `pendingStartAt` · `pendingPartySize`에 바꿀 값(#1). 돈은 움직이지 않는다. 응답 `200`: `Reservation`.
@@ -607,6 +799,22 @@ D2 ~ D18. 예약 신청 · 상태 · 승인 · 취소 · 변경 · 코스 예약
 | 자동 거절(D7) | 원래 시각과 바뀐 시각 중 이른 쪽까지 승인이 없으면 변경만 거절, 원래 값 유지(#4) |
 
 같은 예약 ID라 적용된 쿠폰은 그대로다(05-policy).
+
+### 비회원 취소 · 변경 (D6 · D8, G-13)
+
+비회원 예약 조회 제한 세션(C13)에서만 쓴다. 규칙 · 요청 · 응답은 회원 경로와 같다. 대상 예약이 그 전화번호의 비회원 예약(`GuestSessionService.reservationIds`)이 아니면 `404 not_found`.
+
+#### `POST /api/v1/guest/reservations/{id}/cancel` — 비회원 취소
+
+- 역할: 비회원 제한 세션. `X-XSRF-TOKEN` 필요. 본문 없음.
+- 규칙 · 응답: 회원 취소(`POST /api/v1/reservations/{id}/cancel`)와 같다. 환불은 전화번호 기록(`wallet_tx.guest_phone`, `deposit_refunded`)으로 남는다.
+- 실패: `not_found` · `conflict` · `unauthorized`(세션 없음) · `forbidden_role`(계정 세션) · `csrf_invalid`
+
+#### `POST /api/v1/guest/reservations/{id}/change` — 비회원 예약 변경
+
+- 역할: 비회원 제한 세션. `X-XSRF-TOKEN` 필요.
+- 요청 · 규칙 · 응답: 회원 변경(`POST /api/v1/reservations/{id}/change`)과 같다. 비회원은 잔액이 없어 신청 때 잔액 확인을 하지 않고, 사장님이 승인할 때 차액을 전화번호 기록으로 남긴다.
+- 실패: `invalid` · `not_found` · `conflict` · `slot_unavailable` · `unauthorized` · `forbidden_role` · `csrf_invalid`
 
 ### 내 예약 · 코스 묶음 (D13)
 
@@ -795,7 +1003,7 @@ D2 ~ D18. 예약 신청 · 상태 · 승인 · 취소 · 변경 · 코스 예약
 | `auto_cancel` | `autoCancelDue()` | D4 |
 | `coupon_expiry` | `CouponExpiryService.expireDue()` | E14 |
 | `fund_budget_release` | `FundBudgetService.releaseDue()` | D20 |
-| (C12) | 비회원 정보 파기 — C가 자기 패키지에 `ScheduledJob` 빈을 하나 더하면 같이 돈다 | C12 |
+| `guest_purge` | 비회원 정보 파기(FR-CUS-07): 방문 기록이 있으면 마지막 방문 후 `guest_retention_months`개월, 없으면 마지막 예약 취소 후 `guest_no_visit_retention_days`일이 지난 비회원(신청 · 확정 예약이 남아 있으면 제외)의 이름 · 전화번호 · 사장님 메모 · 지연 입력 도착 시간을 지우고 `purged_at`을 남긴다. 예약 · 방문 기록과 성별 · 연령대는 남는다. 처리 건수 = 파기한 손님 수 | C12 |
 
 시연 시계(D18)를 바꾸면 그 자리에서 한 번 더 돈다(아래 「시연용 시각 조작」의 `jobs`). 테스트에서는 주기 실행을 끄고 `runAll()`을 직접 부른다.
 
@@ -821,6 +1029,21 @@ D2 ~ D18. 예약 신청 · 상태 · 승인 · 취소 · 변경 · 코스 예약
   - `not_found` — 없는 예약 · 다른 가게 예약
   - `conflict` — `confirmed`가 아님(신청 · 취소 · 이미 방문)
   - `unauthorized` · `forbidden_role` · `csrf_invalid`
+
+> **11-29 정책 변경 예정 — #335 (D25), 아직 구현 전.** 아래 두 경로(늦은 방문 처리 · 금액 정정)는 지금 구현된 사장님 계약이다(기획 저장소 `docs/reviews/decision-meeting-2026-11-29.md`).
+> - 정한 것:
+>   - 상인회가 인정한 신고는 상인회가 인정 금액으로 직접 금액 정정 · 늦은 방문 처리를 한다(대리 처리).
+>   - 72시간 기한 · 권한 전환은 없다.
+>   - 인정된 그 신고의 예약에만 할 수 있고, 다른 권역은 `404`.
+>   - 기존 수수료 · 차액 거래 · 쿠폰 복원 · 이벤트를 다시 쓴다.
+>   - 처리자 · 처리 시각 · 인정 근거 · 바뀌기 전후 금액을 남긴다.
+>   - 중복 조치 · 중복 거래와 부분 반영이 없어야 한다.
+>   - 확정된 달의 예약은 거절한다.
+>   - 성공하면 신고가 끝난다(#334).
+> - 변경 제안(협의 필요):
+>   - 상인회 경로 신설(예: `/api/v1/association/visit-reports/{reportId}/...`). 요청 금액은 인정 금액을 쓸지, 다시 받을지.
+>   - 이 사장님 경로를 유지할지, 인정 금액에 묶을지, 신고 뒤에는 상인회만 쓰게 할지.
+>   - 상인회와 사장님이 같은 신고를 동시에 처리하지 않게 하는 상태 계약.
 
 #### `POST /api/v1/owner/reservations/{id}/late-visit` — 늦은 방문 처리 (D23, FR-STL-09 #2 · #5, FR-RSV-02 #4, 11-25 (5))
 
@@ -932,6 +1155,18 @@ D2 ~ D18. 예약 신청 · 상태 · 승인 · 취소 · 변경 · 코스 예약
 - 실패: `invalid` · `unauthorized` · `forbidden_role`
 
 ### 상인회 월 정산 (D17)
+
+> **11-29 정책 변경 예정 — #335 (D25), 아직 구현 전.** 아래 본문의 `canConfirm` · 확정 시점은 지금 구현이다(기획 저장소 `docs/reviews/decision-meeting-2026-11-29.md`).
+> - 정한 것:
+>   - 확정은 Asia/Seoul 다음 달 8일 00:00부터다(1 ~ 7일은 신고 유예, 마감이 아님).
+>   - 판정 전 신고와, 인정 후 정정 · 늦은 방문 처리가 끝나지 않은 신고가 있으면 `conflict`.
+>   - 확정된 달은 신고 · 금액 정정 · 늦은 방문 처리를 모두 거절하고, 확정을 되돌리지 않는다.
+>   - 신고 접수와 확정이 동시에 와도 정합성을 지킨다.
+>   - 시각은 서버 시계로 판단한다.
+> - 변경 제안(협의 필요):
+>   - 응답에 확정 가능 시각(예: `confirmableAt`)을 더한다.
+>   - `unprocessedReportCount`의 범위를 넓힌다.
+>   - 아래 「정책에 따라 정한 것」의 '확정 시점' 행을 바꾼다.
 
 권역은 로그인한 상인회 계정으로 정한다. 가게 단위 묶음 숫자만, 손님 정보는 없다(FR-ANL-05). 정산 달 = 방문 처리된 달(D15). 방문 전에 취소된 예약은 수수료가 없어 자동으로 빠진다(FR-STL-05 #2). 공동 기금 잔액 · 내역은 `GET /api/v1/wallets/me`(D9, 상인회 = 기금).
 
@@ -1101,6 +1336,20 @@ E1 ~ E17. 추천 API(E7은 계산보다 계약을 먼저), 노출 · 코스 제�
   | `badge` | `visit_data` · `local_popular`(`CONTRACTS.md` 「3」). '지역 인기 가게' 안내 문구는 프론트 |
   | `reasonType` · `reasonText` | 근거 종류(`CONTRACTS.md` 「3」 추천)와 서버가 만든 문구. `distance`는 `local_popular`와만 나온다 |
   | `couponBenefit` | '예약 혜택' 배지 표시값. 진행 중인(중단되지 않은) 쿠폰 행사가 있고 총수량이 남았으면 `true`. 회원별 발급 가능 여부(30일 제한 등)는 쿠폰 API(E12)가 답한다 |
+
+> **11-29 정책 변경 예정 — #332 (E22) · #333 (A33), 아직 구현 전.** 위 「구현 기준」과 아래 응답은 지금 구현(통합 순위 · `rank` 전체 순위 · 묶음 3곳)이다(기획 저장소 `docs/reviews/decision-meeting-2026-11-29.md`).
+> - 정한 것:
+>   - 한 묶음은 방문 데이터 기반(`badge = visit_data`) 2곳 + 지역 인기 가게(`local_popular`) 1곳이 기본이다.
+>   - 방문 기반이 1곳이면 인기 최대 2곳, 없으면 인기 최대 3곳, 유효 후보가 3곳 미만이면 있는 만큼 보여준다.
+>   - 유형별 그룹으로 나누고 방문 데이터 기반을 먼저 둔다. 통합 1 ~ 3위 표현은 없앤다.
+>   - 같은 유형 안 순서는 지금 점수 순이다. 점수식 · 가중치 · 설정값은 그대로다.
+>   - 중복이 없고, 표시한 후보와 노출 기록이 같아야 한다.
+> - 변경 제안(협의 필요):
+>   - `rank`를 유형 안 순위로 바꿀지, 그룹 표현 필드를 둘지.
+>   - 인기 기반 후보가 모자랄 때 채우는 방법.
+>   - 유형별 리롤의 소진 · 순환과 `page` · `pageCount` 의미.
+>   - 노출 재요청과 의도한 리롤 기록을 구분하는 방법.
+>   - 정식 코스 제안(`CourseProposalService`가 같은 묶음 함수를 씀)과 집계 구분은 유지한다.
 
 ### `GET /api/v1/recommendations` — 지도 추천 조회
 
@@ -1407,6 +1656,7 @@ DB가 막지 않는 것(유형별 필수 칸, 확정 뒤 변경 금지, 중단�
 | 예약 신청 (회원 · 비회원) | C4 (#38) 신청 단계 20 「손님 식별」 | 손님을 정한 뒤 이 요청의 방문자를 그 손님에 잇는다 |
 | 로그아웃 | C2 (#24) | 방문자 쿠키를 지운다(`Max-Age=0`). 이후 탐색은 새 익명 방문자로 기록된다 |
 
+- C 쪽 호출 세 곳(로그인 · 신청 단계 20 · 로그아웃)은 **반영됨**(#307). 로그인은 회원(손님) 계정일 때만 잇는다(사장님 · 상인회는 손님이 없다).
 - E3가 `com.alleycrm.recommend.visitor.VisitorService`를 제공한다. 부르는 쪽은 손님 ID만 넘긴다: `linkCurrentBrowser(long customerId)`, `forgetCurrentBrowser()`. 쿠키를 읽고 쓰는 일은 E3가 현재 요청 · 응답에서 한다. 그래서 D2 신청 컨텍스트에 칸을 더하지 않는다.
 - 잇는 규칙:
   - 쿠키가 없거나 서버에 없는 ID면 아무것도 하지 않는다(이을 탐색 기록이 없다).
@@ -1520,6 +1770,20 @@ DB가 막지 않는 것(유형별 필수 칸, 확정 뒤 변경 금지, 중단�
   | `available` | 받을 수 있음 |
 
 - 실패: `forbidden_role` · `not_found`(없는 가게 · 승인 전 · 거절 · 탈퇴 가게)
+
+> **11-29 정책 변경 예정 — #330 (E21) · #331 (A32), 아직 구현 전.** 아래 다운로드 본문은 지금 구현(`exposureId` 필수)이다(기획 저장소 `docs/reviews/decision-meeting-2026-11-29.md`).
+> - 정한 것:
+>   - 로그인 회원은 추천 노출 없이도 대상 가게 기준으로 받는다.
+>   - `exposureId`는 실제 추천 카드를 거쳤을 때만 선택으로 보낸다. 보내면 지금처럼 그 요청자의 노출인지, 대상 가게와 맞는지 확인한다.
+>   - 일반 발급은 `source_base_store_id` · `source_exposure_id`를 비운다. 가짜 노출을 만들지 않는다.
+>   - 노출 기록 저장 실패가 일반 발급을 막지 않는다.
+>   - 30일 · 행사 · 총수량 · 원자성 제한은 두 경로가 같다.
+>   - 소개 · 수수료는 생기지 않는다.
+>   - 두 출처 칸은 이미 NULL 허용이라 스키마 변경은 필요 없어 보인다.
+> - 변경 제안(협의 필요):
+>   - 요청 본문은 대상 가게(예: `storeId`, 또는 `eventId`) + 선택 `exposureId`.
+>   - 잘못된 출처는 `404`로 할지 무시할지 등 에러 응답.
+>   - 쿠폰 상세 `GET /api/v1/coupon-offers/{storeId}`는 지금도 가게 기준이라 그대로 쓸 수 있다.
 
 ### `POST /api/v1/coupons` — 쿠폰 다운로드
 
