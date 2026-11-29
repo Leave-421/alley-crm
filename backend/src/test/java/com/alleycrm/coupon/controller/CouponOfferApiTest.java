@@ -420,18 +420,28 @@ class CouponOfferApiTest {
     }
 
     @Test
-    void 노출의_추천_가게가_가게_ID와_다르거나_남의_노출이면_404이고_발급_수가_그대로_FR_CPN_03_5() throws Exception {
+    void 가게_ID가_맞으면_노출이_다른_가게거나_남의_것이거나_없어도_출처_없이_발급한다_FR_CPN_03_5() throws Exception {
         long strangerVisitor = insert("INSERT INTO visitor (anon_id) VALUES ('" + UUID.randomUUID() + "')");
-        long toC = exposure(visitorId, storeA, storeC);
-        long strangers = exposure(strangerVisitor, storeA, storeB);
+        long eventC = fixedEvent(storeC, 10, 0, 7);
+        long eventA = fixedEvent(storeA, 10, 0, 7);
+        long[][] cases = {
+            {storeB, exposure(visitorId, storeA, storeC), eventB},       // 다른 가게를 추천한 내 노출
+            {storeC, exposure(strangerVisitor, storeA, storeC), eventC}, // 남의 노출
+            {storeA, 999999999L, eventA},                                 // 없는 노출
+        };
+        int exposuresBefore = exposureCount();
 
-        for (long exposure : new long[] {toC, strangers, 999999999L}) {
-            mvc.perform(downloadFrom(storeB, exposure).session(member))
-                    .andExpect(status().isNotFound())
-                    .andExpect(jsonPath("$.error.code").value("not_found"));
+        for (long[] c : cases) {
+            mvc.perform(downloadFrom(c[0], c[1]).session(member))
+                    .andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.storeId").value(String.valueOf(c[0])))
+                    .andExpect(jsonPath("$.eventId").value(String.valueOf(c[2])));
+            Map<String, Object> saved = jdbc.queryForMap(
+                    "SELECT * FROM coupon WHERE customer_id = ? AND target_store_id = ?", customerId, c[0]);
+            assertThat(saved.get("source_base_store_id")).isNull();
+            assertThat(saved.get("source_exposure_id")).isNull();
         }
-        assertThat(issuedCount(eventB)).isZero();
-        assertThat(couponCount()).isZero();
+        assertThat(exposureCount()).isEqualTo(exposuresBefore);
     }
 
     @Test

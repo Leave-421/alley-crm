@@ -76,8 +76,10 @@ public class CouponOfferService {
 
     /**
      * 쿠폰 다운로드(FR-CPN-03 · 04 · 10). {@code storeId} · {@code exposureId} 중 하나 이상이 온다(컨트롤러가 확인).
-     * {@code exposureId}가 있으면 이 요청자의 노출이어야 하고, {@code storeId}도 오면 그 노출의 추천 가게와 같아야 한다.
-     * 어긋나거나 대상 가게가 보이지 않으면 404, 발급 조건이 하나라도 어긋나면 409이고 아무것도 저장하지 않는다.
+     * 출처는 이 요청자의 노출이고 그 추천 가게가 대상 가게와 같을 때만 남긴다. {@code storeId}가 있으면 노출이 맞지 않아도
+     * (오래됨 · 남의 것 · 다른 가게 · 없음) 막지 않고 출처 없이 발급한다 — 노출 문제가 일반 발급을 막지 않는다(11-29, #331 합의).
+     * {@code exposureId}만 온 11-29 이전 요청은 대상 가게를 노출에서 정하므로 노출이 맞지 않으면 404다.
+     * 대상 가게가 보이지 않으면 404, 발급 조건이 하나라도 어긋나면 409이고 아무것도 저장하지 않는다.
      * 30일 · 행사 · 총수량 제한은 추천 경유든 일반 발급이든 같다.
      *
      * <p>원자 처리(3.4): 발급 수 조건부 UPDATE를 먼저 해서 행사 행을 잠근다. 같은 행사의 다운로드는 여기서 커밋까지
@@ -90,7 +92,10 @@ public class CouponOfferService {
         long customerId = customers.identifyMember(memberAccountId);
         ExposureSource source = exposureId == null ? null : records.findOwnedExposure(exposureId, customerId)
                 .filter(found -> storeId == null || found.recommendedStoreId() == storeId)
-                .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
+                .orElse(null);
+        if (storeId == null && source == null) {
+            throw new ApiException(ErrorCode.NOT_FOUND);
+        }
         long targetStoreId = source == null ? storeId : source.recommendedStoreId();
         TargetStore store = limits.findVisibleStore(targetStoreId)
                 .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
