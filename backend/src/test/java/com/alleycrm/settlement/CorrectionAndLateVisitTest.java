@@ -99,6 +99,17 @@ class CorrectionAndLateVisitTest {
                 .andExpect(jsonPath("$.totalFee").value(1600))
                 .andExpect(jsonPath("$.items[0].feeAmount").value(1200))
                 .andExpect(jsonPath("$.items[0].feeDifference").value(400));
+
+        // A-07: 기금 거래에 수수료를 낸 가게가 붙는다. 가게 지갑 응답에는 칸이 없다
+        mvc.perform(get("/api/v1/wallets/me/transactions").with(user("assoc")))
+                .andExpect(jsonPath("$.items[0].type").value("fee_difference_deposited"))
+                .andExpect(jsonPath("$.items[0].storeId").value(String.valueOf(storeB)))
+                .andExpect(jsonPath("$.items[0].storeName").value("B"))
+                .andExpect(jsonPath("$.items[1].type").value("fund_deposited"))
+                .andExpect(jsonPath("$.items[1].storeName").value("B"));
+        mvc.perform(get("/api/v1/wallets/me/transactions").with(user("ownerB")))
+                .andExpect(jsonPath("$.items[0].storeId").doesNotExist())
+                .andExpect(jsonPath("$.items[0].storeName").doesNotExist());
     }
 
     @Test

@@ -1227,6 +1227,7 @@ D2 ~ D18. 예약 신청 · 상태 · 승인 · 취소 · 변경 · 코스 예약
 - 역할: 위와 같음. 페이지네이션(공통 규칙), 최근 것부터.
 - 응답 `200`: 페이지 `items[]` = `{ "id": "string", "type": "charge", "amount": -1200, "reservationId": "string | null", "createdAt": "2026-11-27T01:00:00Z" }`
   - `type`: `CONTRACTS.md` 「3」 `walletTx.type`. `amount`: 들어오면 +, 나가면 −.
+  - **공동 기금(상인회)만** 예약에 묶인 거래(`fund_deposited` · `fee_difference_deposited` · `fee_difference_withdrawn`)에 `"storeId": "string"` · `"storeName": "B"`(수수료 · 수수료 차액을 낸 가게)를 더한다(A-07). 예약이 없는 거래(`fund_budget_*`)와 회원 · 가게 지갑 응답에는 이 칸이 없다.
 - 실패: `invalid`(page · size 범위) · `unauthorized`
 
 #### 서버 내부: `WalletService` (D10 · D6 · D15가 씀)
