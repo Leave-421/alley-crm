@@ -100,7 +100,8 @@ class StoreWithdrawalApiTest {
 
         mvc.perform(get("/api/v1/owner/store").session(login(ownerLogin))).andExpect(status().isOk());
         stores().andExpect(jsonPath("$.items[*].id").value(Matchers.hasItem(String.valueOf(storeId))));
-        slots().andExpect(status().isOk()).andExpect(jsonPath("$.acceptingReservations").value(true));
+        // 탈퇴 신청 뒤에는 새 예약만 받지 않는다(#329 협의, D25). 가게는 아직 탈퇴 상태가 아니다(#3)
+        slots().andExpect(status().isOk()).andExpect(jsonPath("$.acceptingReservations").value(false));
         mvc.perform(get("/api/v1/store-joins").param("status", "withdraw_requested").session(login(associationLogin)))
                 .andExpect(jsonPath("$.items[*].storeId").value(Matchers.contains(String.valueOf(storeId))));
     }
