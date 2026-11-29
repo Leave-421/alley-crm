@@ -4,7 +4,7 @@ import buttonStyles from '@/components/Button/Button.module.css';
 import { ApiError } from '@/api/client.js';
 import { AGE_GROUP_LABELS, GENDER_LABELS, GUEST_LIMITS, createReservation, getAvailableSlots } from '@/api/reservations.js';
 import { SESSION_STATUS, useSession } from '@/auth/session.js';
-import { MOCK_STORES } from '@/map/storeCatalog.js';
+import { useStores } from '@/map/useStores.js';
 import { couponBenefitText, getUsableCoupons } from '@/api/coupons.js';
 import ReserveDone from './ReserveDone.jsx';
 import { formatDateKey, formatSlotTime, serviceDateKey, upcomingDays } from './reserveTime.js';
@@ -47,7 +47,10 @@ function submitErrorMessage(error) {
 export default function ReservePage() {
   const { alley } = useParams();
   const [searchParams] = useSearchParams();
-  const store = MOCK_STORES.find((item) => item.id === searchParams.get('store'));
+  const { status, stores } = useStores();
+  // 가게 목록을 받은 뒤에 예약 흐름을 연다(그 전에 열면 '가게를 찾을 수 없어요'가 깜빡인다)
+  if (status === 'loading') return <main className={styles.page} />;
+  const store = stores.find((item) => item.id === searchParams.get('store'));
   // 가게 시트에서 날짜 · 시간을 골라 왔으면(`&at=UTC시각`, G-01) 그 날짜 · 시간을 고른 채로 연다
   const at = searchParams.get('at');
   return <ReserveFlow store={store} alley={alley} initialStartAt={at && !Number.isNaN(Date.parse(at)) ? at : null} />;
@@ -58,7 +61,7 @@ export default function ReservePage() {
  * course: 다음 코스일 때 { rootReservationId, rootStoreId, rootStartAt, proposalId | null } — 기준 예약을 보여주고,
  * 예약 가능 시간에 after(기준 시각)를 넣어 같은 날은 그보다 늦은 시간만 받으며, 신청에 courseRootId · courseProposalId를 싣는다.
  */
-export function ReserveFlow({ store, alley, course = null, initialStartAt = null }) {
+export function ReserveFlow({ store, alley, course = null, initialStartAt = null, rootStoreName = null }) {
   const { status, role, account } = useSession();
   const loggedIn = status === SESSION_STATUS.AUTHENTICATED;
   const isMember = loggedIn && role === 'customer';
@@ -175,7 +178,7 @@ export function ReserveFlow({ store, alley, course = null, initialStartAt = null
         <section className={`${styles.card} ${styles.rootCard}`} aria-label="기준 가게 예약">
           <span className={styles.label}>기준 가게 예약</span>
           <div className={styles.rootLine}>
-            <b>{MOCK_STORES.find((item) => item.id === course.rootStoreId)?.name ?? '기준 가게'}</b>
+            <b>{rootStoreName ?? '기준 가게'}</b>
             <span className={styles.num}>
               {formatDateKey(serviceDateKey(Date.parse(course.rootStartAt)))} {formatSlotTime(course.rootStartAt)}
             </span>

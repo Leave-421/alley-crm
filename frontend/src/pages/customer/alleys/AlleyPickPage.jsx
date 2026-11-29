@@ -1,7 +1,8 @@
 import { Link } from 'react-router';
 import buttonStyles from '@/components/Button/Button.module.css';
 import chip from '@/map/chip.module.css';
-import { ALLEY_LABELS, ALLEYS, MOCK_STORES } from '@/map/storeCatalog.js';
+import { ALLEY_LABELS, ALLEYS } from '@/map/storeCatalog.js';
+import { useStores } from '@/map/useStores.js';
 import streetFrontGate from './assets/street-front_gate.webp';
 import streetCenter from './assets/street-center.webp';
 import streetBackStreet from './assets/street-back_street.webp';
@@ -22,6 +23,7 @@ const ALLEY_CARDS = Object.freeze({
  * 골목은 권역 안의 표시 구역이라 권역을 고르는 화면이 아니다(FR-MAP-03).
  */
 export default function AlleyPickPage() {
+  const { stores } = useStores(); // 불러오는 동안 · 실패하면 가게 이름 없이 골목 카드만
   return (
     <main className={styles.page}>
       <span className={styles.badge}>1단계 · 골목 고르기</span>
@@ -31,7 +33,7 @@ export default function AlleyPickPage() {
       <div className={styles.grid}>
         {ALLEYS.map((alley) => {
           // 골목 화면과 같은 순서(지도 왼쪽부터)로 가게 이름을 보여준다
-          const inAlley = MOCK_STORES.filter((store) => store.alley === alley).sort((a, b) => (a.mapX ?? 0) - (b.mapX ?? 0));
+          const inAlley = stores.filter((store) => store.alley === alley).sort((a, b) => (a.mapX ?? 0) - (b.mapX ?? 0));
           const label = ALLEY_LABELS[alley];
           return (
             <section key={alley} className={styles.card} aria-labelledby={`alley-${alley}`}>

@@ -1,8 +1,7 @@
-// 가게 데이터 — CONTRACTS_API.md 「가게 목록 · 위치(C6)」 Store 모양을 그대로 따른다.
-// GET /api/v1/stores는 이미 merge됐지만 regionId를 손님 쪽에서 구할 방법이 아직 없어(권역 선택 없음, 손님 계정의
-// regionId는 항상 null, 공개 권역 조회 API 없음 — 팀 결정 전까지는 지어내지 않는다) 실제 연결을 미루고,
-// 시드(backend/src/main/resources/seed/region-stores.json)와 같은 값으로 mock을 둔다.
-// 실제 GET /stores 연결은 regionId 확보 방법이 정해진 뒤 후속 이슈에서 한다.
+// 가게 표시 도구(업종 · 골목 · 요일 글자, 영업시간 · 휴무일 문구)와 목업 서버용 시드 가게.
+// 화면의 가게 목록은 실제 API(GET /regions → GET /stores, map/useStores.js)에서 받는다 — 아래 MOCK_STORES를 화면에서 쓰지 않는다.
+// MOCK_STORES는 목업 서버(mocks/handlers)가 GET /stores 등으로 돌려주는 값이고, 시드
+// (backend/src/main/resources/seed/region-stores.json)와 같은 순서 · 값에 새 DB에서의 ID(1 ~ 15)를 붙였다.
 
 /** CONTRACTS.md 「3」 store.category */
 export const CATEGORY_LABELS = Object.freeze({
@@ -66,12 +65,12 @@ const SEED_STORES = [
   { code: 'S15', name: '실과 바늘', category: 'workshop', alley: 'back_street', mapX: 270, mapY: 190, address: '뒷길 24', openTime: '12:00', closeTime: '20:00', closedDays: ['wed'] },
 ];
 
-/** @type {ReadonlyArray<object>} CONTRACTS_API.md Store[] 모양의 mock. id는 시드 코드(S01 등)를 그대로 쓴다 */
+/** @type {ReadonlyArray<object>} 목업 서버의 Store[](CONTRACTS_API.md C6 모양). id는 시드 순서대로 '1' ~ '15', 권역 '1' */
 export const MOCK_STORES = Object.freeze(
-  SEED_STORES.map((s) =>
+  SEED_STORES.map((s, index) =>
     Object.freeze({
-      id: s.code,
-      regionId: 'mock-region',
+      id: String(index + 1),
+      regionId: '1',
       name: s.name,
       category: s.category,
       alley: s.alley,

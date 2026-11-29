@@ -11,24 +11,24 @@ const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
 const MOCK_MONTHS = {
   '2026-11': {
     stores: [
-      { storeId: '3', storeName: '골목카페', count: 2, totalFee: 3200, avgVisitAmount: 40000, couponCost: 5500 },
+      { storeId: '3', storeName: '든든한 백반', count: 2, totalFee: 3200, avgVisitAmount: 40000, couponCost: 5500 },
     ],
     reports: 0,
   },
   '2026-10': {
     stores: [
-      { storeId: '1', storeName: '골목 한식당', count: 3, totalFee: 3600, avgVisitAmount: 30000, couponCost: 0 },
-      { storeId: '3', storeName: '골목카페', count: 1, totalFee: 1000, avgVisitAmount: 25000, couponCost: 0 },
+      { storeId: '1', storeName: '아침볕 커피', count: 3, totalFee: 3600, avgVisitAmount: 30000, couponCost: 0 },
+      { storeId: '3', storeName: '든든한 백반', count: 1, totalFee: 1000, avgVisitAmount: 25000, couponCost: 0 },
     ],
     reports: 0,
     confirmedAt: '2026-11-01T01:30:00Z',
   },
   '2026-09': {
-    stores: [{ storeId: '2', storeName: '아침볕 커피', count: 2, totalFee: 1440, avgVisitAmount: 18000, couponCost: 3000 }],
+    stores: [{ storeId: '2', storeName: '연필깎는집', count: 2, totalFee: 1440, avgVisitAmount: 18000, couponCost: 3000 }],
     reports: 0,
   },
   '2026-08': {
-    stores: [{ storeId: '4', storeName: '달밤 주점', count: 1, totalFee: 2400, avgVisitAmount: 60000, couponCost: 0 }],
+    stores: [{ storeId: '4', storeName: '책갈피 서점', count: 1, totalFee: 2400, avgVisitAmount: 60000, couponCost: 0 }],
     reports: 1,
   },
 };

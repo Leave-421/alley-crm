@@ -74,12 +74,12 @@ function validate(body) {
 const DAY_MS = 86_400_000;
 const REDOWNLOAD_WAIT_MS = 30 * DAY_MS;
 const OFFER_EVENTS = Object.freeze({
-  S02: { benefitType: 'fixed_discount', discountAmount: 1000, conditions: '5,000원 이상 예약 시' },
-  S04: { benefitType: 'percent_discount', discountPercent: 10, maxDiscountAmount: 3000, conditions: null },
-  S07: { benefitType: 'fixed_discount', discountAmount: 2000, conditions: '2인 이상 방문 시' },
-  S10: { benefitType: 'service', serviceName: '포장 리본', conditions: null },
-  S12: { benefitType: 'fixed_discount', discountAmount: 3000, conditions: '2인 이상 방문 시' },
-  S14: { benefitType: 'service', serviceName: '감자튀김', conditions: '4인 이상 방문 시' },
+  '2': { benefitType: 'fixed_discount', discountAmount: 1000, conditions: '5,000원 이상 예약 시' },
+  '4': { benefitType: 'percent_discount', discountPercent: 10, maxDiscountAmount: 3000, conditions: null },
+  '7': { benefitType: 'fixed_discount', discountAmount: 2000, conditions: '2인 이상 방문 시' },
+  '10': { benefitType: 'service', serviceName: '포장 리본', conditions: null },
+  '12': { benefitType: 'fixed_discount', discountAmount: 3000, conditions: '2인 이상 방문 시' },
+  '14': { benefitType: 'service', serviceName: '감자튀김', conditions: '4인 이상 방문 시' },
 });
 
 /** 진행 중인 쿠폰 행사가 있는 목 가게인지(추천 카드 couponBenefit) */
@@ -129,7 +129,7 @@ export const couponHandlers = [
     if (account.role !== 'customer') return errorResponse(403, 'forbidden_role', '회원 손님만 받을 수 있어요.');
     const body = await info.request.json().catch(() => null);
     if (typeof body?.exposureId !== 'string' || !body.exposureId) return errorResponse(400, 'invalid', '추천 정보를 확인해 주세요.');
-    const storeId = /^ex-[0-9a-f]{8}-(S\d+)$/i.exec(body.exposureId)?.[1];
+    const storeId = /^ex-[0-9a-f]{8}-(\d+)$/i.exec(body.exposureId)?.[1];
     if (!storeId || !MOCK_STORES.some((store) => store.id === storeId)) return errorResponse(404, 'not_found', '추천 기록을 찾을 수 없어요.');
     const { event, downloadStatus } = couponStatusFor(account, storeId);
     if (downloadStatus !== 'available') return errorResponse(409, 'conflict', '지금은 이 쿠폰을 받을 수 없어요.');
