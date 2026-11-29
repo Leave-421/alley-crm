@@ -100,6 +100,38 @@ class CourseProposalApiTest {
     }
 
     @Test
+    void 지역_인기_가게가_있으면_공공데이터_출처와_기준_기간을_준다_NFR_10_2() throws Exception {
+        publicStats();
+
+        proposals(member, baseReservation, 0)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[*].badge").value(Matchers.everyItem(Matchers.is("local_popular"))))
+                .andExpect(jsonPath("$.publicData.source").value("서울시 상권분석서비스 추정매출-상권 (OA-15572)"))
+                .andExpect(jsonPath("$.publicData.period").value("2025년 4분기"));
+    }
+
+    @Test
+    void 제안할_가게가_없으면_빈_목록_묶음_0개이고_publicData는_null() throws Exception {
+        publicStats();
+        jdbc.update("UPDATE store SET business_status = 'paused' WHERE id IN (?, ?, ?)", dessert, pub, bookstore);
+
+        proposals(member, baseReservation, 0)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items").isEmpty())
+                .andExpect(jsonPath("$.pageCount").value(0))
+                .andExpect(jsonPath("$.publicData").value(Matchers.nullValue()));
+    }
+
+    /** 이 테스트 트랜잭션 안에서만 공공데이터 출처를 정해 둔다(끝나면 되돌아감). */
+    private void publicStats() {
+        jdbc.update("DELETE FROM public_stat");
+        jdbc.update("""
+                INSERT INTO public_stat (kind, category_to, value, source, period)
+                VALUES ('attractiveness', 'dessert', 0.6, '서울시 상권분석서비스 추정매출-상권 (OA-15572)', '2025년 4분기')
+                """);
+    }
+
+    @Test
     void 같은_날_제외는_기준_예약_날짜로_한다() throws Exception {
         reservation(memberCustomer, dessert, BASE_START_UTC.plusHours(2), "requested"); // 같은 KST 날짜
         reservation(memberCustomer, pub, BASE_START_UTC.plusDays(6), "confirmed"); // 다른 날
