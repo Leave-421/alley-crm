@@ -84,7 +84,8 @@ function useStoreRecommendations(storeId) {
   }, [current]);
 
   // 쿠폰 다운로드는 그 카드를 그렸을 때 받은 노출 ID로만 한다(3.4, FR-CPN-10)
-  const exposureIds = current && recorded?.displayId === current.displayId ? recorded.exposureIds : {};
+  // 추천을 못 불러왔으면(current.error) displayId가 없다 — 없는 값끼리 같다고 보면 안 된다(#339와 같은 실수)
+  const exposureIds = current?.displayId && recorded?.displayId === current.displayId ? recorded.exposureIds : {};
   return current ? { ...current, exposureIds } : null;
 }
 
