@@ -12,6 +12,7 @@ import OwnerReservationsPage from '@/pages/owner/reservations/OwnerReservationsP
 import SettlementPage from '@/pages/owner/settlement/SettlementPage.jsx';
 import NotificationsPage from '@/pages/notifications/NotificationsPage.jsx';
 import CustomerFlowPage from '@/pages/owner/flow/CustomerFlowPage.jsx';
+import ReferralFeesPage from '@/pages/owner/fees/ReferralFeesPage.jsx';
 
 // 사장님 영역(/owner). 담당 B가 children에 화면 경로를 더하고, 자리표시를 실제 화면으로 바꾼다.
 // A가 만드는 화면(알림함 O-10, 손님 흐름 O-07)은 A가 그 줄의 element만 바꾼다.
@@ -34,7 +35,7 @@ export const ownerRoutes = [
           { path: 'flow', element: <CustomerFlowPage /> }, // O-07 A22
           { path: 'settlement', handle: { title: '소개 · 정산' }, element: <SettlementPage /> }, // O-08 B14
           // O-15 건별 수수료 내역(A29). O-08 '건별 수수료 내역'의 진입 주소. A가 element만 바꾼다
-          { path: 'settlement/fees', handle: { title: '건별 수수료 내역' }, element: <PlaceholderPage screenId="O-15" title="건별 수수료 내역" /> },
+          { path: 'settlement/fees', handle: { title: '건별 수수료 내역' }, element: <ReferralFeesPage /> }, // O-15 A29
           { path: 'coupons', handle: { title: '쿠폰 설정' }, element: <CouponSettingsPage /> }, // O-09 B15
           { path: 'settings', handle: { title: '가게 · 예약 설정' }, element: <ReservationSettingsPage /> }, // O-03 B10, 진입은 O-01 '예약 운영 설정'
           { path: 'store', handle: { title: '가게 정보' }, element: <StoreInfoPage /> }, // O-12 B24, 진입은 O-01 · O-03 '가게 정보'
