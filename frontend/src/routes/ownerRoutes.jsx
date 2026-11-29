@@ -9,6 +9,7 @@ import PlaceholderPage from '@/pages/PlaceholderPage.jsx';
 import CouponSettingsPage from '@/pages/owner/coupon/CouponSettingsPage.jsx';
 import OwnerReportsPage from '@/pages/owner/reports/OwnerReportsPage.jsx';
 import OwnerReservationsPage from '@/pages/owner/reservations/OwnerReservationsPage.jsx';
+import OwnerReservationDetailPage from '@/pages/owner/reservation-detail/OwnerReservationDetailPage.jsx';
 import SettlementPage from '@/pages/owner/settlement/SettlementPage.jsx';
 import NotificationsPage from '@/pages/notifications/NotificationsPage.jsx';
 import CustomerFlowPage from '@/pages/owner/flow/CustomerFlowPage.jsx';
@@ -31,6 +32,8 @@ export const ownerRoutes = [
         ),
         children: [
           { index: true, handle: { title: '예약 관리' }, element: <OwnerReservationsPage /> }, // O-01 B6
+          // O-13 예약 상세(A27). O-01 예약 카드의 '상세 보기'에서 진입
+          { path: 'reservations/:reservationId', handle: { title: '예약 상세' }, element: <OwnerReservationDetailPage /> },
           { path: 'customers', element: <PlaceholderPage screenId="O-04" title="고객 목록" /> },
           { path: 'flow', element: <CustomerFlowPage /> }, // O-07 A22
           { path: 'settlement', handle: { title: '소개 · 정산' }, element: <SettlementPage /> }, // O-08 B14
