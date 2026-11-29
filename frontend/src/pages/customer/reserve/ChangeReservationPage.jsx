@@ -2,8 +2,10 @@ import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import buttonStyles from '@/components/Button/Button.module.css';
 import { ApiError } from '@/api/client.js';
+import { changeGuestReservation, getGuestReservations } from '@/api/guest.js';
 import { changeReservation, getAvailableSlots, getMyReservations } from '@/api/reservations.js';
 import { SESSION_STATUS, useSession } from '@/auth/session.js';
+import { useStores } from '@/map/useStores.js';
 import { formatDateKey, formatSlotTime, serviceDateKey, upcomingDays } from './reserveTime.js';
 import styles from './ReservePage.module.css';
 
@@ -27,55 +29,76 @@ function changeErrorMessage(error) {
   }
 }
 
+/** 회원 · 비회원이 다른 것: 예약을 읽는 곳 · 변경 요청 · 돌아갈 화면 */
+const MODES = Object.freeze({
+  member: {
+    load: () => getMyReservations().then((data) => data.items.flatMap((group) => group.reservations)),
+    submit: changeReservation,
+    backTo: '/reservations',
+    backLabel: '내 예약 보기',
+  },
+  guest: {
+    load: () => getGuestReservations().then((data) => data.items),
+    submit: changeGuestReservation,
+    backTo: '/guest-reservation',
+    backLabel: '비회원 예약 조회로',
+  },
+});
+
 /**
- * 예약 변경(G-05, 회원). 내 예약(G-04)의 '변경'에서 들어온다. 새 일시 · 인원을 고르면 변경 요청을 보내고,
- * 예약은 다시 '신청'이 되어 사장님 승인을 기다린다(거절되면 원래 예약 유지). 인원이 바뀌면 예약금 차액은 승인될 때 정산된다.
+ * 예약 변경(G-05). 회원은 내 예약(G-04), 비회원은 비회원 예약 조회(G-13, guest)의 '변경'에서 들어온다. 새 일시 · 인원을 고르면
+ * 변경 요청을 보내고, 예약은 다시 '신청'이 되어 사장님 승인을 기다린다(거절되면 원래 예약 유지). 인원이 바뀌면 예약금 차액은 승인될 때 정산된다.
+ * 비회원 제한 세션은 앱 세션에 '로그인 안 함'으로 보여서, 비회원은 세션 대신 서버 응답(401 · 403)으로 들어왔는지 본다.
  */
-export default function ChangeReservationPage() {
+export default function ChangeReservationPage({ guest = false }) {
   const { reservationId } = useParams();
   const { status, role } = useSession();
-  const isMember = status === SESSION_STATUS.AUTHENTICATED && role === 'customer';
+  const mode = guest ? MODES.guest : MODES.member;
+  const allowed = guest || (status === SESSION_STATUS.AUTHENTICATED && role === 'customer');
+  const { stores } = useStores();
   const [loaded, setLoaded] = useState(null); // { reservation | null } | { error }
 
   useEffect(() => {
-    if (!isMember) return undefined;
+    if (!allowed) return undefined;
     let active = true;
-    getMyReservations()
-      .then((data) => {
-        const reservation = data.items.flatMap((group) => group.reservations).find((item) => item.id === reservationId) ?? null;
-        if (active) setLoaded({ reservation });
-      })
+    mode
+      .load()
+      .then((items) => active && setLoaded({ reservation: items.find((item) => item.id === reservationId) ?? null }))
       .catch((error) => active && setLoaded({ error }));
     return () => {
       active = false;
     };
-  }, [isMember, reservationId]);
+  }, [allowed, mode, reservationId]);
 
-  if (status === SESSION_STATUS.LOADING || (isMember && !loaded)) return <main className={styles.page} />;
+  if ((!guest && status === SESSION_STATUS.LOADING) || (allowed && !loaded)) return <main className={styles.page} />;
 
-  const reservation = loaded?.reservation;
+  const found = loaded?.reservation;
+  // 비회원 목록(C13)에는 가게 이름이 없어 가게 목록(GET /stores)에서 찾는다
+  const reservation = found ? { ...found, storeName: found.storeName || stores.find((store) => store.id === found.storeId)?.name || '가게' } : null;
   // 변경은 확정 예약만, 가게 취소 마감 전까지(취소 가능 여부와 같은 기한), 이미 변경 대기 중이면 불가(D8)
   const changeable = reservation && reservation.status === 'confirmed' && reservation.cancelable && !reservation.pendingStartAt && !reservation.pendingPartySize;
-  if (!isMember || !changeable) {
+  if (!allowed || !changeable) {
+    const loginExpired = loaded?.error instanceof ApiError && (loaded.error.status === 401 || loaded.error.status === 403);
     let message = '로그인하면 내 예약을 변경할 수 있어요.';
-    if (isMember && loaded?.error) message = '예약을 불러오지 못했어요. 잠시 뒤 다시 열어 주세요.';
-    else if (isMember && !reservation) message = '예약을 찾을 수 없어요.';
-    else if (isMember) message = '이 예약은 지금 변경할 수 없어요. 확정된 예약만, 가게 취소 마감 전까지 변경할 수 있어요.';
+    if (guest && loginExpired) message = '비회원 예약 조회로 다시 들어와 주세요.';
+    else if (allowed && loaded?.error) message = '예약을 불러오지 못했어요. 잠시 뒤 다시 열어 주세요.';
+    else if (allowed && !reservation) message = '예약을 찾을 수 없어요.';
+    else if (allowed) message = '이 예약은 지금 변경할 수 없어요. 확정된 예약만, 가게 취소 마감 전까지 변경할 수 있어요.';
     return (
       <main className={styles.page}>
         <section className={styles.card}>
           <p className={styles.notice}>{message}</p>
-          <Link to="/reservations" className={`${buttonStyles.button} ${buttonStyles.secondary} ${styles.linkButton}`}>
-            내 예약 보기
+          <Link to={mode.backTo} className={`${buttonStyles.button} ${buttonStyles.secondary} ${styles.linkButton}`}>
+            {mode.backLabel}
           </Link>
         </section>
       </main>
     );
   }
-  return <ChangeForm reservation={reservation} />;
+  return <ChangeForm reservation={reservation} mode={mode} />;
 }
 
-function ChangeForm({ reservation }) {
+function ChangeForm({ reservation, mode }) {
   const [days] = useState(() => upcomingDays(DATE_CHOICES));
   const [dateKey, setDateKey] = useState(() => {
     const original = serviceDateKey(Date.parse(reservation.startAt));
@@ -124,8 +147,8 @@ function ChangeForm({ reservation }) {
           <span className={`${styles.badge} ${styles.statusBadge}`}>가게 확인 대기</span>
         </section>
         <div className={styles.info}>가게가 확인하면 알림으로 알려드려요. 거절되면 원래 예약({whenText(reservation.startAt, reservation.partySize)})이 그대로 유지돼요.</div>
-        <Link to="/reservations" className={`${buttonStyles.button} ${buttonStyles.primary} ${buttonStyles.block} ${styles.linkButton}`}>
-          내 예약 보기
+        <Link to={mode.backTo} className={`${buttonStyles.button} ${buttonStyles.primary} ${buttonStyles.block} ${styles.linkButton}`}>
+          {mode.backLabel}
         </Link>
       </main>
     );
@@ -148,7 +171,7 @@ function ChangeForm({ reservation }) {
     setSubmitting(true);
     setSubmitError(null);
     try {
-      setResult(await changeReservation(reservation.id, { startAt: timeChanged ? slotStartAt : null, partySize: partyChanged ? party : null }));
+      setResult(await mode.submit(reservation.id, { startAt: timeChanged ? slotStartAt : null, partySize: partyChanged ? party : null }));
     } catch (error) {
       setSubmitError(error);
       if (error instanceof ApiError && error.code === 'slot_unavailable') {

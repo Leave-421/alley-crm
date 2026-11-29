@@ -3,7 +3,7 @@ import { Link } from 'react-router';
 import buttonStyles from '@/components/Button/Button.module.css';
 import { logout } from '@/api/auth.js';
 import { ApiError } from '@/api/client.js';
-import { getGuestReservations, guestLookup } from '@/api/guest.js';
+import { cancelGuestReservation, getGuestReservations, guestLookup } from '@/api/guest.js';
 import { getNotifications } from '@/api/notifications.js';
 import { CANCEL_REASON_LABELS, RESERVATION_STATUS_LABELS } from '@/api/reservations.js';
 import { ANONYMOUS_SESSION, useSession } from '@/auth/session.js';
@@ -11,6 +11,7 @@ import { CATEGORY_LABELS } from '@/map/storeCatalog.js';
 import { useStores } from '@/map/useStores.js';
 import { formatDateKey, formatSlotTime, serviceDateKey } from '../reserve/reserveTime.js';
 import formStyles from '../reserve/ReservePage.module.css';
+import ReservationActions from '../trips/ReservationActions.jsx';
 import styles from '../trips/MyReservationsPage.module.css';
 
 const RESERVATION_NO_LENGTH = 8;
@@ -70,7 +71,7 @@ export default function GuestReservationPage() {
       />
     );
   }
-  return <GuestReservations items={view.items} unread={view.unread} onLeave={leave} />;
+  return <GuestReservations items={view.items} unread={view.unread} onLeave={leave} onChanged={() => setReloadCount((count) => count + 1)} />;
 }
 
 function LookupForm({ onEntered }) {
@@ -143,7 +144,7 @@ function LookupForm({ onEntered }) {
   );
 }
 
-function GuestReservations({ items, unread, onLeave }) {
+function GuestReservations({ items, unread, onLeave, onChanged }) {
   const [nowMs] = useState(() => Date.now());
   const upcoming = items.filter((r) => isUpcoming(r, nowMs)).reverse(); // 서버는 늦은 것부터 → 예정은 가까운 것부터
   const past = items.filter((r) => !isUpcoming(r, nowMs));
@@ -165,7 +166,7 @@ function GuestReservations({ items, unread, onLeave }) {
       <h2 className={styles.guestSection}>예정 {upcoming.length}</h2>
       {upcoming.length === 0 && <p className={styles.cap}>예정된 예약이 없어요.</p>}
       {upcoming.map((reservation) => (
-        <GuestReservationCard key={reservation.id} reservation={reservation} upcoming />
+        <GuestReservationCard key={reservation.id} reservation={reservation} upcoming onChanged={onChanged} />
       ))}
 
       <h2 className={styles.guestSection}>지난 {past.length}</h2>
@@ -185,7 +186,7 @@ function statusText(reservation) {
 }
 
 /** 예약 한 건(G-04와 같은 요소): 날짜 · 시각 · 가게 · 업종 · 인원 · 상태 · 예약번호, 변경 대기 표시, 변경 · 취소 */
-function GuestReservationCard({ reservation, upcoming = false }) {
+function GuestReservationCard({ reservation, upcoming = false, onChanged }) {
   const { stores } = useStores(); // Reservation에 가게 이름이 없어 가게 목록에서 찾는다
   const store = stores.find((item) => item.id === reservation.storeId);
   const badgeClass = [styles.status, reservation.status === 'canceled' && styles.statusCanceled, reservation.status === 'visited' && styles.statusVisited]
@@ -213,22 +214,17 @@ function GuestReservationCard({ reservation, upcoming = false }) {
         <p className={styles.note}>
           변경 요청 중 · 원래 {formatSlotTime(reservation.startAt)} {reservation.partySize}명 → 바꾼{' '}
           {formatDateKey(serviceDateKey(Date.parse(reservation.pendingStartAt ?? reservation.startAt)))} {formatSlotTime(reservation.pendingStartAt ?? reservation.startAt)}{' '}
-          {reservation.pendingPartySize ?? reservation.partySize}명 · 사장님 승인을 기다려요.
+          {reservation.pendingPartySize ?? reservation.partySize}명 · 사장님 승인을 기다려요. 거절되면 원래 예약이 유지돼요.
         </p>
       )}
       {upcoming && (
-        <div className={styles.actions}>
-          {/* ponytail: 비회원 변경 · 취소 API 경로가 계약(C13 · D6 · D8)에 아직 없어 버튼만 둔다. 경로가 생기면 G-04처럼 붙인다 */}
-          <p className={styles.cap}>비회원 예약의 변경 · 취소는 준비 중이에요.</p>
-          <div className={styles.actionButtons}>
-            <button type="button" className={styles.actionButton} disabled>
-              변경
-            </button>
-            <button type="button" className={styles.actionButton} disabled>
-              취소
-            </button>
-          </div>
-        </div>
+        <ReservationActions
+          reservation={reservation}
+          storeName={store?.name ?? '이 가게'}
+          onChanged={onChanged}
+          cancel={cancelGuestReservation}
+          changeTo={`/guest-reservation/${encodeURIComponent(reservation.id)}/change`}
+        />
       )}
     </article>
   );
