@@ -158,7 +158,8 @@ export default function StoreSheet({ store, alley, alleyLabel, building, scale, 
   const [planCleared, setPlanCleared] = useState(false);
   const priorPlan = store && !planCleared ? (upcoming.find((r) => r.storeId !== store.id) ?? null) : null;
   const [pickedSlot, setPickedSlot] = useState(null); // { storeId, startAt } — 시트에서 고른 시각
-  const picked = pickedSlot?.storeId === store?.id ? pickedSlot.startAt : null;
+  // 가게를 고르지 않은 골목(store 없음)에서는 고른 시각도 없다 — 둘 다 없을 때 같다고 보면 안 된다
+  const picked = store && pickedSlot?.storeId === store.id ? pickedSlot.startAt : null;
 
   const [dragY, setDragY] = useState(null);
   const dragRef = useRef(null);
