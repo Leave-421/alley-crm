@@ -6,6 +6,7 @@ import { AGE_GROUP_LABELS, GENDER_LABELS, GUEST_LIMITS, createReservation, getAv
 import { SESSION_STATUS, useSession } from '@/auth/session.js';
 import { useStores } from '@/map/useStores.js';
 import { couponBenefitText, getUsableCoupons } from '@/api/coupons.js';
+import { getMyWallet } from '@/api/settlement.js';
 import ReserveDone from './ReserveDone.jsx';
 import { formatDateKey, formatSlotTime, serviceDateKey, upcomingDays } from './reserveTime.js';
 import styles from './ReservePage.module.css';
@@ -81,6 +82,7 @@ export function ReserveFlow({ store, alley, course = null, initialStartAt = null
   const [result, setResult] = useState(null);
   const [coupons, setCoupons] = useState(null); // 회원의 이 가게 사용 가능한 쿠폰 { data } | { error }
   const [couponId, setCouponId] = useState(null); // 기본값 '적용 안 함', 자동 선택 없음(FR-CPN-06)
+  const [wallet, setWallet] = useState(null); // 회원 가상 잔액 { data: { balance } } | { error }
   const rootStartAt = course?.rootStartAt ?? null;
 
   useEffect(() => {
@@ -105,6 +107,18 @@ export function ReserveFlow({ store, alley, course = null, initialStartAt = null
       active = false;
     };
   }, [store, isMember]);
+
+  // 회원의 가상 잔액(D9): 예약금을 낸 뒤 잔액을 미리 보여주고, 모자라면 신청 전에 충전 안내(FR-RSV-08)
+  useEffect(() => {
+    if (!isMember) return undefined;
+    let active = true;
+    getMyWallet()
+      .then((data) => active && setWallet({ data }))
+      .catch((error) => active && setWallet({ error }));
+    return () => {
+      active = false;
+    };
+  }, [isMember]);
 
   if (!store) {
     return (
@@ -131,12 +145,15 @@ export function ReserveFlow({ store, alley, course = null, initialStartAt = null
   const guestNameOk = guest.name.trim().length >= 1 && guest.name.trim().length <= GUEST_LIMITS.nameMaxLength;
   const guestPhoneOk = GUEST_LIMITS.phonePattern.test(guest.phone);
   const slotOk = Boolean(slotStartAt && slotsData?.slots.some((slot) => slot.startAt === slotStartAt && slot.available));
+  const balance = isMember ? (wallet?.data?.balance ?? null) : null;
+  const balanceShort = balance !== null && deposit > 0 && balance < deposit;
 
   let blockedReason = null;
   if (loggedIn && !isMember) blockedReason = '손님 계정으로만 예약할 수 있어요';
   else if (!slotOk) blockedReason = '시간을 선택해 주세요';
   else if (overMax) blockedReason = `한 팀 최대 ${maxParty}명까지 예약할 수 있어요`;
   else if (!isMember && (!guestNameOk || !guestPhoneOk)) blockedReason = '이름과 전화번호를 입력해 주세요';
+  else if (balanceShort) blockedReason = '가상 잔액이 예약금보다 적어요. 마이에서 충전한 뒤 신청해 주세요';
   else if (!consent) blockedReason = '가게 간 정보 공유 동의가 필요해요';
 
   function pickDate(key) {
@@ -387,9 +404,28 @@ export function ReserveFlow({ store, alley, course = null, initialStartAt = null
                 <b>시연 합계</b>
                 <b className={styles.total}>{deposit.toLocaleString('ko-KR')}원</b>
               </div>
+              {balance !== null && (
+                <>
+                  <div className={styles.sumRow}>
+                    <span className={styles.muted}>내 가상 잔액</span>
+                    <b>{balance.toLocaleString('ko-KR')}원</b>
+                  </div>
+                  <div className={styles.sumRow}>
+                    <span className={styles.muted}>예약 뒤 잔액</span>
+                    <b className={balanceShort ? styles.shortBalance : undefined}>{balanceShort ? '모자라요' : `${(balance - deposit).toLocaleString('ko-KR')}원`}</b>
+                  </div>
+                  {balanceShort && (
+                    <Link to="/my" className={styles.errorLink}>
+                      마이에서 충전하기 · {(deposit - balance).toLocaleString('ko-KR')}원 이상
+                    </Link>
+                  )}
+                </>
+              )}
+              {isMember && wallet?.error && <p className={styles.cap}>가상 잔액을 불러오지 못했어요. 신청할 때 잔액을 다시 확인해요.</p>}
             </section>
           )}
-          <p className={styles.cap}>예약 24시간 전까지 취소하면 100% 환불 · 그 뒤 마감 전까지는 가게가 정한 비율만큼 · 실제 결제는 발생하지 않아요.</p>
+          {/* 예약금이 없는 가게는 예약금 · 환불 안내를 생략한다(#59) */}
+          {deposit > 0 && <p className={styles.cap}>예약 24시간 전까지 취소하면 100% 환불 · 그 뒤 마감 전까지는 가게가 정한 비율만큼 · 실제 결제는 발생하지 않아요.</p>}
 
           {submitError && (
             <div className={styles.error} role="alert">
