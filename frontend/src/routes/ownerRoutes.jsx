@@ -9,10 +9,10 @@ import PlaceholderPage from '@/pages/PlaceholderPage.jsx';
 import CouponSettingsPage from '@/pages/owner/coupon/CouponSettingsPage.jsx';
 import OwnerReportsPage from '@/pages/owner/reports/OwnerReportsPage.jsx';
 import OwnerReservationsPage from '@/pages/owner/reservations/OwnerReservationsPage.jsx';
+import OwnerReservationDetailPage from '@/pages/owner/reservation-detail/OwnerReservationDetailPage.jsx';
 import SettlementPage from '@/pages/owner/settlement/SettlementPage.jsx';
 import NotificationsPage from '@/pages/notifications/NotificationsPage.jsx';
 import CustomerFlowPage from '@/pages/owner/flow/CustomerFlowPage.jsx';
-import OwnerReservationDetailPage from '@/pages/owner/reservation-detail/OwnerReservationDetailPage.jsx';
 
 // 사장님 영역(/owner). 담당 B가 children에 화면 경로를 더하고, 자리표시를 실제 화면으로 바꾼다.
 // A가 만드는 화면(알림함 O-10, 손님 흐름 O-07)은 A가 그 줄의 element만 바꾼다.
