@@ -1,4 +1,5 @@
 import { useId, useState } from 'react';
+import { Link } from 'react-router';
 import { ApiError } from '@/api/client.js';
 import {
   CANCEL_REASON_LABELS,
@@ -55,7 +56,10 @@ export default function ReservationCard({ reservation, referralFeeRate, onDecide
 
       {canceled && cancelReason && <p className={styles.cancelReason}>취소 사유: {CANCEL_REASON_LABELS[cancelReason] ?? cancelReason}</p>}
 
-      <p className={styles.cardMeta}>{details.join(' · ')}</p>
+      <p className={styles.cardMeta}>
+        {details.join(' · ')} · {/* O-13 예약 상세(A27): 예약 번호 · 진행 단계 · 취소 환불 기준 */}
+        <Link to={`/owner/reservations/${encodeURIComponent(reservation.id)}`}>상세 보기 ›</Link>
+      </p>
       {requestNote && <p className={styles.cardMeta}>요청: {requestNote}</p>}
 
       <p className={fromRecommendation ? styles.fromRecommendation : styles.cardMeta}>
