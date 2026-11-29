@@ -13,8 +13,6 @@ import com.alleycrm.coupon.repository.CouponLimitRepository.TargetStore;
 import com.alleycrm.coupon.repository.CouponPolicyRepository;
 import com.alleycrm.coupon.repository.CouponRepository;
 import com.alleycrm.customer.CustomerService;
-import com.alleycrm.recommend.record.ExplorationRecordService;
-import com.alleycrm.recommend.record.ExposureSource;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -25,8 +23,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * 가게 쿠폰 상세 · 다운로드(E12 · E21, CONTRACTS_API 3.4). 쿠폰은 로그인한 회원만, 추천을 받았는지와 상관없이
- * 추천 카드나 일반 가게 화면의 '쿠폰 다운로드'로 받는다(FR-CPN-03, 11-29). 추천 출처는 이 요청자의 추천 노출 기록에서만
- * 정하고, 노출 없이 받으면 출처를 비운다(FR-CPN-10). 노출 기록을 새로 만들지 않는다.
+ * 추천 카드나 일반 가게 화면의 '쿠폰 다운로드'로 받는다(FR-CPN-03, 11-29). 발급은 대상 가게({@code storeId})로만 하고
+ * 쿠폰에 추천 출처를 남기지 않는다(E23 #361). 추천 노출 기록은 읽지도 새로 만들지도 않는다.
  */
 @Service
 public class CouponOfferService {
@@ -37,16 +35,14 @@ public class CouponOfferService {
     private final CouponRepository coupons;
     private final CouponLimitRepository limits;
     private final CustomerService customers;
-    private final ExplorationRecordService records;
     private final Clock clock;
 
     public CouponOfferService(CouponPolicyRepository events, CouponRepository coupons, CouponLimitRepository limits,
-            CustomerService customers, ExplorationRecordService records, Clock clock) {
+            CustomerService customers, Clock clock) {
         this.events = events;
         this.coupons = coupons;
         this.limits = limits;
         this.customers = customers;
-        this.records = records;
         this.clock = clock;
     }
 
@@ -75,12 +71,9 @@ public class CouponOfferService {
     }
 
     /**
-     * 쿠폰 다운로드(FR-CPN-03 · 04 · 10). {@code storeId} · {@code exposureId} 중 하나 이상이 온다(컨트롤러가 확인).
-     * 출처는 이 요청자의 노출이고 그 추천 가게가 대상 가게와 같을 때만 남긴다. {@code storeId}가 있으면 노출이 맞지 않아도
-     * (오래됨 · 남의 것 · 다른 가게 · 없음) 막지 않고 출처 없이 발급한다 — 노출 문제가 일반 발급을 막지 않는다(11-29, #331 합의).
-     * {@code exposureId}만 온 11-29 이전 요청은 대상 가게를 노출에서 정하므로 노출이 맞지 않으면 404다.
+     * 쿠폰 다운로드(FR-CPN-03 · 04 · 10). 대상 가게 {@code storeId}로 받고, 추천 출처는 남기지 않는다(E23 #361).
      * 대상 가게가 보이지 않으면 404, 발급 조건이 하나라도 어긋나면 409이고 아무것도 저장하지 않는다.
-     * 30일 · 행사 · 총수량 제한은 추천 경유든 일반 발급이든 같다.
+     * 30일 · 행사 · 총수량 제한은 어느 화면에서 받든 같다.
      *
      * <p>원자 처리(3.4): 발급 수 조건부 UPDATE를 먼저 해서 행사 행을 잠근다. 같은 행사의 다운로드는 여기서 커밋까지
      * 한 줄로 서고, 그 뒤 회원별 조건을 잠그는 읽기로 확인한다. 걸리면 예외로 발급 수까지 되돌린다.
@@ -88,16 +81,9 @@ public class CouponOfferService {
      * 기다리는 교착을 피한다. 같은 행사 안의 순서는 행사 행 잠금이 지킨다.
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public CouponResponse download(long memberAccountId, Long storeId, Long exposureId) {
+    public CouponResponse download(long memberAccountId, long storeId) {
         long customerId = customers.identifyMember(memberAccountId);
-        ExposureSource source = exposureId == null ? null : records.findOwnedExposure(exposureId, customerId)
-                .filter(found -> storeId == null || found.recommendedStoreId() == storeId)
-                .orElse(null);
-        if (storeId == null && source == null) {
-            throw new ApiException(ErrorCode.NOT_FOUND);
-        }
-        long targetStoreId = source == null ? storeId : source.recommendedStoreId();
-        TargetStore store = limits.findVisibleStore(targetStoreId)
+        TargetStore store = limits.findVisibleStore(storeId)
                 .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
         if (!store.isOpen()) {
             throw notIssuable();
@@ -112,8 +98,7 @@ public class CouponOfferService {
         if (limit.status() != DownloadStatus.AVAILABLE) {
             throw notIssuable();
         }
-        Coupon saved = coupons.save(Coupon.download(customerId, event,
-                source == null ? null : source.baseStoreId(), source == null ? null : source.exposureId(), now));
+        Coupon saved = coupons.save(Coupon.download(customerId, event, now));
         return CouponResponse.of(saved, event);
     }
 
