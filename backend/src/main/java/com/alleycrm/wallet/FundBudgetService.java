@@ -89,6 +89,38 @@ public class FundBudgetService {
         return n;
     }
 
+    /**
+     * 늦은 방문 처리(D23 · D25)로 상인회 쿠폰이 복원됐는데 그 행사 예산을 이미 돌려줬으면, 그 쿠폰의 실제 할인액만큼
+     * 기금에서 다시 잡는다(D 결정 2026-11-29). 기금이 모자라면 {@code insufficient_balance} → 늦은 방문 처리 전체가 되돌아간다.
+     * 예산을 아직 돌려주지 않았으면 이미 잡아 둔 예산에 들어 있으므로 하지 않는다. 예약당 한 번만.
+     *
+     * @return 다시 잡은 금액(안 잡았으면 0)
+     */
+    @Transactional
+    public long reserveForLateVisit(long reservationId) {
+        List<Map<String, Object>> rows = jdbc.queryForList("""
+                SELECT c.association_event_id, c.discount_applied, e.region_id, e.budget_released_at
+                FROM coupon c JOIN association_coupon_event e ON e.id = c.association_event_id
+                WHERE c.reservation_id = ? AND c.status IN ('applied', 'used')
+                FOR UPDATE
+                """, reservationId);
+        if (rows.isEmpty() || rows.get(0).get("budget_released_at") == null) {
+            return 0;
+        }
+        Map<String, Object> c = rows.get(0);
+        long eventId = ((Number) c.get("association_event_id")).longValue();
+        long amount = c.get("discount_applied") == null ? 0 : ((Number) c.get("discount_applied")).longValue();
+        Integer already = jdbc.queryForObject("""
+                SELECT COUNT(*) FROM wallet_tx WHERE association_event_id = ? AND reservation_id = ? AND type = ?
+                """, Integer.class, eventId, reservationId, WalletTxType.FUND_BUDGET_RESERVED);
+        if (amount <= 0 || (already != null && already > 0)) {
+            return 0;
+        }
+        wallets.post(WalletOwner.fund(((Number) c.get("region_id")).longValue()), WalletTxType.FUND_BUDGET_RESERVED,
+                -amount, reservationId, eventId);
+        return amount;
+    }
+
     /** 한 장 최대 할인액: 정액은 할인 금액, 정률은 최대 할인액(상인회 쿠폰은 필수) */
     private static long perCoupon(Map<String, Object> e) {
         Object v = "fixed_discount".equals(e.get("benefit_type")) ? e.get("discount_amount") : e.get("max_discount_amount");
