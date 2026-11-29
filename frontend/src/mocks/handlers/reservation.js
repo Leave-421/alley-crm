@@ -150,9 +150,60 @@ export function listMockGuestReservations(phone) {
     .map(toGuestReservation);
 }
 
+/** 비회원 응답(Reservation + 취소 안내 cancelable · refundIfCanceled, C13). 계정 ID · 전화번호는 넣지 않는다 */
 function toGuestReservation(item) {
   const { accountId: _accountId, guestPhone: _guestPhone, ...rest } = item;
-  return rest;
+  const refund = refundIfCanceledNow(item);
+  return { ...rest, cancelable: refund !== null, refundIfCanceled: refund };
+}
+
+/** 비회원 제한 세션의 그 전화번호 예약을 찾는다(로그인 안 함 401, 계정 세션 403, 다른 전화번호 · 없는 예약 404). 통과하면 { reservation } */
+function findGuestOwnReservation(id) {
+  const blocked = rejectAnonymous();
+  if (blocked) return { blocked };
+  const session = getMockAccount();
+  if (session.role !== 'guest') return { blocked: errorResponse(403, 'forbidden_role', '비회원 예약 조회로 들어온 경우만 할 수 있어요.') };
+  seedGuestReservations();
+  const reservation = customerReservations.get(id);
+  if (!reservation || !reservation.guestPhone || reservation.guestPhone !== session.guestPhone) return { blocked: errorResponse(404, 'not_found', '예약을 찾을 수 없어요.') };
+  return { reservation };
+}
+
+/** 손님 취소(D6): 24시간 전 100%, 마감 전 가게 비율, 마감 뒤 409. 회원 · 비회원 경로가 같은 규칙(찾는 법 · 응답 모양만 다름) */
+function cancelHandler(findReservation, toRow) {
+  return (info) => {
+    const csrf = rejectInvalidCsrf(info);
+    if (csrf) return csrf;
+    const { blocked, reservation } = findReservation(info.params.id);
+    if (blocked) return blocked;
+    const refund = refundIfCanceledNow(reservation);
+    if (refund === null) return errorResponse(409, 'conflict', '취소할 수 없는 예약이에요.');
+    Object.assign(reservation, { status: 'canceled', cancelReason: 'customer_canceled', refundAmount: refund, pendingStartAt: null, pendingPartySize: null });
+    return HttpResponse.json(toRow(reservation));
+  };
+}
+
+/** 손님 변경(D8): 확정만, 마감 전까지. 신청으로 되돌리고 바꿀 값은 pending 칸에(돈은 그대로). 회원 · 비회원 같은 규칙 */
+function changeHandler(findReservation, toRow) {
+  return async (info) => {
+    const csrf = rejectInvalidCsrf(info);
+    if (csrf) return csrf;
+    const { blocked, reservation } = findReservation(info.params.id);
+    if (blocked) return blocked;
+    const body = await info.request.json().catch(() => null);
+    const startAt = body?.startAt ?? null;
+    const partySize = body?.partySize ?? null;
+    const changed = (startAt && startAt !== reservation.startAt) || (partySize && partySize !== reservation.partySize);
+    if (!changed || (partySize !== null && (!Number.isInteger(partySize) || partySize < 1 || partySize > MOCK_MAX_PARTY_SIZE))) {
+      return errorResponse(400, 'invalid', '바뀐 내용을 확인해 주세요.');
+    }
+    if (reservation.status !== 'confirmed' || reservation.pendingStartAt || reservation.pendingPartySize || refundIfCanceledNow(reservation) === null) {
+      return errorResponse(409, 'conflict', '지금은 변경할 수 없는 예약이에요.');
+    }
+    if (startAt && Date.parse(startAt) <= Date.now() + offsetMs) return errorResponse(409, 'slot_unavailable', '예약할 수 없는 시간이에요.');
+    Object.assign(reservation, { status: 'requested', pendingStartAt: startAt ?? reservation.startAt, pendingPartySize: partySize ?? reservation.partySize });
+    return HttpResponse.json(toRow(reservation));
+  };
 }
 
 /** 회원 손님의 자기 예약을 찾는다(남의 예약 · 없는 예약은 404, IDOR). 통과하면 { reservation } */
@@ -415,38 +466,13 @@ export const reservationHandlers = [
     return HttpResponse.json({ items });
   }),
 
-  // POST /api/v1/reservations/{id}/cancel (D6) — 회원 손님 취소. 24시간 전 100%, 마감 전 가게 비율, 마감 뒤 409
-  http.post('/api/v1/reservations/:id/cancel', (info) => {
-    const csrf = rejectInvalidCsrf(info);
-    if (csrf) return csrf;
-    const { blocked, reservation } = findOwnReservation(info.params.id);
-    if (blocked) return blocked;
-    const refund = refundIfCanceledNow(reservation);
-    if (refund === null) return errorResponse(409, 'conflict', '취소할 수 없는 예약이에요.');
-    Object.assign(reservation, { status: 'canceled', cancelReason: 'customer_canceled', refundAmount: refund, pendingStartAt: null, pendingPartySize: null });
-    return HttpResponse.json(toMineRow(reservation));
-  }),
+  // POST /api/v1/reservations/{id}/cancel · change (D6 · D8) — 회원 손님 자기 예약
+  http.post('/api/v1/reservations/:id/cancel', cancelHandler(findOwnReservation, toMineRow)),
+  http.post('/api/v1/reservations/:id/change', changeHandler(findOwnReservation, toMineRow)),
 
-  // POST /api/v1/reservations/{id}/change (D8) — 확정만, 마감 전까지. 신청으로 되돌리고 바꿀 값은 pending 칸에(돈은 그대로)
-  http.post('/api/v1/reservations/:id/change', async (info) => {
-    const csrf = rejectInvalidCsrf(info);
-    if (csrf) return csrf;
-    const { blocked, reservation } = findOwnReservation(info.params.id);
-    if (blocked) return blocked;
-    const body = await info.request.json().catch(() => null);
-    const startAt = body?.startAt ?? null;
-    const partySize = body?.partySize ?? null;
-    const changed = (startAt && startAt !== reservation.startAt) || (partySize && partySize !== reservation.partySize);
-    if (!changed || (partySize !== null && (!Number.isInteger(partySize) || partySize < 1 || partySize > MOCK_MAX_PARTY_SIZE))) {
-      return errorResponse(400, 'invalid', '바뀐 내용을 확인해 주세요.');
-    }
-    if (reservation.status !== 'confirmed' || reservation.pendingStartAt || reservation.pendingPartySize || refundIfCanceledNow(reservation) === null) {
-      return errorResponse(409, 'conflict', '지금은 변경할 수 없는 예약이에요.');
-    }
-    if (startAt && Date.parse(startAt) <= Date.now() + offsetMs) return errorResponse(409, 'slot_unavailable', '예약할 수 없는 시간이에요.');
-    Object.assign(reservation, { status: 'requested', pendingStartAt: startAt ?? reservation.startAt, pendingPartySize: partySize ?? reservation.partySize });
-    return HttpResponse.json(toMineRow(reservation));
-  }),
+  // POST /api/v1/guest/reservations/{id}/cancel · change (D6 · D8, G-13) — 비회원 제한 세션의 그 전화번호 예약. 규칙 · 요청은 회원과 같다
+  http.post('/api/v1/guest/reservations/:id/cancel', cancelHandler(findGuestOwnReservation, toGuestReservation)),
+  http.post('/api/v1/guest/reservations/:id/change', changeHandler(findGuestOwnReservation, toGuestReservation)),
 
   // GET /api/v1/stores/{storeId}/available-slots?date= (D5) — 누구나. 가게 영업시간을 슬롯 30분으로 나눈다
   http.get('/api/v1/stores/:storeId/available-slots', ({ params, request }) => {

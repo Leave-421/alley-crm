@@ -38,6 +38,7 @@ export const customerRoutes = [
       // 비회원 예약 조회(G-13): 로그인 화면(G-08) · G-02 완료 화면에서 진입. 알림은 같은 알림함을 비회원 모드로 연다
       { path: 'guest-reservation', handle: { title: '비회원 예약 조회' }, element: <GuestReservationPage /> }, // G-13 A13
       { path: 'guest-reservation/notifications', handle: { title: '알림함' }, element: <NotificationsPage guest /> },
+      { path: 'guest-reservation/:reservationId/change', handle: { title: '예약 변경' }, element: <ChangeReservationPage guest /> }, // G-13 → G-05(비회원)
     ],
   },
   // 골목(G-01, A1 · A4)은 확정 목업처럼 화면 전체를 3D 골목으로 쓰고 자체 머리말을 둔다(공통 머리말 · 하단 탭 없음)

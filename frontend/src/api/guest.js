@@ -11,9 +11,23 @@ export function guestLookup({ reservationNo, phone }) {
 }
 
 /**
- * 제한 세션의 그 전화번호 비회원 예약 전체(방문 일시가 늦은 것부터). 로그인 안 함 401, 계정 세션 403.
+ * 제한 세션의 그 전화번호 비회원 예약 전체(방문 일시가 늦은 것부터). 항목은 Reservation + cancelable · refundIfCanceled(회원 D13과 같은 뜻).
+ * 로그인 안 함 401, 계정 세션 403.
  * @returns {Promise<{ items: object[] }>}
  */
 export function getGuestReservations() {
   return api.get('/api/v1/guest/reservations');
+}
+
+/** 비회원 취소(D6, 제한 세션). 규칙 · 응답은 회원 취소와 같다. 다른 전화번호의 예약이면 404 */
+export function cancelGuestReservation(reservationId) {
+  return api.post(`/api/v1/guest/reservations/${encodeURIComponent(reservationId)}/cancel`);
+}
+
+/** 비회원 예약 변경(D8, 제한 세션). 바뀐 값만 보낸다(둘 중 하나 이상). 규칙 · 응답은 회원 변경과 같다(잔액 확인 없음) */
+export function changeGuestReservation(reservationId, { startAt, partySize }) {
+  return api.post(`/api/v1/guest/reservations/${encodeURIComponent(reservationId)}/change`, {
+    ...(startAt ? { startAt } : {}),
+    ...(partySize ? { partySize } : {}),
+  });
 }
