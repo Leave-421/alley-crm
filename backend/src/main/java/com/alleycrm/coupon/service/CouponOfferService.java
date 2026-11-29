@@ -24,8 +24,9 @@ import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 추천 쿠폰 상세 · 다운로드(E12, CONTRACTS_API 3.4). 쿠폰은 회원만, 추천 카드의 '쿠폰 다운로드'로만 받는다(FR-CPN-03).
- * 대상 가게 · 출처는 클라이언트가 보내지 않고 이 요청자의 추천 노출 기록에서 정한다(FR-CPN-10).
+ * 가게 쿠폰 상세 · 다운로드(E12 · E21, CONTRACTS_API 3.4). 쿠폰은 로그인한 회원만, 추천을 받았는지와 상관없이
+ * 추천 카드나 일반 가게 화면의 '쿠폰 다운로드'로 받는다(FR-CPN-03, 11-29). 추천 출처는 이 요청자의 추천 노출 기록에서만
+ * 정하고, 노출 없이 받으면 출처를 비운다(FR-CPN-10). 노출 기록을 새로 만들지 않는다.
  */
 @Service
 public class CouponOfferService {
@@ -74,8 +75,10 @@ public class CouponOfferService {
     }
 
     /**
-     * 쿠폰 다운로드(FR-CPN-03 · 04 · 10). 이 요청자의 노출이 아니거나 대상 가게가 보이지 않으면 404,
-     * 발급 조건이 하나라도 어긋나면 409이고 아무것도 저장하지 않는다.
+     * 쿠폰 다운로드(FR-CPN-03 · 04 · 10). {@code storeId} · {@code exposureId} 중 하나 이상이 온다(컨트롤러가 확인).
+     * {@code exposureId}가 있으면 이 요청자의 노출이어야 하고, {@code storeId}도 오면 그 노출의 추천 가게와 같아야 한다.
+     * 어긋나거나 대상 가게가 보이지 않으면 404, 발급 조건이 하나라도 어긋나면 409이고 아무것도 저장하지 않는다.
+     * 30일 · 행사 · 총수량 제한은 추천 경유든 일반 발급이든 같다.
      *
      * <p>원자 처리(3.4): 발급 수 조건부 UPDATE를 먼저 해서 행사 행을 잠근다. 같은 행사의 다운로드는 여기서 커밋까지
      * 한 줄로 서고, 그 뒤 회원별 조건을 잠그는 읽기로 확인한다. 걸리면 예외로 발급 수까지 되돌린다.
@@ -83,11 +86,13 @@ public class CouponOfferService {
      * 기다리는 교착을 피한다. 같은 행사 안의 순서는 행사 행 잠금이 지킨다.
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public CouponResponse download(long memberAccountId, long exposureId) {
+    public CouponResponse download(long memberAccountId, Long storeId, Long exposureId) {
         long customerId = customers.identifyMember(memberAccountId);
-        ExposureSource source = records.findOwnedExposure(exposureId, customerId)
+        ExposureSource source = exposureId == null ? null : records.findOwnedExposure(exposureId, customerId)
+                .filter(found -> storeId == null || found.recommendedStoreId() == storeId)
                 .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
-        TargetStore store = limits.findVisibleStore(source.recommendedStoreId())
+        long targetStoreId = source == null ? storeId : source.recommendedStoreId();
+        TargetStore store = limits.findVisibleStore(targetStoreId)
                 .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
         if (!store.isOpen()) {
             throw notIssuable();
@@ -102,7 +107,8 @@ public class CouponOfferService {
         if (limit.status() != DownloadStatus.AVAILABLE) {
             throw notIssuable();
         }
-        Coupon saved = coupons.save(Coupon.download(customerId, event, source.baseStoreId(), source.exposureId(), now));
+        Coupon saved = coupons.save(Coupon.download(customerId, event,
+                source == null ? null : source.baseStoreId(), source == null ? null : source.exposureId(), now));
         return CouponResponse.of(saved, event);
     }
 
