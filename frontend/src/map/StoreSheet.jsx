@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import buttonStyles from '@/components/Button/Button.module.css';
+import { couponBenefitText, getCouponOffer } from '@/api/coupons.js';
 import { RECOMMENDATION_BADGE_LABELS, getRecommendations, recordRecommendationExposures } from '@/api/recommendations.js';
 import { getMyReservations } from '@/api/reservations.js';
 import { SESSION_STATUS, useSession } from '@/auth/session.js';
@@ -53,6 +54,27 @@ function StorePhoto({ store, building }) {
  * 기준 가게의 지도 추천 첫 묶음. 받은 묶음을 그린 뒤 탐색 노출을 기록한다 — 묶음마다 새 displayId,
  * 개발 모드의 이중 effect로 두 번 가도 같은 displayId라 서버가 한 번으로 친다(3.1 R-1).
  */
+/** 연 가게의 쿠폰 상세(3.4, 누구나). 행사가 없거나 못 불러오면 null — 시트는 그대로 쓴다 */
+function useCouponOffer(storeId) {
+  const [loaded, setLoaded] = useState(null); // { storeId, offer }
+
+  useEffect(() => {
+    if (!storeId) return undefined;
+    let active = true;
+    getCouponOffer(storeId)
+      .then((offer) => active && setLoaded({ storeId, offer }))
+      .catch((error) => {
+        console.warn('쿠폰 정보를 불러오지 못했어요.', error);
+        if (active) setLoaded({ storeId, offer: null });
+      });
+    return () => {
+      active = false;
+    };
+  }, [storeId]);
+
+  return loaded?.storeId === storeId ? loaded.offer : null;
+}
+
 function useStoreRecommendations(storeId) {
   const [loaded, setLoaded] = useState(null); // { storeId, data, displayId } | { storeId, error }
 
@@ -84,7 +106,8 @@ function useStoreRecommendations(storeId) {
   }, [current]);
 
   // 쿠폰 다운로드는 그 카드를 그렸을 때 받은 노출 ID로만 한다(3.4, FR-CPN-10)
-  const exposureIds = current && recorded?.displayId === current.displayId ? recorded.exposureIds : {};
+  // 추천을 못 불러왔으면(current.error) displayId가 없다 — 없는 값끼리 같다고 보면 안 된다(#339와 같은 실수)
+  const exposureIds = current?.displayId && recorded?.displayId === current.displayId ? recorded.exposureIds : {};
   return current ? { ...current, exposureIds } : null;
 }
 
@@ -146,6 +169,7 @@ function RecommendationTarget({ card, alley, onOpenStore, className, children })
 
 export default function StoreSheet({ store, alley, alleyLabel, building, scale, mode, onModeChange, onClose, onOpenStore }) {
   const recommendation = useStoreRecommendations(store?.id ?? null);
+  const couponOffer = useCouponOffer(store?.id ?? null);
   const recItems = recommendation?.data?.items ?? [];
   const thin = recItems.length > 0 && recItems.every((card) => card.badge === 'local_popular');
   const publicData = recommendation?.data?.publicData;
@@ -158,7 +182,8 @@ export default function StoreSheet({ store, alley, alleyLabel, building, scale, 
   const [planCleared, setPlanCleared] = useState(false);
   const priorPlan = store && !planCleared ? (upcoming.find((r) => r.storeId !== store.id) ?? null) : null;
   const [pickedSlot, setPickedSlot] = useState(null); // { storeId, startAt } — 시트에서 고른 시각
-  const picked = pickedSlot?.storeId === store?.id ? pickedSlot.startAt : null;
+  // 가게를 고르지 않은 골목(store 없음)에서는 고른 시각도 없다 — 둘 다 없을 때 같다고 보면 안 된다
+  const picked = store && pickedSlot?.storeId === store.id ? pickedSlot.startAt : null;
 
   const [dragY, setDragY] = useState(null);
   const dragRef = useRef(null);
@@ -224,6 +249,12 @@ export default function StoreSheet({ store, alley, alleyLabel, building, scale, 
         {store && (
           <div className={styles.sub}>
             {CATEGORY_LABELS[store.category] ?? store.category} · {alleyLabel} 골목
+            {/* 일반 가게 화면의 쿠폰 진입(A32, 11-29 정책 1): 쿠폰 행사가 있는 가게만, 팝업 없이 한 줄(FR-CPN-02) */}
+            {couponOffer?.event && (
+              <Link to={`/alleys/${alley}/coupon?store=${encodeURIComponent(store.id)}`} className={styles.couponChip}>
+                예약 혜택 · {couponOffer.downloadStatus === 'unavailable' ? '마감' : couponBenefitText(couponOffer.event)} ›
+              </Link>
+            )}
           </div>
         )}
 

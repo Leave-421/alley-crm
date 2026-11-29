@@ -1,0 +1,199 @@
+/* 사장님 예약 상세 — 확정 목업 OwnerReserveDetail.dc.html */
+.page {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 8px var(--layout-gutter) 24px;
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+.cap {
+  margin: 0;
+  color: var(--color-ink-500);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.muted {
+  flex: none;
+  color: #574050;
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+}
+
+.card {
+  border: 1px solid var(--color-surface-border);
+  border-radius: 20px;
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+}
+
+.head {
+  display: grid;
+  gap: 6px;
+  padding: 16px 18px;
+}
+
+.headTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.who {
+  font-size: 20px;
+  line-height: 28px;
+  font-weight: 800;
+}
+
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.badge {
+  flex: none;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: #ebe3e7;
+  color: #523344;
+  font-size: 12px;
+  line-height: 24px;
+  font-weight: 800;
+}
+
+.badgeMuted {
+  background: #f3edf1;
+  color: #8a6a7c;
+}
+
+.badgeRec {
+  background: #f5e2dc;
+  color: #8e3b30;
+}
+
+.badgeCoupon {
+  background: #fbe2e5;
+  color: #7a3a58;
+}
+
+.badgeDelay {
+  background: #eee0ec;
+  color: #4a2347;
+}
+
+.note {
+  margin: 4px 0 0;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: #f2dce5;
+  color: #523344;
+  font-size: 13px;
+  line-height: 19px;
+  font-weight: 600;
+}
+
+.rows {
+  margin-top: 12px;
+  padding: 4px 18px;
+}
+
+.row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 13px 0;
+  border-bottom: 1px solid #e4d9df;
+  font-size: 14px;
+}
+
+.row:last-child {
+  border-bottom: 0;
+}
+
+.row b {
+  text-align: right;
+}
+
+.sectionTitle {
+  margin: 20px 0 10px;
+  font-size: 16px;
+  font-weight: 800;
+}
+
+.steps {
+  margin: 0;
+  padding: 6px 18px;
+  list-style: none;
+}
+
+.step {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid #e4d9df;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.step:last-child {
+  border-bottom: 0;
+}
+
+.stepSeparate {
+  border-top: 1px dashed #d0bec8;
+}
+
+.stepDot {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 1.5px solid #d0bec8;
+  border-radius: 50%;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.stepDone {
+  border-color: #523344;
+  background: #523344;
+}
+
+.stepCanceled {
+  margin: 0;
+  padding: 14px 18px;
+  color: #574050;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.notice {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: #e6dae1;
+  color: #523344;
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 600;
+}
+
+.action {
+  margin-top: 14px;
+  text-decoration: none;
+}

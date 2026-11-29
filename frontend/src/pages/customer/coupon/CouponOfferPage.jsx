@@ -1,9 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import buttonStyles from '@/components/Button/Button.module.css';
 import { ApiError } from '@/api/client.js';
 import { couponBenefitText, downloadCoupon, getCouponOffer } from '@/api/coupons.js';
-import { MOCK_STORES } from '@/map/storeCatalog.js';
+import { useStores } from '@/map/useStores.js';
 import styles from './CouponOfferPage.module.css';
 
 const DATE_TIME = new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
@@ -25,14 +25,17 @@ function statusBox(offer, storeName, nowMs) {
     case 'waiting':
       return { key: 'waiting', warn: true, title: '재발급 대기', sub: `${DATE_TIME.format(Date.parse(offer.nextDownloadableAt))}부터 다시 받을 수 있어요` };
     default:
-      return { key: 'unavailable', warn: true, title: '지금은 받을 수 있는 쿠폰이 없어요', sub: `${storeName}의 쿠폰 행사가 끝났거나 준비된 수량이 다 나갔어요` };
+      // unavailable: 행사가 있으면 마감(수량 소진 · 중단 · 가게가 영업 중이 아님), 없으면 진행 중인 행사가 없음
+      return offer.event
+        ? { key: 'soldOut', warn: true, title: '마감', sub: `${storeName}의 쿠폰이 다 나갔거나 지금은 받을 수 없어요` }
+        : { key: 'unavailable', warn: true, title: '지금은 받을 수 있는 쿠폰이 없어요', sub: `${storeName}에서 진행 중인 쿠폰 행사가 없어요` };
   }
 }
 
 /**
- * 추천 예약 혜택(G-01 쿠폰 상세, A6 · FR-CPN-02 · 03). 골목 가게 시트의 '예약 혜택' 추천 카드에서 연다(확정 목업 GuestCoupon).
- * 쿠폰 상세(3.4 GET /coupon-offers)로 혜택 · 받을 수 있는지를 그리고, 회원은 '쿠폰 다운로드'(그 카드의 추천 노출 ID로 POST /coupons),
- * 비회원은 '로그인하고 쿠폰 받기' → 로그인 뒤 이 화면으로 돌아온다.
+ * 예약 혜택(G-01 쿠폰 상세, A6 · A32 · FR-CPN-02 · 03). 골목 가게 시트(일반 가게 화면)와 '예약 혜택' 추천 카드에서 연다(확정 목업 GuestCoupon).
+ * 쿠폰 상세(3.4 GET /coupon-offers)로 혜택 · 받을 수 있는지를 그리고, 로그인 회원은 추천과 상관없이 '쿠폰 다운로드'(POST /coupons { storeId }, 11-29 정책 1),
+ * 비회원은 '로그인하고 쿠폰 받기' → 로그인 뒤 이 화면으로 돌아온다. '골목으로 돌아가기'는 들어온 가게(추천이면 기준 가게)로 간다.
  */
 export default function CouponOfferPage() {
   const { alley } = useParams();
@@ -40,15 +43,15 @@ export default function CouponOfferPage() {
   const location = useLocation();
   const navigate = useNavigate();
   const storeId = searchParams.get('store');
-  const baseStoreId = searchParams.get('base');
-  const exposureId = searchParams.get('exposure');
-  const store = MOCK_STORES.find((item) => item.id === storeId);
-  const baseStore = MOCK_STORES.find((item) => item.id === baseStoreId);
+  const baseStoreId = searchParams.get('base'); // 추천 카드에서 왔을 때만 있다(그 추천의 기준 가게)
+  const { status: storesStatus, stores } = useStores();
+  const store = stores.find((item) => item.id === storeId);
+  const baseStore = stores.find((item) => item.id === baseStoreId);
   const [loaded, setLoaded] = useState(null); // { offer, nowMs } | { error }
   const [reloadCount, setReloadCount] = useState(0);
   const [downloading, setDownloading] = useState(false);
   const [downloadError, setDownloadError] = useState(null);
-
+  const inFlight = useRef(false); // 연타로 요청이 두 번 나가지 않게(상태 갱신 전에 막는다)
 
   useEffect(() => {
     if (!storeId) return undefined;
@@ -61,34 +64,38 @@ export default function CouponOfferPage() {
     };
   }, [storeId, reloadCount]);
 
-  const backToAlley = `/alleys/${alley}${baseStoreId ? `?focus=${encodeURIComponent(baseStoreId)}` : ''}`;
+  const returnStoreId = baseStoreId ?? storeId;
+  const backToAlley = `/alleys/${alley}${returnStoreId ? `?focus=${encodeURIComponent(returnStoreId)}` : ''}`;
   const loginPath = `/login?next=${encodeURIComponent(location.pathname + location.search)}`;
 
   async function download() {
-    if (downloading || !exposureId) return;
+    if (inFlight.current || !storeId) return;
+    inFlight.current = true;
     setDownloading(true);
     setDownloadError(null);
     try {
-      await downloadCoupon(exposureId);
+      await downloadCoupon(storeId);
     } catch (error) {
       const code = error instanceof ApiError ? error.code : null;
       if (code === 'unauthorized') {
         navigate(loginPath);
         return;
       }
-      if (code === 'not_found') setDownloadError('추천 기록을 찾지 못했어요. 골목에서 추천 카드를 다시 열어 주세요.');
+      if (code === 'not_found') setDownloadError('가게를 찾을 수 없어요. 골목에서 다시 열어 주세요.');
       else if (code !== 'conflict') setDownloadError('쿠폰을 받지 못했어요. 잠시 뒤 다시 시도해 주세요.');
       // conflict는 받을 수 없게 된 것 — 아래에서 쿠폰 상세를 다시 불러와 지금 상태(대기 · 마감 등)를 보여준다
     } finally {
+      inFlight.current = false;
       setDownloading(false);
     }
     setReloadCount((count) => count + 1);
   }
 
+  if (storesStatus === 'loading') return <main className={styles.page} />;
   if (!store) {
     return (
       <main className={styles.page}>
-        <p className={styles.cap}>가게를 찾을 수 없어요.</p>
+        <p className={styles.cap}>{storesStatus === 'error' ? '가게 정보를 불러오지 못했어요. 잠시 뒤 다시 열어 주세요.' : '가게를 찾을 수 없어요.'}</p>
         <Link to={backToAlley} className={`${buttonStyles.button} ${buttonStyles.secondary} ${buttonStyles.block}`}>
           골목으로 돌아가기
         </Link>
@@ -103,7 +110,7 @@ export default function CouponOfferPage() {
     <main className={styles.page}>
       <h1 className={styles.title}>{store.name} 혜택</h1>
       <p className={styles.lead}>
-        {baseStore ? `${baseStore.name}에서 추천됨 · ` : ''}대상 가게는 {store.name}
+        {baseStore ? `${baseStore.name}에서 추천됨 · 대상 가게는 ${store.name}` : `${store.name}에서 예약할 때 쓸 수 있는 혜택이에요`}
       </p>
 
       {!loaded && <p className={styles.cap}>쿠폰 정보를 불러오는 중이에요…</p>}
@@ -144,12 +151,9 @@ export default function CouponOfferPage() {
               </>
             )}
             {box.key === 'available' && (
-              <>
-                <button type="button" className={`${buttonStyles.button} ${buttonStyles.primary} ${buttonStyles.block}`} disabled={downloading || !exposureId} onClick={download}>
-                  {downloading ? '받는 중…' : '쿠폰 다운로드'}
-                </button>
-                {!exposureId && <p className={`${styles.cap} ${styles.center}`}>추천 카드에서 연 화면에서만 받을 수 있어요. 골목에서 다시 열어 주세요.</p>}
-              </>
+              <button type="button" className={`${buttonStyles.button} ${buttonStyles.primary} ${buttonStyles.block}`} disabled={downloading} onClick={download}>
+                {downloading ? '받는 중…' : '쿠폰 다운로드'}
+              </button>
             )}
             {box.key === 'usable' && (
               <>

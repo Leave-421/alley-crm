@@ -411,6 +411,11 @@
   font-weight: var(--weight-bold);
 }
 
+/* 예약금보다 잔액이 적을 때 '예약 뒤 잔액' 자리 */
+.shortBalance {
+  color: var(--color-danger-text);
+}
+
 /* 신청할 수 없을 때 버튼 자리에 이유(목업 btn-l) */
 .blocked,
 .lightButton {

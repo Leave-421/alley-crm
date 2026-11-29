@@ -64,6 +64,37 @@ class DemoAccountSeedTest {
     }
 
     @Test
+    void 시연_손님의_손님_정보는_시연용_가상_데이터다_NFR_10_3() {
+        loader.resetAndLoad(data);
+
+        assertThat(demoCustomerSource()).isEqualTo("demo");
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM customer WHERE data_source <> 'demo'", Integer.class))
+                .isZero();
+    }
+
+    @Test
+    void 다시_돌려도_시연_손님은_demo이고_한_명뿐이다() {
+        loader.resetAndLoad(data);
+        loader.resetAndLoad(data);
+
+        assertThat(demoCustomerSource()).isEqualTo("demo");
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM customer c JOIN account a ON a.id = c.account_id WHERE a.login_id = 'democustomer'""",
+                Integer.class)).isEqualTo(1);
+    }
+
+    @Test
+    void 시드_뒤_일반_회원가입은_실제_운영_데이터로_남는다_NFR_10_3() {
+        loader.resetAndLoad(data);
+
+        long accountId = accounts.signupCustomer("m" + System.nanoTime(), "member-pw-1", "일반 회원", null, null).id();
+
+        assertThat(jdbc.queryForObject("SELECT data_source FROM customer WHERE account_id = ?", String.class, accountId))
+                .isEqualTo("real");
+        assertThat(demoCustomerSource()).isEqualTo("demo");
+    }
+
+    @Test
     void 비밀번호는_해시로만_저장된다() {
         loader.resetAndLoad(data);
 
@@ -85,18 +116,24 @@ class DemoAccountSeedTest {
     @Test
     void 비밀번호_환경_변수가_비면_그_계정은_만들지_않는다() {
         RegionStoreSeeder.Result stores = loader.resetAndLoad(data).regionStores();
-        // 가상 데이터 1 · 2(E16 · E17)의 기록(쿠폰 포함)이 손님을 가리킨다: 가리키는 쪽부터 지운다
+        // 가상 데이터 1 · 2(E16 · E17)의 기록(쿠폰 · 방문 신고 포함)이 손님을 가리킨다: 가리키는 쪽부터 지운다
         jdbc.update("UPDATE reservation SET course_root_id = NULL, course_proposal_id = NULL");
         for (String table : new String[] {"coupon", "referral_fee", "wallet_tx", "wallet", "recommendation_exposure",
-                "course_proposal", "visitor", "reservation"}) {
+                "course_proposal", "visitor", "visit_report", "reservation"}) {
             jdbc.update("DELETE FROM " + table);
         }
         jdbc.update("DELETE FROM customer");
         jdbc.update("DELETE FROM account");
 
-        DemoAccountSeeder blank = new DemoAccountSeeder(accounts, "", " ", "test-assoc-pw");
+        DemoAccountSeeder blank = new DemoAccountSeeder(accounts, jdbc, "", " ", "test-assoc-pw");
 
         assertThat(blank.insert(stores)).containsExactly("demoassoc");
         assertThat(jdbc.queryForList("SELECT login_id FROM account", String.class)).containsExactly("demoassoc");
+    }
+
+    private String demoCustomerSource() {
+        return jdbc.queryForObject("""
+                SELECT c.data_source FROM customer c JOIN account a ON a.id = c.account_id WHERE a.login_id = 'democustomer'""",
+                String.class);
     }
 }

@@ -57,9 +57,20 @@ class CouponOfferController {
             throw new ApiException(ErrorCode.UNAUTHORIZED);
         }
         me.requireRole(AccountRole.CUSTOMER);
-        if (body == null || body.exposureId() == null || !body.exposureId().matches(ID_PATTERN)) {
+        if (body == null || (body.storeId() == null && body.exposureId() == null)) {
             throw new ApiException(ErrorCode.INVALID);
         }
-        return service.download(me.id(), Long.parseLong(body.exposureId()));
+        return service.download(me.id(), optionalId(body.storeId()), optionalId(body.exposureId()));
+    }
+
+    /** 보내지 않았으면 null, 보냈는데 숫자 ID가 아니면 400. */
+    private static Long optionalId(String value) {
+        if (value == null) {
+            return null;
+        }
+        if (!value.matches(ID_PATTERN)) {
+            throw new ApiException(ErrorCode.INVALID);
+        }
+        return Long.parseLong(value);
     }
 }

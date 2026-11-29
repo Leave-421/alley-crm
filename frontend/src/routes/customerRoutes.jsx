@@ -25,8 +25,8 @@ export const customerRoutes = [
       { index: true, element: <HomePage /> }, // G-14 A24
       { path: 'alleys', handle: { title: '골목 고르기' }, element: <AlleyPickPage /> }, // G-15 A25
       { path: 'alleys/:alley/reserve', handle: { title: '예약하기' }, element: <ReservePage /> }, // G-02 A8 (가게 시트 '예약하기' → ?store=가게ID)
-      // 추천 예약 혜택(G-01 쿠폰 상세, A6): 가게 시트 '예약 혜택' 카드 → ?store=대상가게&base=기준가게&exposure=추천노출ID
-      { path: 'alleys/:alley/coupon', handle: { title: '추천 예약 혜택' }, element: <CouponOfferPage /> },
+      // 예약 혜택(G-01 쿠폰 상세, A6 · A32): 가게 시트의 '예약 혜택'(?store=가게) · 추천 카드의 '쿠폰 보기'(?store=대상가게&base=기준가게)
+      { path: 'alleys/:alley/coupon', handle: { title: '예약 혜택' }, element: <CouponOfferPage /> },
       // 다음 코스 예약(G-03): G-02 완료 화면의 '다음 코스로 예약하기' → ?store=추천가게ID&proposal=정식제안ID
       { path: 'reservations/:reservationId/next', handle: { title: '다음 코스 예약' }, element: <NextCoursePage /> }, // G-03 A10
       { path: 'reservations', handle: { title: '내 예약' }, element: <MyReservationsPage /> }, // G-04 A11
@@ -38,6 +38,7 @@ export const customerRoutes = [
       // 비회원 예약 조회(G-13): 로그인 화면(G-08) · G-02 완료 화면에서 진입. 알림은 같은 알림함을 비회원 모드로 연다
       { path: 'guest-reservation', handle: { title: '비회원 예약 조회' }, element: <GuestReservationPage /> }, // G-13 A13
       { path: 'guest-reservation/notifications', handle: { title: '알림함' }, element: <NotificationsPage guest /> },
+      { path: 'guest-reservation/:reservationId/change', handle: { title: '예약 변경' }, element: <ChangeReservationPage guest /> }, // G-13 → G-05(비회원)
     ],
   },
   // 골목(G-01, A1 · A4)은 확정 목업처럼 화면 전체를 3D 골목으로 쓰고 자체 머리말을 둔다(공통 머리말 · 하단 탭 없음)

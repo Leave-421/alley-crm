@@ -73,16 +73,16 @@ function seedMyReservations(accountId) {
   const base = { partySize: 2, cancelReason: null, requestNote: null, coupon: null, courseRootId: null, fromRecommendation: false, visitAmount: null, visitedAt: null, refundAmount: null, pendingStartAt: null, pendingPartySize: null };
   const rows = [
     // 코스 묶음: 기준 가게 예약은 가게가 거절했지만 다음 코스 예약은 그대로(FR-RSV-12)
-    { id: `m-${accountId}-10`, storeId: 'S03', startAt: kstAt(1, '18:00'), status: 'canceled', cancelReason: 'store_rejected', depositAmount: 10000, refundAmount: 10000 },
-    { id: `m-${accountId}-11`, storeId: 'S06', startAt: kstAt(1, '19:30'), status: 'confirmed', courseRootId: `m-${accountId}-10`, depositAmount: 10000 },
-    { id: `m-${accountId}-20`, storeId: 'S11', startAt: kstAt(3, '18:30'), status: 'requested', partySize: 3, depositAmount: 15000 },
+    { id: `m-${accountId}-10`, storeId: '3', startAt: kstAt(1, '18:00'), status: 'canceled', cancelReason: 'store_rejected', depositAmount: 10000, refundAmount: 10000 },
+    { id: `m-${accountId}-11`, storeId: '6', startAt: kstAt(1, '19:30'), status: 'confirmed', courseRootId: `m-${accountId}-10`, depositAmount: 10000 },
+    { id: `m-${accountId}-20`, storeId: '11', startAt: kstAt(3, '18:30'), status: 'requested', partySize: 3, depositAmount: 15000 },
     // 곧 시작 · 가게 취소 마감이 지난 확정 예약(취소 · 변경 잠김을 볼 수 있게)
-    { id: `m-${accountId}-21`, storeId: 'S04', startAt: new Date(Date.now() + offsetMs + 90 * 60_000).toISOString(), status: 'confirmed', depositAmount: 10000 },
+    { id: `m-${accountId}-21`, storeId: '4', startAt: new Date(Date.now() + offsetMs + 90 * 60_000).toISOString(), status: 'confirmed', depositAmount: 10000 },
     // 변경 승인 대기: 원래 19:00 · 2명 → 바꾼 20:00 · 4명(D8)
-    { id: `m-${accountId}-22`, storeId: 'S09', startAt: kstAt(4, '19:00'), status: 'requested', depositAmount: 10000, pendingStartAt: kstAt(4, '20:00'), pendingPartySize: 4 },
-    { id: `m-${accountId}-30`, storeId: 'S07', startAt: kstAt(-5, '12:00'), status: 'visited', depositAmount: 0, visitAmount: 32000, visitedAt: kstAt(-5, '12:05') },
-    { id: `m-${accountId}-31`, storeId: 'S13', startAt: kstAt(-9, '19:00'), status: 'canceled', cancelReason: 'customer_canceled', depositAmount: 10000, refundAmount: 10000 },
-    { id: `m-${accountId}-32`, storeId: 'S02', startAt: kstAt(-12, '15:00'), status: 'canceled', cancelReason: 'auto_canceled', depositAmount: 10000 },
+    { id: `m-${accountId}-22`, storeId: '9', startAt: kstAt(4, '19:00'), status: 'requested', depositAmount: 10000, pendingStartAt: kstAt(4, '20:00'), pendingPartySize: 4 },
+    { id: `m-${accountId}-30`, storeId: '7', startAt: kstAt(-5, '12:00'), status: 'visited', depositAmount: 0, visitAmount: 32000, visitedAt: kstAt(-5, '12:05') },
+    { id: `m-${accountId}-31`, storeId: '13', startAt: kstAt(-9, '19:00'), status: 'canceled', cancelReason: 'customer_canceled', depositAmount: 10000, refundAmount: 10000 },
+    { id: `m-${accountId}-32`, storeId: '2', startAt: kstAt(-12, '15:00'), status: 'canceled', cancelReason: 'auto_canceled', depositAmount: 10000 },
   ];
   for (const row of rows) {
     customerReservations.set(row.id, { ...base, reservationNo: mockReservationNo(), requestedAt: kstAt(-14, '10:00'), ...row, accountId });
@@ -124,9 +124,9 @@ function seedGuestReservations() {
   guestSeeded = true;
   const base = { cancelReason: null, requestNote: null, coupon: null, courseRootId: null, fromRecommendation: false, visitAmount: null, visitedAt: null, refundAmount: null, pendingStartAt: null, pendingPartySize: null, requestedAt: kstAt(-4, '10:00'), accountId: null, guestPhone: MOCK_GUEST_DEMO.phone };
   const rows = [
-    { id: 'g-1', reservationNo: MOCK_GUEST_DEMO.reservationNo, storeId: 'S05', startAt: kstAt(1, '12:00'), partySize: 2, status: 'confirmed', depositAmount: 10000 },
-    { id: 'g-2', reservationNo: 'GSTP4WX9', storeId: 'S12', startAt: kstAt(2, '18:30'), partySize: 3, status: 'requested', depositAmount: 15000 },
-    { id: 'g-3', reservationNo: 'GSTH8RN3', storeId: 'S08', startAt: kstAt(-3, '13:00'), partySize: 2, status: 'visited', depositAmount: 0, visitAmount: 24000, visitedAt: kstAt(-3, '13:10') },
+    { id: 'g-1', reservationNo: MOCK_GUEST_DEMO.reservationNo, storeId: '5', startAt: kstAt(1, '12:00'), partySize: 2, status: 'confirmed', depositAmount: 10000 },
+    { id: 'g-2', reservationNo: 'GSTP4WX9', storeId: '12', startAt: kstAt(2, '18:30'), partySize: 3, status: 'requested', depositAmount: 15000 },
+    { id: 'g-3', reservationNo: 'GSTH8RN3', storeId: '8', startAt: kstAt(-3, '13:00'), partySize: 2, status: 'visited', depositAmount: 0, visitAmount: 24000, visitedAt: kstAt(-3, '13:10') },
   ];
   for (const row of rows) customerReservations.set(row.id, { ...base, ...row });
 }
@@ -150,9 +150,60 @@ export function listMockGuestReservations(phone) {
     .map(toGuestReservation);
 }
 
+/** 비회원 응답(Reservation + 취소 안내 cancelable · refundIfCanceled, C13). 계정 ID · 전화번호는 넣지 않는다 */
 function toGuestReservation(item) {
   const { accountId: _accountId, guestPhone: _guestPhone, ...rest } = item;
-  return rest;
+  const refund = refundIfCanceledNow(item);
+  return { ...rest, cancelable: refund !== null, refundIfCanceled: refund };
+}
+
+/** 비회원 제한 세션의 그 전화번호 예약을 찾는다(로그인 안 함 401, 계정 세션 403, 다른 전화번호 · 없는 예약 404). 통과하면 { reservation } */
+function findGuestOwnReservation(id) {
+  const blocked = rejectAnonymous();
+  if (blocked) return { blocked };
+  const session = getMockAccount();
+  if (session.role !== 'guest') return { blocked: errorResponse(403, 'forbidden_role', '비회원 예약 조회로 들어온 경우만 할 수 있어요.') };
+  seedGuestReservations();
+  const reservation = customerReservations.get(id);
+  if (!reservation || !reservation.guestPhone || reservation.guestPhone !== session.guestPhone) return { blocked: errorResponse(404, 'not_found', '예약을 찾을 수 없어요.') };
+  return { reservation };
+}
+
+/** 손님 취소(D6): 24시간 전 100%, 마감 전 가게 비율, 마감 뒤 409. 회원 · 비회원 경로가 같은 규칙(찾는 법 · 응답 모양만 다름) */
+function cancelHandler(findReservation, toRow) {
+  return (info) => {
+    const csrf = rejectInvalidCsrf(info);
+    if (csrf) return csrf;
+    const { blocked, reservation } = findReservation(info.params.id);
+    if (blocked) return blocked;
+    const refund = refundIfCanceledNow(reservation);
+    if (refund === null) return errorResponse(409, 'conflict', '취소할 수 없는 예약이에요.');
+    Object.assign(reservation, { status: 'canceled', cancelReason: 'customer_canceled', refundAmount: refund, pendingStartAt: null, pendingPartySize: null });
+    return HttpResponse.json(toRow(reservation));
+  };
+}
+
+/** 손님 변경(D8): 확정만, 마감 전까지. 신청으로 되돌리고 바꿀 값은 pending 칸에(돈은 그대로). 회원 · 비회원 같은 규칙 */
+function changeHandler(findReservation, toRow) {
+  return async (info) => {
+    const csrf = rejectInvalidCsrf(info);
+    if (csrf) return csrf;
+    const { blocked, reservation } = findReservation(info.params.id);
+    if (blocked) return blocked;
+    const body = await info.request.json().catch(() => null);
+    const startAt = body?.startAt ?? null;
+    const partySize = body?.partySize ?? null;
+    const changed = (startAt && startAt !== reservation.startAt) || (partySize && partySize !== reservation.partySize);
+    if (!changed || (partySize !== null && (!Number.isInteger(partySize) || partySize < 1 || partySize > MOCK_MAX_PARTY_SIZE))) {
+      return errorResponse(400, 'invalid', '바뀐 내용을 확인해 주세요.');
+    }
+    if (reservation.status !== 'confirmed' || reservation.pendingStartAt || reservation.pendingPartySize || refundIfCanceledNow(reservation) === null) {
+      return errorResponse(409, 'conflict', '지금은 변경할 수 없는 예약이에요.');
+    }
+    if (startAt && Date.parse(startAt) <= Date.now() + offsetMs) return errorResponse(409, 'slot_unavailable', '예약할 수 없는 시간이에요.');
+    Object.assign(reservation, { status: 'requested', pendingStartAt: startAt ?? reservation.startAt, pendingPartySize: partySize ?? reservation.partySize });
+    return HttpResponse.json(toRow(reservation));
+  };
 }
 
 /** 회원 손님의 자기 예약을 찾는다(남의 예약 · 없는 예약은 404, IDOR). 통과하면 { reservation } */
@@ -415,38 +466,13 @@ export const reservationHandlers = [
     return HttpResponse.json({ items });
   }),
 
-  // POST /api/v1/reservations/{id}/cancel (D6) — 회원 손님 취소. 24시간 전 100%, 마감 전 가게 비율, 마감 뒤 409
-  http.post('/api/v1/reservations/:id/cancel', (info) => {
-    const csrf = rejectInvalidCsrf(info);
-    if (csrf) return csrf;
-    const { blocked, reservation } = findOwnReservation(info.params.id);
-    if (blocked) return blocked;
-    const refund = refundIfCanceledNow(reservation);
-    if (refund === null) return errorResponse(409, 'conflict', '취소할 수 없는 예약이에요.');
-    Object.assign(reservation, { status: 'canceled', cancelReason: 'customer_canceled', refundAmount: refund, pendingStartAt: null, pendingPartySize: null });
-    return HttpResponse.json(toMineRow(reservation));
-  }),
+  // POST /api/v1/reservations/{id}/cancel · change (D6 · D8) — 회원 손님 자기 예약
+  http.post('/api/v1/reservations/:id/cancel', cancelHandler(findOwnReservation, toMineRow)),
+  http.post('/api/v1/reservations/:id/change', changeHandler(findOwnReservation, toMineRow)),
 
-  // POST /api/v1/reservations/{id}/change (D8) — 확정만, 마감 전까지. 신청으로 되돌리고 바꿀 값은 pending 칸에(돈은 그대로)
-  http.post('/api/v1/reservations/:id/change', async (info) => {
-    const csrf = rejectInvalidCsrf(info);
-    if (csrf) return csrf;
-    const { blocked, reservation } = findOwnReservation(info.params.id);
-    if (blocked) return blocked;
-    const body = await info.request.json().catch(() => null);
-    const startAt = body?.startAt ?? null;
-    const partySize = body?.partySize ?? null;
-    const changed = (startAt && startAt !== reservation.startAt) || (partySize && partySize !== reservation.partySize);
-    if (!changed || (partySize !== null && (!Number.isInteger(partySize) || partySize < 1 || partySize > MOCK_MAX_PARTY_SIZE))) {
-      return errorResponse(400, 'invalid', '바뀐 내용을 확인해 주세요.');
-    }
-    if (reservation.status !== 'confirmed' || reservation.pendingStartAt || reservation.pendingPartySize || refundIfCanceledNow(reservation) === null) {
-      return errorResponse(409, 'conflict', '지금은 변경할 수 없는 예약이에요.');
-    }
-    if (startAt && Date.parse(startAt) <= Date.now() + offsetMs) return errorResponse(409, 'slot_unavailable', '예약할 수 없는 시간이에요.');
-    Object.assign(reservation, { status: 'requested', pendingStartAt: startAt ?? reservation.startAt, pendingPartySize: partySize ?? reservation.partySize });
-    return HttpResponse.json(toMineRow(reservation));
-  }),
+  // POST /api/v1/guest/reservations/{id}/cancel · change (D6 · D8, G-13) — 비회원 제한 세션의 그 전화번호 예약. 규칙 · 요청은 회원과 같다
+  http.post('/api/v1/guest/reservations/:id/cancel', cancelHandler(findGuestOwnReservation, toGuestReservation)),
+  http.post('/api/v1/guest/reservations/:id/change', changeHandler(findGuestOwnReservation, toGuestReservation)),
 
   // GET /api/v1/stores/{storeId}/available-slots?date= (D5) — 누구나. 가게 영업시간을 슬롯 30분으로 나눈다
   http.get('/api/v1/stores/:storeId/available-slots', ({ params, request }) => {

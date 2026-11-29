@@ -4,8 +4,9 @@ import buttonStyles from '@/components/Button/Button.module.css';
 import { ApiError } from '@/api/client.js';
 import { AGE_GROUP_LABELS, GENDER_LABELS, GUEST_LIMITS, createReservation, getAvailableSlots } from '@/api/reservations.js';
 import { SESSION_STATUS, useSession } from '@/auth/session.js';
-import { MOCK_STORES } from '@/map/storeCatalog.js';
+import { useStores } from '@/map/useStores.js';
 import { couponBenefitText, getUsableCoupons } from '@/api/coupons.js';
+import { getMyWallet } from '@/api/settlement.js';
 import ReserveDone from './ReserveDone.jsx';
 import { formatDateKey, formatSlotTime, serviceDateKey, upcomingDays } from './reserveTime.js';
 import styles from './ReservePage.module.css';
@@ -47,7 +48,10 @@ function submitErrorMessage(error) {
 export default function ReservePage() {
   const { alley } = useParams();
   const [searchParams] = useSearchParams();
-  const store = MOCK_STORES.find((item) => item.id === searchParams.get('store'));
+  const { status, stores } = useStores();
+  // 가게 목록을 받은 뒤에 예약 흐름을 연다(그 전에 열면 '가게를 찾을 수 없어요'가 깜빡인다)
+  if (status === 'loading') return <main className={styles.page} />;
+  const store = stores.find((item) => item.id === searchParams.get('store'));
   // 가게 시트에서 날짜 · 시간을 골라 왔으면(`&at=UTC시각`, G-01) 그 날짜 · 시간을 고른 채로 연다
   const at = searchParams.get('at');
   return <ReserveFlow store={store} alley={alley} initialStartAt={at && !Number.isNaN(Date.parse(at)) ? at : null} />;
@@ -58,7 +62,7 @@ export default function ReservePage() {
  * course: 다음 코스일 때 { rootReservationId, rootStoreId, rootStartAt, proposalId | null } — 기준 예약을 보여주고,
  * 예약 가능 시간에 after(기준 시각)를 넣어 같은 날은 그보다 늦은 시간만 받으며, 신청에 courseRootId · courseProposalId를 싣는다.
  */
-export function ReserveFlow({ store, alley, course = null, initialStartAt = null }) {
+export function ReserveFlow({ store, alley, course = null, initialStartAt = null, rootStoreName = null }) {
   const { status, role, account } = useSession();
   const loggedIn = status === SESSION_STATUS.AUTHENTICATED;
   const isMember = loggedIn && role === 'customer';
@@ -78,6 +82,7 @@ export function ReserveFlow({ store, alley, course = null, initialStartAt = null
   const [result, setResult] = useState(null);
   const [coupons, setCoupons] = useState(null); // 회원의 이 가게 사용 가능한 쿠폰 { data } | { error }
   const [couponId, setCouponId] = useState(null); // 기본값 '적용 안 함', 자동 선택 없음(FR-CPN-06)
+  const [wallet, setWallet] = useState(null); // 회원 가상 잔액 { data: { balance } } | { error }
   const rootStartAt = course?.rootStartAt ?? null;
 
   useEffect(() => {
@@ -102,6 +107,18 @@ export function ReserveFlow({ store, alley, course = null, initialStartAt = null
       active = false;
     };
   }, [store, isMember]);
+
+  // 회원의 가상 잔액(D9): 예약금을 낸 뒤 잔액을 미리 보여주고, 모자라면 신청 전에 충전 안내(FR-RSV-08)
+  useEffect(() => {
+    if (!isMember) return undefined;
+    let active = true;
+    getMyWallet()
+      .then((data) => active && setWallet({ data }))
+      .catch((error) => active && setWallet({ error }));
+    return () => {
+      active = false;
+    };
+  }, [isMember]);
 
   if (!store) {
     return (
@@ -128,12 +145,15 @@ export function ReserveFlow({ store, alley, course = null, initialStartAt = null
   const guestNameOk = guest.name.trim().length >= 1 && guest.name.trim().length <= GUEST_LIMITS.nameMaxLength;
   const guestPhoneOk = GUEST_LIMITS.phonePattern.test(guest.phone);
   const slotOk = Boolean(slotStartAt && slotsData?.slots.some((slot) => slot.startAt === slotStartAt && slot.available));
+  const balance = isMember ? (wallet?.data?.balance ?? null) : null;
+  const balanceShort = balance !== null && deposit > 0 && balance < deposit;
 
   let blockedReason = null;
   if (loggedIn && !isMember) blockedReason = '손님 계정으로만 예약할 수 있어요';
   else if (!slotOk) blockedReason = '시간을 선택해 주세요';
   else if (overMax) blockedReason = `한 팀 최대 ${maxParty}명까지 예약할 수 있어요`;
   else if (!isMember && (!guestNameOk || !guestPhoneOk)) blockedReason = '이름과 전화번호를 입력해 주세요';
+  else if (balanceShort) blockedReason = '가상 잔액이 예약금보다 적어요. 마이에서 충전한 뒤 신청해 주세요';
   else if (!consent) blockedReason = '가게 간 정보 공유 동의가 필요해요';
 
   function pickDate(key) {
@@ -175,7 +195,7 @@ export function ReserveFlow({ store, alley, course = null, initialStartAt = null
         <section className={`${styles.card} ${styles.rootCard}`} aria-label="기준 가게 예약">
           <span className={styles.label}>기준 가게 예약</span>
           <div className={styles.rootLine}>
-            <b>{MOCK_STORES.find((item) => item.id === course.rootStoreId)?.name ?? '기준 가게'}</b>
+            <b>{rootStoreName ?? '기준 가게'}</b>
             <span className={styles.num}>
               {formatDateKey(serviceDateKey(Date.parse(course.rootStartAt)))} {formatSlotTime(course.rootStartAt)}
             </span>
@@ -384,9 +404,28 @@ export function ReserveFlow({ store, alley, course = null, initialStartAt = null
                 <b>시연 합계</b>
                 <b className={styles.total}>{deposit.toLocaleString('ko-KR')}원</b>
               </div>
+              {balance !== null && (
+                <>
+                  <div className={styles.sumRow}>
+                    <span className={styles.muted}>내 가상 잔액</span>
+                    <b>{balance.toLocaleString('ko-KR')}원</b>
+                  </div>
+                  <div className={styles.sumRow}>
+                    <span className={styles.muted}>예약 뒤 잔액</span>
+                    <b className={balanceShort ? styles.shortBalance : undefined}>{balanceShort ? '모자라요' : `${(balance - deposit).toLocaleString('ko-KR')}원`}</b>
+                  </div>
+                  {balanceShort && (
+                    <Link to="/my" className={styles.errorLink}>
+                      마이에서 충전하기 · {(deposit - balance).toLocaleString('ko-KR')}원 이상
+                    </Link>
+                  )}
+                </>
+              )}
+              {isMember && wallet?.error && <p className={styles.cap}>가상 잔액을 불러오지 못했어요. 신청할 때 잔액을 다시 확인해요.</p>}
             </section>
           )}
-          <p className={styles.cap}>예약 24시간 전까지 취소하면 100% 환불 · 그 뒤 마감 전까지는 가게가 정한 비율만큼 · 실제 결제는 발생하지 않아요.</p>
+          {/* 예약금이 없는 가게는 예약금 · 환불 안내를 생략한다(#59) */}
+          {deposit > 0 && <p className={styles.cap}>예약 24시간 전까지 취소하면 100% 환불 · 그 뒤 마감 전까지는 가게가 정한 비율만큼 · 실제 결제는 발생하지 않아요.</p>}
 
           {submitError && (
             <div className={styles.error} role="alert">

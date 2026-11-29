@@ -1,6 +1,7 @@
 import { http, HttpResponse } from 'msw/http';
 import { errorResponse, rejectAnonymous, rejectInvalidCsrf } from '../responses.js';
 import { getMockAccount } from '../session.js';
+import { MOCK_STORES } from '@/map/storeCatalog.js';
 
 // CONTRACTS_API.md 「1」의 가게 가입(C5) · 가게 목록 · 위치(C6) · 사장님 내 가게(C22) 목. 계정(C2) 목은 account.js.
 // 목 사장님 계정의 가게는 storeId '3'(account.js).
@@ -30,17 +31,15 @@ const store = (id, name, category, alley, extra = {}) => ({
   ...extra,
 });
 
+// 참여 가게 = 시드 15곳(ID '1' ~ '15', storeCatalog의 MOCK_STORES와 같은 값). 손님 골목 · 추천 · 예약 목이 같은 ID를 쓴다(#344)
 let stores = [
-  store('1', '골목 한식당', 'restaurant', 'front_gate', { mapX: 12.5, mapY: 40, address: '서울시 가상구 골목길 1', closedDays: ['mon'] }),
-  store('2', '아침볕 커피', 'cafe', 'center', { mapX: 30, mapY: 30, address: '서울시 가상구 골목길 12', openTime: '08:00', closeTime: '20:00' }),
-  store('3', '골목카페', 'cafe', 'center', { mapX: 34.25, mapY: 28.5, address: '서울시 가상구 골목길 14' }),
-  store('4', '달밤 주점', 'pub', 'back_street', { mapX: 60, mapY: 12, address: null, openTime: '17:00', closeTime: '23:00', businessStatus: 'paused' }),
-  store('5', '종이와 연필', 'stationery', 'front_gate', { reservationEnabled: false, closedDays: ['sat', 'sun'] }),
-  store('6', '흙손 공방', 'workshop', 'back_street', { mapX: 72.1234, mapY: 18, address: '서울시 가상구 골목길 30', joinStatus: 'withdraw_requested' }),
+  ...MOCK_STORES.map(({ id, name, category, alley, mapX, mapY, address, openTime, closeTime, closedDays }) =>
+    store(id, name, category, alley, { mapX, mapY, address, openTime, closeTime, closedDays: [...closedDays] }),
+  ),
   // 가입 신청 · 거절 가게(참여 가게 목록에는 나오지 않음). 신청 시각 순
-  store('7', '새벽 베이커리', 'dessert', 'center', { joinStatus: 'requested', openTime: '07:00', closeTime: '19:00', closedDays: ['tue'] }),
-  store('8', '책방 오후', 'bookstore', 'back_street', { joinStatus: 'requested', openTime: '12:00', closeTime: '21:00' }),
-  store('9', '반짝 소품', 'gift_shop', 'front_gate', { joinStatus: 'rejected' }),
+  store('16', '새벽 베이커리', 'dessert', 'center', { joinStatus: 'requested', openTime: '07:00', closeTime: '19:00', closedDays: ['tue'] }),
+  store('17', '책방 오후', 'bookstore', 'back_street', { joinStatus: 'requested', openTime: '12:00', closeTime: '21:00' }),
+  store('18', '반짝 소품', 'gift_shop', 'front_gate', { joinStatus: 'rejected' }),
 ];
 
 const isParticipating = (item) => item.joinStatus === 'approved' || item.joinStatus === 'withdraw_requested';

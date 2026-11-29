@@ -26,6 +26,11 @@ export function getOwnerReservations(date) {
   return api.get('/api/v1/owner/reservations', { query: { date } });
 }
 
+/** 예약 상세(D4, O-13). 목록 항목과 같은 모양 + referralFeeRate. 없거나 다른 가게 예약이면 404 */
+export function getOwnerReservation(id) {
+  return api.get(`/api/v1/owner/reservations/${encodeURIComponent(id)}`);
+}
+
 /** 승인(D3): 신청 → 확정. 응답은 Reservation. 신청이 아니거나 예약 시각이 지났으면 409 conflict. */
 export function confirmReservation(id) {
   return api.post(`/api/v1/owner/reservations/${encodeURIComponent(id)}/confirm`);

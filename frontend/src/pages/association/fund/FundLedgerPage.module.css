@@ -1,0 +1,178 @@
+/* 상인회 공동 기금 적립 내역 — 확정 목업 AssocFund.dc.html (사장님 수수료 내역 O-15와 같은 모양) */
+.page {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 8px var(--layout-gutter) 24px;
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+.cap {
+  margin: 0;
+  color: var(--color-ink-500);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.muted {
+  color: #574050;
+}
+
+.months {
+  display: flex;
+  gap: 8px;
+}
+
+.month {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.62);
+  color: var(--color-ink-800);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.monthOn {
+  background: #ebe3e7;
+  box-shadow: inset 0 0 0 1.5px #d0bec8;
+}
+
+.summary {
+  margin-top: 12px;
+  padding: 20px;
+  border: 1px solid rgba(74, 35, 71, 0.55);
+  border-radius: 24px;
+  background:
+    radial-gradient(90% 70% at 10% 0%, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0) 55%),
+    linear-gradient(135deg, #3f242a 0%, #523344 100%);
+  box-shadow:
+    0 2px 4px rgba(19, 10, 13, 0.2),
+    0 14px 30px rgba(63, 36, 42, 0.3);
+  color: #fbf3f6;
+}
+
+.summaryLabel {
+  font-size: 13px;
+  opacity: 0.9;
+}
+
+.summaryValue {
+  margin-top: 6px;
+  font-size: 34px;
+  line-height: 42px;
+  font-weight: 800;
+}
+
+.summarySub {
+  margin-top: 6px;
+  font-size: 13px;
+  opacity: 0.92;
+}
+
+.card {
+  border: 1px solid var(--color-surface-border);
+  border-radius: 20px;
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+}
+
+.rows {
+  margin: 12px 0 8px;
+  padding: 4px 18px;
+}
+
+.row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 13px 0;
+  border-bottom: 1px solid #e4d9df;
+  font-size: 14px;
+}
+
+.row:last-child {
+  border-bottom: 0;
+}
+
+.sectionTitle {
+  margin: 20px 0 10px;
+  font-size: 16px;
+  font-weight: 800;
+}
+
+.list {
+  padding: 2px 18px;
+}
+
+.list > .cap {
+  padding: 12px 0;
+}
+
+.item {
+  display: grid;
+  gap: 4px;
+  padding: 12px 0;
+  border-bottom: 1px solid #e4d9df;
+}
+
+.item:last-child {
+  border-bottom: 0;
+}
+
+.itemHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 14px;
+}
+
+.itemFee {
+  font-size: 15px;
+}
+
+.badge {
+  justify-self: start;
+  margin-top: 2px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: #f5e2dc;
+  color: #8e3b30;
+  font-size: 12px;
+  line-height: 20px;
+  font-weight: 700;
+}
+
+.notice {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: #e6dae1;
+  color: #523344;
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 600;
+}
+
+.back {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 64px;
+  margin-top: 14px;
+  padding: 16px 18px;
+  color: inherit;
+  font-size: 14px;
+  line-height: 22px;
+  text-decoration: none;
+}
+
+.back > span:first-child {
+  flex: 1;
+}

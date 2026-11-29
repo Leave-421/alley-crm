@@ -56,11 +56,28 @@
 }
 
 .sub {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
   margin-top: 2px;
   color: var(--color-ink-500);
   font-size: 13px;
   line-height: 18px;
   font-weight: 600;
+}
+
+/* 가게 시트의 '예약 혜택' 쿠폰 진입(추천 카드의 쿠폰 줄과 같은 색) */
+.couponChip {
+  padding: 0 8px;
+  border-radius: 999px;
+  background: #fbe2e5;
+  color: #7a3a58;
+  font-size: 12px;
+  line-height: 20px;
+  font-weight: 800;
+  text-decoration: none;
+  white-space: nowrap;
 }
 
 .nextRow {

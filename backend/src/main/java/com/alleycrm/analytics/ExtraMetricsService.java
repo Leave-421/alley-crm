@@ -1,5 +1,7 @@
 package com.alleycrm.analytics;
 
+import static com.alleycrm.analytics.SuccessMetricsService.rate;
+
 import com.alleycrm.account.AccountPrincipal;
 import com.alleycrm.account.AccountRole;
 import com.alleycrm.store.StoreService;
@@ -176,11 +178,6 @@ public class ExtraMetricsService {
             return new CouponMetrics(downloads, applied, rate(applied, downloads), expired, rate(expired, downloads),
                     appliedVisited, rate(appliedVisited, applied), rs.getLong("used"), false);
         }, params);
-    }
-
-    /** 소수 넷째 자리까지(0.15 = 15%). 분모가 0이면 null(표시하지 않음) */
-    private static Double rate(long numerator, long denominator) {
-        return denominator == 0 ? null : Math.round(numerator * 10_000.0 / denominator) / 10_000.0;
     }
 
     private static Object[] concat(Object[]... parts) {
