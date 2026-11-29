@@ -83,8 +83,11 @@ public class Coupon {
         this.reservationId = reservationId;
     }
 
-    /** 다운로드(FR-CPN-03 · 05 · 10). 만료 시각 = 다운로드 시각 + 행사의 쿠폰 기간 × 24시간. */
-    public static Coupon download(long customerId, CouponPolicy event, long sourceBaseStoreId, long sourceExposureId,
+    /**
+     * 다운로드(FR-CPN-03 · 05 · 10). 만료 시각 = 다운로드 시각 + 행사의 쿠폰 기간 × 24시간.
+     * 추천 출처(기준 가게 · 노출)는 추천 카드를 거쳐 받았을 때만 채우고, 일반 발급이면 둘 다 null이다(11-29).
+     */
+    public static Coupon download(long customerId, CouponPolicy event, Long sourceBaseStoreId, Long sourceExposureId,
             Instant now) {
         Coupon coupon = new Coupon();
         coupon.customerId = customerId;

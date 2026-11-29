@@ -109,6 +109,28 @@ class CouponDownloadConcurrencyTest {
     }
 
     @Test
+    void 일반_발급과_추천_경유를_섞어_동시에_눌러도_한_장만_발급된다_NFR_09_1() throws Exception {
+        long event = event(targetStore, 10);
+        Member member = member();
+        List<Callable<ErrorCode>> tasks = new ArrayList<>();
+        for (int i = 0; i < REQUESTS; i++) {
+            if (i % 2 == 0) {
+                tasks.add(() -> downloadWithoutExposure(member, targetStore));
+            } else {
+                long exposure = exposure(member, targetStore);
+                tasks.add(() -> download(member, exposure));
+            }
+        }
+
+        List<ErrorCode> outcomes = runConcurrently(tasks);
+
+        assertThat(outcomes).filteredOn(code -> code == null).hasSize(1);
+        assertThat(outcomes).filteredOn(code -> code != null).containsOnly(ErrorCode.CONFLICT);
+        assertThat(couponCount(member)).isEqualTo(1);
+        assertThat(issuedCount(event)).isEqualTo(1);
+    }
+
+    @Test
     void 남은_한_장을_여러_회원이_동시에_받으면_한_명만_받는다_NFR_09_2() throws Exception {
         long event = event(targetStore, 1);
         List<Member> members = new ArrayList<>();
@@ -173,13 +195,22 @@ class CouponDownloadConcurrencyTest {
         }
     }
 
-    /** 그 회원 브라우저(방문자 쿠키)의 요청으로 다운로드. */
+    /** 그 회원 브라우저(방문자 쿠키)의 요청으로 추천 카드에서 다운로드. */
     private ErrorCode download(Member member, long exposure) {
+        return download(member, null, exposure);
+    }
+
+    /** 추천 노출 없이 가게 화면에서 다운로드(11-29). */
+    private ErrorCode downloadWithoutExposure(Member member, long storeId) {
+        return download(member, storeId, null);
+    }
+
+    private ErrorCode download(Member member, Long storeId, Long exposure) {
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.setCookies(new Cookie(VisitorCookie.NAME, member.anonId().toString()));
         RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request, new MockHttpServletResponse()));
         try {
-            service.download(member.accountId(), exposure);
+            service.download(member.accountId(), storeId, exposure);
             return null;
         } catch (ApiException e) {
             return e.errorCode();
