@@ -73,16 +73,16 @@ function seedMyReservations(accountId) {
   const base = { partySize: 2, cancelReason: null, requestNote: null, coupon: null, courseRootId: null, fromRecommendation: false, visitAmount: null, visitedAt: null, refundAmount: null, pendingStartAt: null, pendingPartySize: null };
   const rows = [
     // 코스 묶음: 기준 가게 예약은 가게가 거절했지만 다음 코스 예약은 그대로(FR-RSV-12)
-    { id: `m-${accountId}-10`, storeId: 'S03', startAt: kstAt(1, '18:00'), status: 'canceled', cancelReason: 'store_rejected', depositAmount: 10000, refundAmount: 10000 },
-    { id: `m-${accountId}-11`, storeId: 'S06', startAt: kstAt(1, '19:30'), status: 'confirmed', courseRootId: `m-${accountId}-10`, depositAmount: 10000 },
-    { id: `m-${accountId}-20`, storeId: 'S11', startAt: kstAt(3, '18:30'), status: 'requested', partySize: 3, depositAmount: 15000 },
+    { id: `m-${accountId}-10`, storeId: '3', startAt: kstAt(1, '18:00'), status: 'canceled', cancelReason: 'store_rejected', depositAmount: 10000, refundAmount: 10000 },
+    { id: `m-${accountId}-11`, storeId: '6', startAt: kstAt(1, '19:30'), status: 'confirmed', courseRootId: `m-${accountId}-10`, depositAmount: 10000 },
+    { id: `m-${accountId}-20`, storeId: '11', startAt: kstAt(3, '18:30'), status: 'requested', partySize: 3, depositAmount: 15000 },
     // 곧 시작 · 가게 취소 마감이 지난 확정 예약(취소 · 변경 잠김을 볼 수 있게)
-    { id: `m-${accountId}-21`, storeId: 'S04', startAt: new Date(Date.now() + offsetMs + 90 * 60_000).toISOString(), status: 'confirmed', depositAmount: 10000 },
+    { id: `m-${accountId}-21`, storeId: '4', startAt: new Date(Date.now() + offsetMs + 90 * 60_000).toISOString(), status: 'confirmed', depositAmount: 10000 },
     // 변경 승인 대기: 원래 19:00 · 2명 → 바꾼 20:00 · 4명(D8)
-    { id: `m-${accountId}-22`, storeId: 'S09', startAt: kstAt(4, '19:00'), status: 'requested', depositAmount: 10000, pendingStartAt: kstAt(4, '20:00'), pendingPartySize: 4 },
-    { id: `m-${accountId}-30`, storeId: 'S07', startAt: kstAt(-5, '12:00'), status: 'visited', depositAmount: 0, visitAmount: 32000, visitedAt: kstAt(-5, '12:05') },
-    { id: `m-${accountId}-31`, storeId: 'S13', startAt: kstAt(-9, '19:00'), status: 'canceled', cancelReason: 'customer_canceled', depositAmount: 10000, refundAmount: 10000 },
-    { id: `m-${accountId}-32`, storeId: 'S02', startAt: kstAt(-12, '15:00'), status: 'canceled', cancelReason: 'auto_canceled', depositAmount: 10000 },
+    { id: `m-${accountId}-22`, storeId: '9', startAt: kstAt(4, '19:00'), status: 'requested', depositAmount: 10000, pendingStartAt: kstAt(4, '20:00'), pendingPartySize: 4 },
+    { id: `m-${accountId}-30`, storeId: '7', startAt: kstAt(-5, '12:00'), status: 'visited', depositAmount: 0, visitAmount: 32000, visitedAt: kstAt(-5, '12:05') },
+    { id: `m-${accountId}-31`, storeId: '13', startAt: kstAt(-9, '19:00'), status: 'canceled', cancelReason: 'customer_canceled', depositAmount: 10000, refundAmount: 10000 },
+    { id: `m-${accountId}-32`, storeId: '2', startAt: kstAt(-12, '15:00'), status: 'canceled', cancelReason: 'auto_canceled', depositAmount: 10000 },
   ];
   for (const row of rows) {
     customerReservations.set(row.id, { ...base, reservationNo: mockReservationNo(), requestedAt: kstAt(-14, '10:00'), ...row, accountId });
@@ -124,9 +124,9 @@ function seedGuestReservations() {
   guestSeeded = true;
   const base = { cancelReason: null, requestNote: null, coupon: null, courseRootId: null, fromRecommendation: false, visitAmount: null, visitedAt: null, refundAmount: null, pendingStartAt: null, pendingPartySize: null, requestedAt: kstAt(-4, '10:00'), accountId: null, guestPhone: MOCK_GUEST_DEMO.phone };
   const rows = [
-    { id: 'g-1', reservationNo: MOCK_GUEST_DEMO.reservationNo, storeId: 'S05', startAt: kstAt(1, '12:00'), partySize: 2, status: 'confirmed', depositAmount: 10000 },
-    { id: 'g-2', reservationNo: 'GSTP4WX9', storeId: 'S12', startAt: kstAt(2, '18:30'), partySize: 3, status: 'requested', depositAmount: 15000 },
-    { id: 'g-3', reservationNo: 'GSTH8RN3', storeId: 'S08', startAt: kstAt(-3, '13:00'), partySize: 2, status: 'visited', depositAmount: 0, visitAmount: 24000, visitedAt: kstAt(-3, '13:10') },
+    { id: 'g-1', reservationNo: MOCK_GUEST_DEMO.reservationNo, storeId: '5', startAt: kstAt(1, '12:00'), partySize: 2, status: 'confirmed', depositAmount: 10000 },
+    { id: 'g-2', reservationNo: 'GSTP4WX9', storeId: '12', startAt: kstAt(2, '18:30'), partySize: 3, status: 'requested', depositAmount: 15000 },
+    { id: 'g-3', reservationNo: 'GSTH8RN3', storeId: '8', startAt: kstAt(-3, '13:00'), partySize: 2, status: 'visited', depositAmount: 0, visitAmount: 24000, visitedAt: kstAt(-3, '13:10') },
   ];
   for (const row of rows) customerReservations.set(row.id, { ...base, ...row });
 }

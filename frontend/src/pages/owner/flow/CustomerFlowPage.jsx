@@ -3,7 +3,7 @@ import { ApiError } from '@/api/client.js';
 import { getCustomerFlows } from '@/api/ownerAnalytics.js';
 import { getMyStore } from '@/api/ownerStore.js';
 import { neighborhoodPosition } from '@/map/neighborhoodMap.js';
-import { MOCK_STORES } from '@/map/storeCatalog.js';
+import { useStores } from '@/map/useStores.js';
 import neighborhoodPhoto from '@/pages/customer/home/assets/neighborhood.webp';
 import styles from './CustomerFlowPage.module.css';
 
@@ -38,6 +38,7 @@ export default function CustomerFlowPage() {
     };
   }, []);
 
+  const { stores } = useStores();
   const current = TABS.find((item) => item.key === tab);
   const items = loaded?.flows?.[tab] ?? [];
   const top = items.filter((item) => !item.moves.belowMinimum && item.moves.count > 0).slice(0, TOP_COUNT);
@@ -58,7 +59,7 @@ export default function CustomerFlowPage() {
           {base && (
             <svg className={styles.mapLines} viewBox={`0 0 ${MAP_W} ${MAP_H}`} preserveAspectRatio="none" aria-hidden="true">
               {top.map((item) => {
-                const position = neighborhoodPosition({ id: item.storeId, name: item.storeName });
+                const position = neighborhoodPosition(stores.find((store) => store.id === item.storeId) ?? { id: item.storeId, name: item.storeName });
                 if (!position) return null;
                 const point = toPoint(position);
                 const width = 2 + (4 * item.moves.count) / maxTop;
@@ -71,10 +72,12 @@ export default function CustomerFlowPage() {
               })}
             </svg>
           )}
-          {MOCK_STORES.map((store) => {
-            if (ownStore && (store.id === ownStore.id || store.name === ownStore.name)) return null;
-            const point = toPoint(neighborhoodPosition(store));
-            const focused = topIds.has(store.id) || top.some((item) => item.storeName === store.name);
+          {stores.map((store) => {
+            if (ownStore && store.id === ownStore.id) return null;
+            const position = neighborhoodPosition(store);
+            if (!position) return null;
+            const point = toPoint(position);
+            const focused = topIds.has(store.id);
             return (
               <Marker key={store.id} point={point} name={store.name} className={focused ? styles.labelFocused : styles.labelDim} showDot={focused} />
             );

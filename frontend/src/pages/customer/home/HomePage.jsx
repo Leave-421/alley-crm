@@ -1,6 +1,7 @@
 import { Link } from 'react-router';
 import buttonStyles from '@/components/Button/Button.module.css';
-import { ALLEY_LABELS, MOCK_STORES } from '@/map/storeCatalog.js';
+import { ALLEY_LABELS } from '@/map/storeCatalog.js';
+import { useStores } from '@/map/useStores.js';
 import neighborhoodPhoto from './assets/neighborhood.webp';
 import styles from './HomePage.module.css';
 
@@ -26,15 +27,16 @@ const SHORTCUTS = Object.freeze([
  * 목업의 검색은 v1 제외(FR-MAP-03), 오늘의 코스(여유)는 이 이슈 완료 조건 밖이라 두지 않는다.
  */
 export default function HomePage() {
-  // 참여 가게 수는 골목 화면과 같은 가게 목록에서 센다(실제 가게 API로 바뀌면 같이 바뀜)
-  const storeCount = MOCK_STORES.length;
+  // 참여 가게 수는 골목 화면과 같은 가게 목록(GET /stores)에서 센다
+  const { status: storesStatus, stores } = useStores();
+  const storeCount = storesStatus === 'ready' ? stores.length : null;
   return (
     <main className={styles.page}>
       <h1 className={styles.greeting}>오늘은 어느 골목에 갈까요?</h1>
 
       <div className={styles.columns}>
         <section className={styles.card} aria-labelledby="home-neighborhood">
-          <span className={styles.badge}>참여 가게 {storeCount}곳</span>
+          {storeCount !== null && <span className={styles.badge}>참여 가게 {storeCount}곳</span>}
           <h2 id="home-neighborhood" className={styles.cardTitle}>
             대학가 동네
           </h2>

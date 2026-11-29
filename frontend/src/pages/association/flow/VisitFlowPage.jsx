@@ -1,20 +1,24 @@
 import { useEffect, useState } from 'react';
 import { ApiError } from '@/api/client.js';
 import { getVisitFlows } from '@/api/analytics.js';
-import { MOCK_STORES } from '@/map/storeCatalog.js';
+import { neighborhoodPosition } from '@/map/neighborhoodMap.js';
+import { useStores } from '@/map/useStores.js';
 import neighborhoodPhoto from '@/pages/customer/home/assets/neighborhood.webp';
 import styles from './VisitFlowPage.module.css';
 
-// 확정 목업 AssocFlow의 동네 그림(330 × 163.1) 위 가게 점 15곳. 목업 순서(정문 앞 5 → 중앙 5 → 뒷길 5)대로 시드 가게에 붙인다
+// 확정 목업 AssocFlow의 동네 그림(330 × 163.1). 가게 점 위치는 neighborhoodMap(목업 좌표)
 const MAP_W = 330;
 const MAP_H = 163.1;
-const DOTS = [
-  [204.6, 133.7], [204.6, 115.8], [128.7, 122.3], [204.6, 97.8], [128.7, 101.1],
-  [42.9, 71.7], [69.3, 91.3], [257.4, 71.7], [290.4, 91.3], [191.4, 71.7],
-  [39.6, 8.2], [95.7, 27.7], [217.8, 8.2], [254.1, 27.7], [293.7, 8.2],
-];
-const POSITIONS = new Map(MOCK_STORES.map((store, i) => [store.id, DOTS[i]]).filter(([, dot]) => dot));
-const storeName = (id) => MOCK_STORES.find((store) => store.id === id)?.name ?? '가게';
+
+/** 가게 ID → 그림 위 [x, y] */
+function storePositions(stores) {
+  return new Map(
+    stores
+      .map((store) => [store.id, neighborhoodPosition(store)])
+      .filter(([, position]) => position)
+      .map(([id, [u, v]]) => [id, [u * MAP_W, v * MAP_H]]),
+  );
+}
 
 const METRICS = Object.freeze([
   { key: 'moves', label: '확인된 방문 이동', legend: '선 굵기 = 확인된 연계 방문 수', note: '같은 날 연달아 방문 완료가 확인된 경우만 집계해요.' },
@@ -24,7 +28,7 @@ const METRICS = Object.freeze([
 const countText = (group) => (group.belowMinimum ? '5명 미만' : `${group.count.toLocaleString('ko-KR')}건`);
 
 /** 두 가게 사이 선 하나(방향 둘을 합쳐 굵기). 숨긴 묶음(5명 미만)은 숫자를 모르므로 가장 얇은 강조선 */
-function pairLines(links, metric) {
+function pairLines(links, metric, positions) {
   const pairs = new Map();
   for (const link of links) {
     const group = link[metric];
@@ -33,7 +37,7 @@ function pairLines(links, metric) {
     const prev = pairs.get(key) ?? { a: link.fromStoreId, b: link.toStoreId, count: 0, hidden: false };
     pairs.set(key, { ...prev, count: prev.count + (group.count ?? 0), hidden: prev.hidden || group.belowMinimum });
   }
-  const list = [...pairs.values()].filter((pair) => POSITIONS.has(pair.a) && POSITIONS.has(pair.b));
+  const list = [...pairs.values()].filter((pair) => positions.has(pair.a) && positions.has(pair.b));
   const max = Math.max(1, ...list.map((pair) => pair.count));
   return list.map((pair) => ({ ...pair, width: pair.count ? 1.6 + (3.4 * pair.count) / max : 1.2 }));
 }
@@ -57,9 +61,12 @@ export default function VisitFlowPage() {
     };
   }, []);
 
+  const { stores } = useStores();
+  const positions = storePositions(stores);
+  const storeName = (id) => stores.find((store) => store.id === id)?.name ?? '가게';
   const metric = METRICS.find((item) => item.key === metricKey);
   const links = loaded?.data?.links ?? [];
-  const lines = pairLines(links, metricKey);
+  const lines = pairLines(links, metricKey, positions);
   const listed = links
     .filter((link) => link[metricKey].belowMinimum || link[metricKey].count > 0)
     .sort((a, b) => (b[metricKey].count ?? 0) - (a[metricKey].count ?? 0) || Number(a[metricKey].belowMinimum) - Number(b[metricKey].belowMinimum));
@@ -85,25 +92,25 @@ export default function VisitFlowPage() {
 
       <div className={styles.card}>
         <div className={styles.map}>
-          <img src={neighborhoodPhoto} alt={`15개 가게 ${metric.label} 지도`} className={styles.mapImage} />
+          <img src={neighborhoodPhoto} alt={`${stores.length}개 가게 ${metric.label} 지도`} className={styles.mapImage} />
           <div className={styles.mapVeil} aria-hidden="true" />
           <svg className={styles.mapLines} viewBox={`0 0 ${MAP_W} ${MAP_H}`} preserveAspectRatio="none" aria-hidden="true">
             {/* 15곳 사이 전체 연결선(기록 없는 선은 가늘게) */}
-            {MOCK_STORES.flatMap((a, i) =>
-              MOCK_STORES.slice(i + 1).map((b) => {
-                const [x1, y1] = POSITIONS.get(a.id) ?? [];
-                const [x2, y2] = POSITIONS.get(b.id) ?? [];
+            {stores.flatMap((a, i) =>
+              stores.slice(i + 1).map((b) => {
+                const [x1, y1] = positions.get(a.id) ?? [];
+                const [x2, y2] = positions.get(b.id) ?? [];
                 return x1 === undefined || x2 === undefined ? null : <line key={`${a.id}-${b.id}`} x1={x1} y1={y1} x2={x2} y2={y2} className={styles.baseLine} />;
               }),
             )}
             {lines.map((pair) => {
-              const [x1, y1] = POSITIONS.get(pair.a);
-              const [x2, y2] = POSITIONS.get(pair.b);
+              const [x1, y1] = positions.get(pair.a);
+              const [x2, y2] = positions.get(pair.b);
               return <line key={`${pair.a}|${pair.b}`} x1={x1} y1={y1} x2={x2} y2={y2} strokeWidth={pair.width} className={pair.count ? styles.flowLine : styles.hiddenLine} />;
             })}
           </svg>
-          {MOCK_STORES.map((store) => {
-            const [x, y] = POSITIONS.get(store.id) ?? [];
+          {stores.map((store) => {
+            const [x, y] = positions.get(store.id) ?? [];
             if (x === undefined) return null;
             const style = { left: `${(x / MAP_W) * 100}%`, top: `${(y / MAP_H) * 100}%` };
             return (

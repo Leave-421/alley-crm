@@ -7,7 +7,8 @@ import { getGuestReservations, guestLookup } from '@/api/guest.js';
 import { getNotifications } from '@/api/notifications.js';
 import { CANCEL_REASON_LABELS, RESERVATION_STATUS_LABELS } from '@/api/reservations.js';
 import { ANONYMOUS_SESSION, useSession } from '@/auth/session.js';
-import { CATEGORY_LABELS, MOCK_STORES } from '@/map/storeCatalog.js';
+import { CATEGORY_LABELS } from '@/map/storeCatalog.js';
+import { useStores } from '@/map/useStores.js';
 import { formatDateKey, formatSlotTime, serviceDateKey } from '../reserve/reserveTime.js';
 import formStyles from '../reserve/ReservePage.module.css';
 import styles from '../trips/MyReservationsPage.module.css';
@@ -185,7 +186,8 @@ function statusText(reservation) {
 
 /** 예약 한 건(G-04와 같은 요소): 날짜 · 시각 · 가게 · 업종 · 인원 · 상태 · 예약번호, 변경 대기 표시, 변경 · 취소 */
 function GuestReservationCard({ reservation, upcoming = false }) {
-  const store = MOCK_STORES.find((item) => item.id === reservation.storeId);
+  const { stores } = useStores(); // Reservation에 가게 이름이 없어 가게 목록에서 찾는다
+  const store = stores.find((item) => item.id === reservation.storeId);
   const badgeClass = [styles.status, reservation.status === 'canceled' && styles.statusCanceled, reservation.status === 'visited' && styles.statusVisited]
     .filter(Boolean)
     .join(' ');

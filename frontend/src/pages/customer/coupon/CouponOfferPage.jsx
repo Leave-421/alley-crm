@@ -3,7 +3,7 @@ import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'reac
 import buttonStyles from '@/components/Button/Button.module.css';
 import { ApiError } from '@/api/client.js';
 import { couponBenefitText, downloadCoupon, getCouponOffer } from '@/api/coupons.js';
-import { MOCK_STORES } from '@/map/storeCatalog.js';
+import { useStores } from '@/map/useStores.js';
 import styles from './CouponOfferPage.module.css';
 
 const DATE_TIME = new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
@@ -42,8 +42,9 @@ export default function CouponOfferPage() {
   const storeId = searchParams.get('store');
   const baseStoreId = searchParams.get('base');
   const exposureId = searchParams.get('exposure');
-  const store = MOCK_STORES.find((item) => item.id === storeId);
-  const baseStore = MOCK_STORES.find((item) => item.id === baseStoreId);
+  const { status: storesStatus, stores } = useStores();
+  const store = stores.find((item) => item.id === storeId);
+  const baseStore = stores.find((item) => item.id === baseStoreId);
   const [loaded, setLoaded] = useState(null); // { offer, nowMs } | { error }
   const [reloadCount, setReloadCount] = useState(0);
   const [downloading, setDownloading] = useState(false);
@@ -85,10 +86,11 @@ export default function CouponOfferPage() {
     setReloadCount((count) => count + 1);
   }
 
+  if (storesStatus === 'loading') return <main className={styles.page} />;
   if (!store) {
     return (
       <main className={styles.page}>
-        <p className={styles.cap}>가게를 찾을 수 없어요.</p>
+        <p className={styles.cap}>{storesStatus === 'error' ? '가게 정보를 불러오지 못했어요. 잠시 뒤 다시 열어 주세요.' : '가게를 찾을 수 없어요.'}</p>
         <Link to={backToAlley} className={`${buttonStyles.button} ${buttonStyles.secondary} ${buttonStyles.block}`}>
           골목으로 돌아가기
         </Link>

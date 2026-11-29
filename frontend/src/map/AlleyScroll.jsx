@@ -3,7 +3,7 @@ import { Link } from 'react-router';
 import AlleyCorridor from './AlleyCorridor.jsx';
 import StoreSheet from './StoreSheet.jsx';
 import { useAlleyBoard } from './useAlleyBoard.js';
-import { ALLEY_LABELS, MOCK_STORES } from './storeCatalog.js';
+import { ALLEY_LABELS } from './storeCatalog.js';
 import { buildFacadeImageMap, buildFillerNames } from './alleyIllustrations.js';
 import { DESIGN_WIDTH } from './alleyCamera.js';
 import chip from './chip.module.css';
@@ -38,7 +38,7 @@ function useFrameScale(ref) {
  * 데이터 층(useAlleyBoard) · 그리는 층(AlleyCorridor · alleyCamera · alleyIllustrations)은 사장님 O-07 ·
  * 상인회 A-03 화면도 같이 쓴다(FR-MAP-02).
  */
-export default function AlleyScroll({ alley, stores = MOCK_STORES, initialSelectedId = null, backTo }) {
+export default function AlleyScroll({ alley, stores, initialSelectedId = null, backTo }) {
   const { storesInAlley, selectedStore, scrollDepth, setScrollDepth, selectStore, clearSelection } = useAlleyBoard({
     alley,
     stores,

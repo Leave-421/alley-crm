@@ -4,7 +4,8 @@ import { ApiError } from '@/api/client.js';
 import { RECOMMENDATION_BADGE_LABELS } from '@/api/recommendations.js';
 import { CANCEL_REASON_LABELS, RESERVATION_STATUS_LABELS, cancelReservation, getMyReservations } from '@/api/reservations.js';
 import { SESSION_STATUS, useSession } from '@/auth/session.js';
-import { ALLEY_LABELS, CATEGORY_LABELS, MOCK_STORES } from '@/map/storeCatalog.js';
+import { ALLEY_LABELS, CATEGORY_LABELS } from '@/map/storeCatalog.js';
+import { useStores } from '@/map/useStores.js';
 import { loadRecommendationCards, nextCourseLink } from '../reserve/recommendationCards.js';
 import { formatDateKey, formatSlotTime, serviceDateKey } from '../reserve/reserveTime.js';
 import styles from './MyReservationsPage.module.css';
@@ -149,7 +150,8 @@ function statusText(reservation, isRoot) {
 
 /** 예약 한 건: 시각 · 가게 · 업종 · 인원 · 상태, 그리고 그 가게 다음에 많이 찾은 곳 */
 function ReservationCard({ reservation, isRoot, hasNextCourse, nowMs, onChanged }) {
-  const store = MOCK_STORES.find((item) => item.id === reservation.storeId);
+  const { stores } = useStores(); // 업종 표시용(가게 이름은 응답의 storeName)
+  const store = stores.find((item) => item.id === reservation.storeId);
   const upcoming = isUpcoming(reservation, nowMs);
   const badgeClass = [styles.status, reservation.status === 'canceled' && styles.statusCanceled, reservation.status === 'visited' && styles.statusVisited]
     .filter(Boolean)
