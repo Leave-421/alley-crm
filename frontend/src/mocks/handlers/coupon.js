@@ -120,7 +120,8 @@ export const couponHandlers = [
     return HttpResponse.json({ storeId: params.storeId, ...couponStatusFor(member, params.storeId) });
   }),
 
-  // POST /api/v1/coupons (3.4) — 회원만. 노출 ID에서 대상 가게를 정한다(목 노출 ID: ex-{displayId 앞 8자}-{가게ID})
+  // POST /api/v1/coupons (3.4, E21 #345) — 회원만. { storeId } 일반 발급 · { storeId, exposureId } 추천 경유 · { exposureId }(11-29 이전, 호환).
+  // 노출이 맞지 않아도 storeId가 있으면 일반 발급(에러 아님). 목 노출 ID: ex-{displayId 앞 8자}-{가게ID}
   http.post('/api/v1/coupons', async (info) => {
     const csrf = rejectInvalidCsrf(info);
     if (csrf) return csrf;
@@ -128,9 +129,11 @@ export const couponHandlers = [
     if (!account || account.role === 'guest') return errorResponse(401, 'unauthorized', '로그인이 필요해요.');
     if (account.role !== 'customer') return errorResponse(403, 'forbidden_role', '회원 손님만 받을 수 있어요.');
     const body = await info.request.json().catch(() => null);
-    if (typeof body?.exposureId !== 'string' || !body.exposureId) return errorResponse(400, 'invalid', '추천 정보를 확인해 주세요.');
-    const storeId = /^ex-[0-9a-f]{8}-(\d+)$/i.exec(body.exposureId)?.[1];
-    if (!storeId || !MOCK_STORES.some((store) => store.id === storeId)) return errorResponse(404, 'not_found', '추천 기록을 찾을 수 없어요.');
+    const isId = (value) => typeof value === 'string' && value.length > 0;
+    if (!isId(body?.storeId) && !isId(body?.exposureId)) return errorResponse(400, 'invalid', '가게를 확인해 주세요.');
+    const exposureStoreId = isId(body?.exposureId) ? (/^ex-[0-9a-f]{8}-(\d+)$/i.exec(body.exposureId)?.[1] ?? null) : null;
+    const storeId = isId(body?.storeId) ? body.storeId : exposureStoreId;
+    if (!storeId || !MOCK_STORES.some((store) => store.id === storeId)) return errorResponse(404, 'not_found', '가게를 찾을 수 없어요.');
     const { event, downloadStatus } = couponStatusFor(account, storeId);
     if (downloadStatus !== 'available') return errorResponse(409, 'conflict', '지금은 이 쿠폰을 받을 수 없어요.');
     const now = Date.now();
