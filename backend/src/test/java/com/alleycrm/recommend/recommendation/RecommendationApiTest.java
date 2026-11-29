@@ -114,6 +114,39 @@ class RecommendationApiTest {
     }
 
     @Test
+    void 지역_인기_가게가_있으면_공공데이터_출처와_기준_기간을_준다_NFR_10_2() throws Exception {
+        recommend(base, 0)
+                .andExpect(jsonPath("$.items[*].badge").value(Matchers.hasItem("local_popular")))
+                .andExpect(jsonPath("$.publicData.source").value("서울시 상권분석서비스 추정매출-상권 (OA-15572)"))
+                .andExpect(jsonPath("$.publicData.period").value("2025년 4분기"));
+    }
+
+    @Test
+    void 묶음이_방문_데이터_기반뿐이면_publicData는_null_NFR_10_2() throws Exception {
+        visits(10, pub);
+        jdbc.update("UPDATE store SET business_status = 'paused' WHERE id IN (?, ?)", dessert, bookstore);
+
+        recommend(base, 0)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items.length()").value(1))
+                .andExpect(jsonPath("$.items[0].store.id").value(String.valueOf(pub)))
+                .andExpect(jsonPath("$.items[0].badge").value("visit_data"))
+                .andExpect(jsonPath("$.publicData").value(Matchers.nullValue()));
+    }
+
+    @Test
+    void 후보가_없으면_빈_목록_묶음_0개이고_publicData는_null() throws Exception {
+        jdbc.update("UPDATE store SET business_status = 'paused' WHERE id IN (?, ?, ?)", dessert, pub, bookstore);
+
+        recommend(base, 0)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items").isEmpty())
+                .andExpect(jsonPath("$.pageCount").value(0))
+                .andExpect(jsonPath("$.page").value(0))
+                .andExpect(jsonPath("$.publicData").value(Matchers.nullValue()));
+    }
+
+    @Test
     void 쿠폰_행사를_켠_가게는_예약_혜택이_켜지고_순위는_같다_FR_CPN_02_1() throws Exception {
         List<String> before = order(recommend(base, 0));
         insert("INSERT INTO coupon_policy (store_id, benefit_type, discount_amount, valid_days, total_quantity, "
