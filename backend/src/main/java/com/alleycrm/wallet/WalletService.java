@@ -92,8 +92,10 @@ public class WalletService {
     @Transactional(readOnly = true)
     public List<WalletTx> transactions(WalletOwner owner, int page, int size) {
         return jdbc.query("""
-                SELECT t.id, t.type, t.amount, t.reservation_id, t.created_at
+                SELECT t.id, t.type, t.amount, t.reservation_id, t.created_at, s.id AS store_id, s.name AS store_name
                 FROM wallet_tx t JOIN wallet w ON w.id = t.wallet_id
+                LEFT JOIN reservation r ON r.id = t.reservation_id AND w.owner_type = 'fund'
+                LEFT JOIN store s ON s.id = r.store_id
                 WHERE w.owner_type = ? AND w.owner_id = ?
                 ORDER BY t.created_at DESC, t.id DESC
                 LIMIT ? OFFSET ?
@@ -102,7 +104,9 @@ public class WalletService {
                 rs.getString("type"),
                 rs.getLong("amount"),
                 (Long) rs.getObject("reservation_id", Long.class),
-                rs.getObject("created_at", LocalDateTime.class).toInstant(ZoneOffset.UTC)),
+                rs.getObject("created_at", LocalDateTime.class).toInstant(ZoneOffset.UTC),
+                (Long) rs.getObject("store_id", Long.class),
+                rs.getString("store_name")),
                 owner.type(), owner.id(), size, (long) page * size);
     }
 
@@ -127,6 +131,7 @@ public class WalletService {
         return LocalDateTime.ofInstant(Instant.now(clock), ZoneOffset.UTC);
     }
 
-    public record WalletTx(long id, String type, long amount, Long reservationId, Instant createdAt) {
+    /** storeId · storeName: 공동 기금 거래에서 예약에 묶인 것만(수수료 · 수수료 차액을 낸 가게, A-07). 그 밖에는 null */
+    public record WalletTx(long id, String type, long amount, Long reservationId, Instant createdAt, Long storeId, String storeName) {
     }
 }
