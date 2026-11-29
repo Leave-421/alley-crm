@@ -9,6 +9,7 @@ import { customerFlowHandlers } from './customerFlow.js'; // 1의 사장님 손�
 import { settlementHandlers } from './settlement.js'; // 2의 상인회 월 정산(D17)
 import { walletHandlers } from './wallet.js'; // 2의 가상 잔액 · 충전 · 소개 수수료 내역(D9 · D10 · D16)
 import { recommendationHandlers } from './recommendation.js';
+import { todayCourseHandlers } from './todayCourse.js'; // 3.7 오늘의 코스 · 3.3 코스 노출 · 클릭 기록
 import { couponHandlers } from './coupon.js';
 import { associationCouponHandlers } from './associationCoupon.js'; // 3.8 상인회 쿠폰 행사(E18)
 import { reservationSettingsHandlers } from './reservationSettings.js'; // 2의 D5 예약 운영 설정
@@ -31,6 +32,7 @@ export const handlers = [
   ...walletHandlers,
   ...settlementHandlers,
   ...recommendationHandlers,
+  ...todayCourseHandlers,
   ...couponHandlers,
   ...associationCouponHandlers,
   ...reservationSettingsHandlers,
