@@ -27,8 +27,7 @@ import org.springframework.test.web.servlet.MockMvc;
 @Import(TestcontainersConfiguration.class)
 class AssociationSettlementTest {
 
-    /** 2026-12-01 10:00 Asia/Seoul: 11월이 끝남 */
-    static final Instant NOW = Instant.parse("2026-12-01T01:00:00Z");
+    static final Instant NOW = Instant.parse("2026-12-07T15:00:00Z"); // 2026-12-08 00:00 Asia/Seoul: 11월 유예기간이 막 끝남
 
     @Autowired
     MockMvc mvc;
@@ -79,7 +78,18 @@ class AssociationSettlementTest {
                 .andExpect(jsonPath("$.stores.length()").value(1)) // 다른 권역 제외
                 .andExpect(jsonPath("$.stores[0].storeName").value("B"))
                 .andExpect(jsonPath("$.stores[0].avgVisitAmount").value(27500))
+                .andExpect(jsonPath("$.confirmableAt").value("2026-12-07T15:00:00Z"))
                 .andExpect(jsonPath("$.canConfirm").value(true));
+    }
+
+    @Test
+    void 다음_달_1일부터_7일까지는_신고_유예기간이라_확정할_수_없다() throws Exception {
+        clock.setTo(Instant.parse("2026-12-07T14:59:59Z")); // 12-07 23:59:59 서울
+        mvc.perform(get("/api/v1/association/settlements/2026-11").with(user("assoc1")))
+                .andExpect(jsonPath("$.canConfirm").value(false))
+                .andExpect(jsonPath("$.confirmableAt").value("2026-12-07T15:00:00Z"));
+        mvc.perform(post("/api/v1/association/settlements/2026-11/confirm").with(TestCsrf.csrf(mvc)).with(user("assoc1")))
+                .andExpect(status().isConflict());
     }
 
     @Test
@@ -95,7 +105,7 @@ class AssociationSettlementTest {
         mvc.perform(post("/api/v1/association/settlements/2026-11/confirm").with(TestCsrf.csrf(mvc)).with(user("assoc1")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("confirmed"))
-                .andExpect(jsonPath("$.confirmedAt").value(org.hamcrest.Matchers.startsWith("2026-12-01T01:00:00")))
+                .andExpect(jsonPath("$.confirmedAt").value(org.hamcrest.Matchers.startsWith("2026-12-07T15:00:00")))
                 .andExpect(jsonPath("$.canConfirm").value(false));
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM referral_fee WHERE settlement_month = '2026-11' AND settlement_id IS NOT NULL"
                 + " AND receiving_store_id = " + storeB, Integer.class)).isEqualTo(2);

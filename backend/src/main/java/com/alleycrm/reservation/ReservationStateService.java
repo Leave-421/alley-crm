@@ -10,9 +10,11 @@ import com.alleycrm.reservation.request.StoreSlotReader;
 import com.alleycrm.reservation.request.StoreSnapshot;
 import com.alleycrm.setting.SettingKey;
 import com.alleycrm.setting.SettingService;
+import com.alleycrm.settlement.SettlementLock;
 import com.alleycrm.visitreport.VisitReport;
 import com.alleycrm.visitreport.VisitReportService;
 import com.alleycrm.wallet.WalletOwner;
+import com.alleycrm.wallet.FundBudgetService;
 import com.alleycrm.wallet.WalletService;
 import com.alleycrm.wallet.WalletTxType;
 import java.math.BigDecimal;
@@ -22,6 +24,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.YearMonth;
 import java.util.List;
 import java.util.Map;
 import org.springframework.context.ApplicationEventPublisher;
@@ -44,10 +47,15 @@ public class ReservationStateService {
     private final StoreSlotReader slots;
     private final WalletService wallets;
     private final VisitReportService visitReports;
+    private final SettlementLock settlementLocks;
+    private final FundBudgetService fundBudgets;
 
     public ReservationStateService(ReservationRepository reservations, JdbcTemplate jdbc, Clock clock,
             ApplicationEventPublisher events, SettingService settings,
-            StoreSlotReader slots, WalletService wallets, VisitReportService visitReports) {
+            StoreSlotReader slots, WalletService wallets, VisitReportService visitReports,
+            SettlementLock settlementLocks, FundBudgetService fundBudgets) {
+        this.settlementLocks = settlementLocks;
+        this.fundBudgets = fundBudgets;
         this.visitReports = visitReports;
         this.reservations = reservations;
         this.jdbc = jdbc;
@@ -182,11 +190,16 @@ public class ReservationStateService {
                 || !visitReports.hasValidReport(reservationId, VisitReport.TYPE_NOT_PROCESSED)) {
             throw new ApiException(ErrorCode.CONFLICT);
         }
+        // 정산 달은 원래 예약 달. 그 달이 확정됐으면 바꾸지 않는다(11-29 결정 5)
+        long regionId = jdbc.queryForObject("SELECT region_id FROM store WHERE id = ?", Long.class, r.getStoreId());
+        settlementLocks.requireOpen(regionId, YearMonth.from(r.getStartAt().atZone(ServiceTime.ZONE)).toString());
         Instant now = now();
         r.lateVisit(visitAmount, now);
         publish(r, ReservationStatus.CANCELED, false);
         events.publishEvent(new VisitProcessedEvent(r.getId(), r.getStoreId(), r.getCustomerId(), visitAmount, now,
                 r.getCourseProposalId(), r.getSenderStoreId(), r.getStartAt()));
+        // 쿠폰 복원 · 할인 기록(E, 같은 트랜잭션 리스너) 뒤: 이미 반환된 상인회 행사 예산이면 다시 잡는다
+        fundBudgets.reserveForLateVisit(r.getId());
         return r;
     }
 

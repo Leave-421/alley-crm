@@ -1106,8 +1106,9 @@ D2 ~ D18. 예약 신청 · 상태 · 승인 · 취소 · 변경 · 코스 예약
 - `canceled` → `visited`. `visitAmount` · `visitedAt`(처리 시각)을 남기고 `cancelReason` · `canceledAt`은 지운다. 예약금은 움직이지 않는다(자동 취소 때 돌려주지 않았다).
 - 방문 처리와 같이 `ReservationStatusChangedEvent`(`canceled` → `visited`)와 `VisitProcessedEvent`를 내보낸다: 소개 수수료(D15) · 쿠폰 '적용 취소' → '예약에 적용됨'(E14, 사용 확인은 따로) · 방문 금액 알림(D21).
 - 정산 달 = **원래 예약 달**(`VisitProcessedEvent.settlementAt` = 예약 시각, FR-STL-09 #3).
+- 상인회 쿠폰이 복원됐는데 그 행사 예산을 이미 돌려줬으면(`budget_released_at`), 그 쿠폰의 실제 할인액만큼 기금에서 다시 잡는다(`fund_budget_reserved`, 행사 · 예약 id 남김, 예약당 한 번). 기금이 모자라면 `insufficient_balance`로 늦은 방문 처리 전체를 되돌린다(D 결정 11-29). 유효기간이 지난 쿠폰도 복원한다('적용 취소' 쿠폰은 만료되지 않음).
 - 응답 `200`: 방문 처리와 같은 모양(`Reservation` + `couponDiscountAmount` · `referralConfirmed` · `referralFee`).
-- 실패: `invalid`(금액) · `not_found`(없는 예약 · 다른 가게) · `conflict`(자동 취소가 아님 · '맞음' 미처리 신고 없음) · `unauthorized` · `forbidden_role` · `csrf_invalid`
+- 실패: `invalid`(금액) · `not_found`(없는 예약 · 다른 가게) · `conflict`(자동 취소가 아님 · '맞음' 미처리 신고 없음 · 예약 달 정산이 확정됨, 11-29) · `unauthorized` · `forbidden_role` · `csrf_invalid`
 
 #### `POST /api/v1/owner/reservations/{id}/amount-correction` — 방문 금액 정정 (D22, FR-STL-09 #1 · #3 · #4, 11-25 (5) · 11-27 (2))
 
@@ -1121,7 +1122,7 @@ D2 ~ D18. 예약 신청 · 상태 · 승인 · 취소 · 변경 · 코스 예약
   - 소개 예약이 아니면 차액 0, 돈은 움직이지 않는다.
 - 정산 달 = 원래 방문(예약) 달: 수수료 행의 정산 달, 수수료가 없으면 예약 달(FR-STL-09 #3). 월 정산(D17) · 사장님 수수료 내역(D16)의 `totalFee`에 차액이 들어간다.
 - 응답 `200`: `{ "reservationId": "string", "originalAmount": 30000, "correctedAmount": 40000, "feeDifference": 400, "settlementMonth": "2026-11", "createdAt": "..." }` — `originalAmount`는 이 정정 직전 금액(앞선 정정이 있으면 그 정정 금액).
-- 실패: `invalid`(금액) · `not_found` · `conflict`(방문이 아님 · 쓸 수 있는 '맞음' 금액 신고 없음) · `insufficient_balance`(줄어든 차액을 기금이 못 돌려줌) · `unauthorized` · `forbidden_role` · `csrf_invalid`
+- 실패: `invalid`(금액) · `not_found` · `conflict`(방문이 아님 · 쓸 수 있는 '맞음' 금액 신고 없음 · 그 달 정산이 확정됨, 11-29) · `insufficient_balance`(줄어든 차액을 기금이 못 돌려줌) · `unauthorized` · `forbidden_role` · `csrf_invalid`
 
 #### '방문 처리됨' 이벤트 `VisitProcessedEvent` (서버 내부, D11)
 
@@ -1209,17 +1210,7 @@ D2 ~ D18. 예약 신청 · 상태 · 승인 · 취소 · 변경 · 코스 예약
 
 ### 상인회 월 정산 (D17)
 
-> **11-29 정책 변경 예정 — #335 (D25), 아직 구현 전.** 아래 본문의 `canConfirm` · 확정 시점은 지금 구현이다(기획 저장소 `docs/reviews/decision-meeting-2026-11-29.md`).
-> - 정한 것:
->   - 확정은 Asia/Seoul 다음 달 8일 00:00부터다(1 ~ 7일은 신고 유예, 마감이 아님).
->   - 판정 전 신고와, 인정 후 정정 · 늦은 방문 처리가 끝나지 않은 신고가 있으면 `conflict`.
->   - 확정된 달은 신고 · 금액 정정 · 늦은 방문 처리를 모두 거절하고, 확정을 되돌리지 않는다.
->   - 신고 접수와 확정이 동시에 와도 정합성을 지킨다.
->   - 시각은 서버 시계로 판단한다.
-> - 변경 제안(협의 필요):
->   - 응답에 확정 가능 시각(예: `confirmableAt`)을 더한다.
->   - `unprocessedReportCount`의 범위를 넓힌다.
->   - 아래 「정책에 따라 정한 것」의 '확정 시점' 행을 바꾼다.
+> **11-29 결정 5 반영(D25 #335).** 확정은 Asia/Seoul 다음 달 8일 00:00부터(1 ~ 7일은 신고 유예, 마감이 아님). 인정 후 정정 · 늦은 방문 처리가 끝나지 않은 신고도 확정을 막는다. 확정된 달은 금액 정정 · 늦은 방문 처리를 거절한다(신고 접수 거절은 C23). 상인회 대리 처리는 #329 계약 합의 뒤 더한다.
 
 권역은 로그인한 상인회 계정으로 정한다. 가게 단위 묶음 숫자만, 손님 정보는 없다(FR-ANL-05). 정산 달 = 방문 처리된 달(D15). 방문 전에 취소된 예약은 수수료가 없어 자동으로 빠진다(FR-STL-05 #2). 공동 기금 잔액 · 내역은 `GET /api/v1/wallets/me`(D9, 상인회 = 기금).
 
@@ -1233,6 +1224,7 @@ D2 ~ D18. 예약 신청 · 상태 · 승인 · 취소 · 변경 · 코스 예약
   "month": "2026-11",
   "status": "aggregated",
   "confirmedAt": null,
+  "confirmableAt": "2026-12-07T15:00:00Z",
   "canConfirm": true,
   "unprocessedReportCount": 0,
   "count": 2,
@@ -1244,8 +1236,9 @@ D2 ~ D18. 예약 신청 · 상태 · 승인 · 취소 · 변경 · 코스 예약
   - `status`: 확정 전이면 `aggregated`(수수료 기록에서 그때 집계), 확정 뒤 `confirmed`.
   - `totalFee` · `feeDifference`: 가게별 수수료 합은 원래 수수료 + 방문 금액 정정(D22) 차액. `feeDifference`는 그중 차액 합(줄면 음수). 차액은 원래 수수료의 정산 달에 들어간다(FR-STL-09 #3).
   - `avgVisitAmount`: 가게별 소개 건 평균 방문 금액(**쿠폰 할인 후**, 원 단위 반올림). 낮은지 판단하는 표시는 없다(판단은 상인회 몫, 11-24 (5)).
-  - `unprocessedReportCount`: 그 달(예약 시작 달) 예약에 걸린, 처리 완료되지 않은 금액 · 미처리 신고 수(11-25 (5)).
-  - `canConfirm`: 확정 전 · 그 달이 끝남 · 처리 안 된 신고 0일 때 `true`.
+  - `confirmableAt`: 확정할 수 있게 되는 시각 = 다음 달 8일 00:00(Asia/Seoul). 그 전 1 ~ 7일은 신고 유예기간(11-29 결정 5).
+  - `unprocessedReportCount`: 그 달(예약 시작 달) 예약에 걸린 신고 중 아직 끝나지 않은 수 = 판정 전 신고 + **인정(`valid`)됐지만 조치가 안 된 신고**(금액 신고는 정정 기록이 없음, 미처리 신고는 예약이 아직 취소 상태)(11-29).
+  - `canConfirm`: 확정 전 · `confirmableAt`이 지남 · `unprocessedReportCount` 0일 때 `true`.
 - 실패: `invalid`(month) · `unauthorized` · `forbidden_role`
 
 #### `POST /api/v1/association/settlements/{month}/confirm` — 확정 (FR-STL-05 #4)
@@ -1253,13 +1246,15 @@ D2 ~ D18. 예약 신청 · 상태 · 승인 · 취소 · 변경 · 코스 예약
 - 역할: 상인회. `X-XSRF-TOKEN` 필요. 본문 없음.
 - 상태 `confirmed`, 확정 시각을 남기고 그 달 수수료에 정산 id를 단다. **잔액 · 수수료는 바꾸지 않는다**(확인 기록, 11-24).
 - 응답 `200`: 위 GET과 같은 모양.
-- 실패: `conflict` — 이미 확정, 그 달이 아직 끝나지 않음, 처리되지 않은 신고가 있음(#5) · `invalid` · `unauthorized` · `forbidden_role` · `csrf_invalid`
+- 같은 권역의 금액 정정 · 늦은 방문 처리와 동시에 와도 엇갈리지 않게 권역 단위로 차례로 처리한다.
+- 실패: `conflict` — 이미 확정, 아직 `confirmableAt` 전, 끝나지 않은 신고가 있음(#5, 11-29) · `invalid` · `unauthorized` · `forbidden_role` · `csrf_invalid`
 
 #### 정책에 따라 정한 것 (D17)
 
 | 항목 | 정한 것 | 근거 |
 | --- | --- | --- |
-| 확정 시점 | 그 달이 끝난 뒤(운영 시간대)부터 | FR-STL-05 예 '12월 1일 정산' |
+| 확정 시점 | 다음 달 8일 00:00(운영 시간대)부터. 1 ~ 7일은 신고 유예기간 | 11-29 결정 5 |
+| 확정된 달 잠금 | 금액 정정(차액이 들어갈 달 또는 예약 달)과 늦은 방문 처리(예약 달)가 확정된 달이면 `conflict` | 11-29 결정 5 |
 | 신고의 '그 달' | 신고된 예약의 시작 시각 달 | 05-policy 「방문 금액 확인 · 신고」 '원래 방문(예약) 달' |
 | 평균 방문 금액 | 쿠폰 할인 후 금액(`fee_base`) 평균, 원 단위 반올림 | 07-screens A-04 '쿠폰 할인 후' |
 
@@ -1319,6 +1314,7 @@ D2 ~ D18. 예약 신청 · 상태 · 승인 · 취소 · 변경 · 코스 예약
 | --- | --- | --- |
 | `reserve(eventId)` | E18 행사 만들기(같은 트랜잭션) | 예산 = 수량 × 한 장 최대 할인액(정액은 `discount_amount`, 정률은 `max_discount_amount`)을 기금에서 뺀다(`fund_budget_reserved`, `association_event_id`). `reserved_budget`에 남긴다. 기금이 모자라면 `ApiException(insufficient_balance)` → 행사 생성도 되돌아감. 같은 행사에 두 번 잡지 않는다 |
 | `releaseDue()` | D7 스케줄 | `valid_end_at`이 지난 행사(중단한 행사 포함)마다 한 번: 돌려줄 예산 = 잡은 예산 − 쓴 예산을 기금에 넣는다(`fund_budget_released`), `budget_released_at` 기록 |
+| `reserveForLateVisit(reservationId)` | 늦은 방문 처리(D23 · D25) | 복원된 상인회 쿠폰의 행사 예산이 이미 반환됐으면 실제 할인액만큼 다시 잡음. 모자라면 `insufficient_balance`(늦은 방문 처리도 되돌아감). 예약당 한 번 |
 
 쓴 예산 = 그 행사 쿠폰 중 `applied` · `used`인 것의 `discount_applied` 합. 아직 방문 전이라 할인액이 없으면 한 장 최대 할인액으로 잡아 둔다(정해서 적음).
 

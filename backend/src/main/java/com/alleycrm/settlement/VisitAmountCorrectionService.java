@@ -46,8 +46,11 @@ public class VisitAmountCorrectionService {
     private final WalletService wallets;
     private final CouponVisitService couponVisit;
     private final Clock clock;
+    private final SettlementLock locks;
 
-    VisitAmountCorrectionService(JdbcTemplate jdbc, WalletService wallets, CouponVisitService couponVisit, Clock clock) {
+    VisitAmountCorrectionService(JdbcTemplate jdbc, WalletService wallets, CouponVisitService couponVisit, Clock clock,
+            SettlementLock locks) {
+        this.locks = locks;
         this.jdbc = jdbc;
         this.wallets = wallets;
         this.couponVisit = couponVisit;
@@ -101,7 +104,12 @@ public class VisitAmountCorrectionService {
             month = (String) fee.get(0).get("settlement_month");
         }
 
-        Long txId = difference == 0 ? null : moveDifference(storeId, reservationId, difference);
+        // 확정된 달은 바꾸지 않는다(11-29 결정 5): 차액이 들어갈 달과 신고가 속한 달(예약 달) 모두
+        String reservationMonth = YearMonth.from(instant((LocalDateTime) r.get("start_at")).atZone(ServiceTime.ZONE)).toString();
+        long regionId = jdbc.queryForObject("SELECT region_id FROM store WHERE id = ?", Long.class, storeId);
+        locks.requireOpen(regionId, month, reservationMonth);
+
+        Long txId = difference == 0 ? null : moveDifference(regionId, storeId, reservationId, difference);
         Instant now = Instant.now(clock);
         jdbc.update("""
                 INSERT INTO visit_amount_correction (reservation_id, report_id, original_amount, corrected_amount,
@@ -112,8 +120,7 @@ public class VisitAmountCorrectionService {
     }
 
     /** 차액을 옮기고 가게 쪽 거래 id를 돌려준다. 줄었으면 기금에서 먼저 빼 모자라면 거절(기금은 마이너스 불가) */
-    private long moveDifference(long storeId, long reservationId, int difference) {
-        long regionId = jdbc.queryForObject("SELECT region_id FROM store WHERE id = ?", Long.class, storeId);
+    private long moveDifference(long regionId, long storeId, long reservationId, int difference) {
         WalletOwner store = WalletOwner.store(storeId);
         WalletOwner fund = WalletOwner.fund(regionId);
         if (difference > 0) {
