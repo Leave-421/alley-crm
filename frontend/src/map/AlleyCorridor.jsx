@@ -59,9 +59,12 @@ export default function AlleyCorridor({
   sceneHeight,
   onDepthChange,
   onSelectStore,
+  spotlightIds = null,
 }) {
   const scrollerRef = useRef(null);
   const zoom = selectedStoreId != null;
+  // Spotlight(FR-MAP-05): 밝힐 가게 밖(가게 없는 건물 포함)은 위치 · 클릭은 그대로 두고 밝기 · 채도만 낮춘다
+  const dimmed = (storeId) => spotlightIds !== null && !spotlightIds.includes(storeId);
   const worldScale = Math.max(1, sceneHeight / MOCKUP_SCENE_HEIGHT);
   const canvasWidth = sceneWidth / worldScale;
   // 장면이 목업보다 낮으면 캔버스를 위로 삐져나오게 두지 않고(브라우저가 3D를 지평선에서 잘라 그림),
@@ -250,7 +253,7 @@ export default function AlleyCorridor({
             {layers.facades.map((facade) => (
               <div
                 key={facade.key}
-                className={styles.facade}
+                className={dimmed(facade.store?.id) ? `${styles.facade} ${styles.dimmed}` : styles.facade}
                 style={{ transform: facade.transform, display: facade.visible ? 'block' : 'none' }}
               >
                 <BuildingFace building={buildingOf(facade)} name={nameOf(facade)} width={FACADE_WIDTH} className={styles.facadeBody} />
@@ -271,7 +274,7 @@ export default function AlleyCorridor({
             {layers.signs.map((sign) => (
               <div
                 key={`sign-${sign.store.id}`}
-                className={styles.sign}
+                className={dimmed(sign.store.id) ? `${styles.sign} ${styles.dimmed}` : styles.sign}
                 style={{ transform: sign.transform, display: sign.visible ? 'block' : 'none' }}
               >
                 <span aria-hidden="true" className={styles.bracket} style={{ left: sign.side === 'L' ? -10 : 88, top: 9 }} />
