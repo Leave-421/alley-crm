@@ -259,7 +259,14 @@ const MOCK_APPLIED_COUPONS = {
   1: { couponId: '502', benefitType: 'fixed_discount', discountAmount: 3000, discountPercent: null, maxDiscountAmount: null, serviceName: null },
   6: { couponId: '503', benefitType: 'service', discountAmount: null, discountPercent: null, maxDiscountAmount: null, serviceName: '음료 1잔' },
 };
-const usedCoupons = new Set(); // 예약 id
+const usedCoupons = new Map(); // 예약 id → 사용 확인 시각(usedAt)
+
+/** 응답 쿠폰(3.5 AppliedCoupon + S-1 #390): 저장된 상태 그대로 status(applied | used) · usedAt(사용 확인 전이면 null) */
+function withUse(id, coupon) {
+  if (!coupon) return null;
+  const usedAt = usedCoupons.get(id) ?? null;
+  return { ...coupon, status: usedAt ? "used" : "applied", usedAt };
+}
 
 // 손님이 '늦을 것 같아요'(D14)로 입력한 지연(분). MOCK_DAY 순번 → 분
 const MOCK_DELAY_MINUTES = { 3: 20 };
@@ -331,7 +338,7 @@ function mockOwnerReservations(date) {
       maskedName: item.maskedName,
       fromRecommendation: item.fromRecommendation,
       // 적용 · 사용된 쿠폰. 방문 전 취소(거절 포함)면 적용 취소라 없다(3.5)
-      coupon: status === 'canceled' ? null : (MOCK_APPLIED_COUPONS[index] ?? null),
+      coupon: status === 'canceled' ? null : withUse(id, MOCK_APPLIED_COUPONS[index]),
       visitAmount,
       visitedAt,
       ...referralOf({ status, fromRecommendation: item.fromRecommendation, coupon: MOCK_APPLIED_COUPONS[index] ?? null, visitAmount }),
@@ -412,13 +419,14 @@ export const reservationHandlers = [
     if (found.status !== 'visited') return errorResponse(409, 'conflict', '방문 처리한 예약만 쿠폰 사용을 확인할 수 있어요.');
     if (!found.coupon) return errorResponse(409, 'conflict', '이 예약에 적용된 쿠폰이 없어요.');
     if (usedCoupons.has(found.id)) return errorResponse(409, 'conflict', '이미 사용 확인한 쿠폰이에요.');
-    usedCoupons.add(found.id);
+    const usedAt = new Date(Date.now() + offsetMs).toISOString();
+    usedCoupons.set(found.id, usedAt);
     return HttpResponse.json({
       couponId: found.coupon.couponId,
       reservationId: found.id,
       status: 'used',
       discountAmount: discountFor(found.coupon, found.visitAmount),
-      usedAt: new Date(Date.now() + offsetMs).toISOString(),
+      usedAt,
     });
   }),
 
