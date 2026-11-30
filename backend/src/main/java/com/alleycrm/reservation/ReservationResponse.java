@@ -28,6 +28,8 @@ public record ReservationResponse(
     /**
      * 적용된 쿠폰(CONTRACTS_API 3.5 · 예약 응답 {@code coupon}). 혜택 칸의 뜻은 3.2 CouponEvent와 같다.
      * 정률 할인은 신청 때 할인액을 정할 수 없어 {@code discountAmount}가 null이고, 실제 할인액은 방문 처리 때 정한다(E14).
+     * {@code status}는 저장된 쿠폰 상태({@code applied} 예약에 적용됨 · {@code used} 사용 완료), {@code usedAt}은 사장님이
+     * 사용 확인한 시각(사용 완료 전이면 null)이다(3.6 S-1).
      */
     public record AppliedCoupon(
             String couponId,
@@ -35,7 +37,9 @@ public record ReservationResponse(
             Integer discountAmount,
             Integer discountPercent,
             Integer maxDiscountAmount,
-            String serviceName) {
+            String serviceName,
+            String status,
+            Instant usedAt) {
     }
 
     public static ReservationResponse of(Reservation r, AppliedCoupon coupon) {
