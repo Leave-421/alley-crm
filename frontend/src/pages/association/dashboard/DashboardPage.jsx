@@ -24,6 +24,8 @@ export default function DashboardPage() {
       <header className={styles.intro}>
         <h1 className={styles.title}>대시보드</h1>
         <p className={styles.lead}>우리 골목의 코스 제안 수락률 · 재방문율 · 소개 수수료와 인기 연결을 봐요. 5명 미만 묶음은 숫자를 숨겨요.</p>
+        {/* A-06 데스크톱 대시보드(B23) 진입 */}
+        <Link to="/association/desktop">넓은 화면으로 한눈에 보기(데스크톱) ›</Link>
       </header>
       <SuccessMetrics />
       <TopLinks />

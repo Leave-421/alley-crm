@@ -4,6 +4,7 @@ import AppLayout from '@/layouts/AppLayout.jsx';
 import { ASSOCIATION_MENU } from '@/layouts/menus.js';
 import AssociationCouponsPage from '@/pages/association/coupons/AssociationCouponsPage.jsx';
 import DashboardPage from '@/pages/association/dashboard/DashboardPage.jsx';
+import DesktopDashboardPage from '@/pages/association/desktop/DesktopDashboardPage.jsx';
 import VisitFlowPage from '@/pages/association/flow/VisitFlowPage.jsx';
 import FundLedgerPage from '@/pages/association/fund/FundLedgerPage.jsx';
 import FundSettlementPage from '@/pages/association/settlement/FundSettlementPage.jsx';
@@ -21,6 +22,8 @@ export const associationRoutes = [
     path: '/association',
     element: <RequireRole allow={[ROLES.ASSOCIATION]} />,
     children: [
+      // A-06 데스크톱 대시보드(B23). 1440px 한 화면이라 하단 탭 레이아웃(최대 폭 1120px) 밖에 둔다. 진입은 A-01(배치는 B가 정함)
+      { path: 'desktop', element: <DesktopDashboardPage /> },
       {
         element: <AppLayout menu={ASSOCIATION_MENU} />,
         children: [
