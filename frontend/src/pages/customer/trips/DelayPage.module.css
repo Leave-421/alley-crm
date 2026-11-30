@@ -1,0 +1,88 @@
+/* 확정 목업 GuestDelay: 10 · 20 · 30분 선택지(라디오 카드), 안내, '가게에 알리기', 보낸 뒤 상태 카드 */
+.page {
+  max-width: 560px;
+}
+
+.sub {
+  margin: -6px 0 16px;
+  color: var(--color-ink-600);
+  font-size: var(--text-base);
+  line-height: 22px;
+}
+
+.option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 56px;
+  margin-bottom: 8px;
+  padding: 0 16px;
+  border: 1.5px solid #e7dce2;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.62);
+  color: var(--color-ink-900);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 800;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.optionOn {
+  border-color: #4a2347;
+  background: #ebe3e7;
+}
+
+.radio {
+  flex: none;
+  box-sizing: border-box;
+  width: 22px;
+  height: 22px;
+  border: 2px solid #e7dce2;
+  border-radius: 50%;
+}
+
+.optionOn .radio {
+  border-color: #4a2347;
+  background: #4a2347;
+}
+
+.action {
+  margin-top: 16px;
+}
+
+.sent {
+  padding: 20px;
+  border-radius: 24px;
+  background: #f2dce5;
+}
+
+.sentIcon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.7);
+  color: #523344;
+  font-size: 20px;
+  font-weight: 800;
+}
+
+.sentTitle {
+  margin-top: 12px;
+  font-size: 18px;
+  font-weight: 800;
+  line-height: 26px;
+}
+
+.sentSub {
+  margin-top: 4px;
+  color: #523344;
+  font-size: 14px;
+  line-height: 22px;
+}

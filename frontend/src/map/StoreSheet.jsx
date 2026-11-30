@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import buttonStyles from '@/components/Button/Button.module.css';
 import { couponBenefitText, getCouponOffer } from '@/api/coupons.js';
-import { RECOMMENDATION_BADGE_LABELS, getRecommendations, recordRecommendationExposures } from '@/api/recommendations.js';
+import { RECOMMENDATION_BADGE_LABELS, getRecommendations, recordRecommendationExposures, sendRecommendationFeedback } from '@/api/recommendations.js';
 import { getMyReservations } from '@/api/reservations.js';
 import { SESSION_STATUS, useSession } from '@/auth/session.js';
 import { groupRecommendationCards, nextCourseLink } from '@/pages/customer/reserve/recommendationCards.js';
@@ -50,10 +50,6 @@ function StorePhoto({ store, building }) {
   );
 }
 
-/**
- * 기준 가게의 지도 추천 첫 묶음. 받은 묶음을 그린 뒤 탐색 노출을 기록한다 — 묶음마다 새 displayId,
- * 개발 모드의 이중 effect로 두 번 가도 같은 displayId라 서버가 한 번으로 친다(3.1 R-1).
- */
 /** 연 가게의 쿠폰 상세(3.4, 누구나). 행사가 없거나 못 불러오면 null — 시트는 그대로 쓴다 */
 function useCouponOffer(storeId) {
   const [loaded, setLoaded] = useState(null); // { storeId, offer }
@@ -75,8 +71,16 @@ function useCouponOffer(storeId) {
   return loaded?.storeId === storeId ? loaded.offer : null;
 }
 
+/**
+ * 기준 가게의 지도 추천 묶음. 받은 묶음을 그린 뒤 탐색 노출을 기록한다 — 묶음마다 새 displayId,
+ * 개발 모드의 이중 effect로 두 번 가도 같은 displayId라 서버가 한 번으로 친다(3.1 R-1).
+ * 리롤(FR-CRS-06): 다음 묶음 조회 → 표시 → 새 displayId로 노출 기록 → 넘긴 묶음의 노출로 reroll 기록(3.11).
+ * 거절: 그 카드를 이 묶음에서만 숨기고 채우지 않는다, 그 카드의 노출로 reject 기록. 사유는 묻지 않는다.
+ */
 function useStoreRecommendations(storeId) {
-  const [loaded, setLoaded] = useState(null); // { storeId, data, displayId } | { storeId, error }
+  const [loaded, setLoaded] = useState(null); // { storeId, data, displayId, rerolledFrom? } | { storeId, error }
+  const [rerolling, setRerolling] = useState(false);
+  const [rejected, setRejected] = useState({ displayId: null, storeIds: [] });
 
   useEffect(() => {
     if (!storeId) return undefined;
@@ -100,17 +104,46 @@ function useStoreRecommendations(storeId) {
     // storeIds는 화면에 그린 순서(유형별 그룹 순, 3.1 '화면 순서대로')
     const storeIds = groupRecommendationCards(items).flatMap((group) => group.items.map((card) => card.store.id));
     recordRecommendationExposures({ displayId, baseStoreId: current.storeId, page: current.data.page, storeIds })
-      .then((result) => active && setRecorded({ displayId, exposureIds: Object.fromEntries(result.items.map((item) => [item.storeId, item.exposureId])) }))
+      .then((result) => {
+        if (!active) return;
+        setRecorded({ displayId, exposureIds: Object.fromEntries(result.items.map((item) => [item.storeId, item.exposureId])) });
+        // 리롤로 그린 묶음이면 새 노출을 기록한 뒤 넘긴 묶음의 리롤을 남긴다(같은 노출 · 종류는 서버가 한 번으로 친다)
+        if (current.rerolledFrom?.length) {
+          sendRecommendationFeedback('reroll', current.rerolledFrom).catch((error) => console.warn('리롤 기록 실패', error));
+        }
+      })
       .catch((error) => console.warn('추천 표시 기록 실패', error));
     return () => {
       active = false;
     };
   }, [current]);
 
-  // 쿠폰 다운로드는 그 카드를 그렸을 때 받은 노출 ID로만 한다(3.4, FR-CPN-10)
+  // 리롤 · 거절 기록은 그 카드를 그렸을 때 받은 노출 ID로만 한다(3.11)
   // 추천을 못 불러왔으면(current.error) displayId가 없다 — 없는 값끼리 같다고 보면 안 된다(#339와 같은 실수)
   const exposureIds = current?.displayId && recorded?.displayId === current.displayId ? recorded.exposureIds : {};
-  return current ? { ...current, exposureIds } : null;
+  const rejectedIds = current?.displayId && rejected.displayId === current.displayId ? rejected.storeIds : [];
+
+  function reroll() {
+    const data = current?.data;
+    if (rerolling || !data || data.pageCount <= 1) return;
+    const rerolledFrom = Object.values(exposureIds);
+    setRerolling(true);
+    getRecommendations(storeId, (data.page + 1) % data.pageCount)
+      .then((next) => setLoaded({ storeId, data: next, displayId: crypto.randomUUID(), rerolledFrom }))
+      .catch((error) => console.warn('다른 추천을 불러오지 못했어요.', error)) // 지금 묶음을 그대로 둔다
+      .finally(() => setRerolling(false));
+  }
+
+  function reject(cardStoreId) {
+    if (!current?.displayId) return;
+    setRejected({ displayId: current.displayId, storeIds: [...rejectedIds, cardStoreId] });
+    const exposureId = exposureIds[cardStoreId];
+    if (exposureId) sendRecommendationFeedback('reject', [exposureId]).catch((error) => console.warn('거절 기록 실패', error));
+  }
+
+  if (!current) return null;
+  const items = current.data?.items.filter((card) => !rejectedIds.includes(card.store.id));
+  return { ...current, items, allRejected: rejectedIds.length > 0 && items?.length === 0, canReroll: (current.data?.pageCount ?? 0) > 1, rerolling, reroll, reject };
 }
 
 /**
@@ -171,8 +204,9 @@ function RecommendationTarget({ card, alley, onOpenStore, className, children })
 export default function StoreSheet({ store, alley, alleyLabel, building, scale, mode, onModeChange, onClose, onOpenStore }) {
   const recommendation = useStoreRecommendations(store?.id ?? null);
   const couponOffer = useCouponOffer(store?.id ?? null);
-  const recItems = recommendation?.data?.items ?? [];
-  const thin = recItems.length > 0 && recItems.every((card) => card.badge === 'local_popular');
+  const recItems = recommendation?.items ?? []; // 숨긴 카드를 뺀 것
+  // 기록 부족 가게: 첫 묶음부터 지역 인기뿐일 때. 리롤로 넘긴 묶음은 지역 인기만 나와도 기록 부족이 아니다
+  const thin = recommendation?.data?.page === 0 && recItems.length > 0 && recItems.every((card) => card.badge === 'local_popular');
   const publicData = recommendation?.data?.publicData;
   const rankClass = (card) => (card.store.alley === alley ? styles.rankSame : styles.rankOther);
   const groups = groupRecommendationCards(recItems);
@@ -284,7 +318,9 @@ export default function StoreSheet({ store, alley, alleyLabel, building, scale, 
               ))}
             </div>
           )}
-          {recommendation && recItems.length === 0 && <span className={styles.cap}>{recommendation.error ? '추천을 불러오지 못했어요' : '추천할 가게가 없어요'}</span>}
+          {recommendation && recItems.length === 0 && (
+            <span className={styles.cap}>{recommendation.error ? '추천을 불러오지 못했어요' : recommendation.allRejected ? '추천을 모두 숨겼어요' : '추천할 가게가 없어요'}</span>
+          )}
         </div>
 
         <div className={styles.ctaRow}>
@@ -332,7 +368,15 @@ export default function StoreSheet({ store, alley, alleyLabel, building, scale, 
             />
 
             {/* 제목의 개수는 실제로 보여주는 카드 수(후보가 모자라면 1 ~ 2곳일 수 있다) */}
-            <div className={styles.recTitle}>{thin ? `지역 인기 ${recItems.length || 3}곳 (공공데이터 기반 추정)` : `다음에 많이 찾은 곳 ${recItems.length || 3}곳`}</div>
+            <div className={styles.recHead}>
+              <div className={styles.recTitle}>{thin ? `지역 인기 ${recItems.length || 3}곳 (공공데이터 기반 추정)` : `다음에 많이 찾은 곳 ${recItems.length || 3}곳`}</div>
+              {/* 리롤(FR-CRS-06): 다음 묶음, 끝까지 보면 처음으로. 묶음이 하나뿐이면 숨긴다 */}
+              {recommendation?.canReroll && (
+                <button type="button" className={styles.recReroll} onClick={recommendation.reroll} disabled={recommendation.rerolling}>
+                  {recommendation.rerolling ? '불러오는 중…' : '다른 가게 보기'}
+                </button>
+              )}
+            </div>
             {thin && <div className={styles.cap}>이 가게는 아직 연계 방문 기록이 부족해서, 공공데이터로 추정한 지역 인기 가게를 보여드려요.</div>}
             {recItems.length > 0 && <div className={styles.cap}>누르면 그 가게 정면으로 바로 이동해요</div>}
             {!recommendation &&
@@ -345,7 +389,13 @@ export default function StoreSheet({ store, alley, alleyLabel, building, scale, 
                 </div>
               ))}
             {recommendation?.error && <div className={styles.cap}>추천을 불러오지 못했어요.</div>}
-            {recommendation?.data && recItems.length === 0 && <div className={styles.cap}>지금은 추천할 가게가 없어요.</div>}
+            {recommendation?.data && recItems.length === 0 && (
+              <div className={styles.cap}>
+                {recommendation.allRejected
+                  ? `추천을 모두 숨겼어요.${recommendation.canReroll ? " '다른 가게 보기'로 새 추천을 볼 수 있어요." : ''}`
+                  : '지금은 추천할 가게가 없어요.'}
+              </div>
+            )}
             {recItems.length > 0 && !baseReservation && (
               <div id="next-course-lock" className={styles.lockNote}>
                 {store.name} 예약을 신청하면 '다음 코스로 예약하기'가 열려요. 지금은 추천 가게를 새 기준 가게로 골라 따로 예약할 수 있어요.
@@ -361,6 +411,10 @@ export default function StoreSheet({ store, alley, alleyLabel, building, scale, 
                 )}
             {group.items.map((card) => (
               <div key={card.store.id} className={styles.recItem}>
+              {/* 거절(FR-CRS-06): 이 묶음에서만 숨기고 채우지 않는다, 사유는 묻지 않는다 */}
+              <button type="button" className={styles.recHide} onClick={() => recommendation.reject(card.store.id)} aria-label={`${card.store.name} 추천 숨기기`}>
+                숨기기
+              </button>
               <RecommendationTarget card={card} alley={alley} onOpenStore={onOpenStore} className={`${styles.recCard} ${styles.recCardTop}`}>
                 <span className={`${styles.recDot} ${rankClass(card)}`} aria-hidden="true" />
                 <span className={styles.recText}>

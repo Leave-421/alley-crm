@@ -29,7 +29,13 @@ function customerText(type, payload, stores) {
     case 'reservation_canceled':
       return { badge: '취소', title: '예약이 자동으로 취소됐어요.', caption: '방문 처리가 되지 않은 예약이에요.', to: '/reservations' };
     case 'reminder':
-      return { badge: '리마인드', title: '30분 안에 방문할 예약이 있어요.', caption: '늦을 것 같으면 내 예약에서 알려 주세요.', to: '/reservations' };
+      // 리마인드 → G-07 늦을 것 같아요(화면 명세 G-11 이동)
+      return {
+        badge: '리마인드',
+        title: '30분 안에 방문할 예약이 있어요.',
+        caption: '늦을 것 같으면 눌러서 가게에 알려 주세요.',
+        to: payload?.reservationId ? `/reservations/${encodeURIComponent(payload.reservationId)}/delay` : '/reservations',
+      };
     case 'next_store_recommended':
       // 기준 가게를 띄운 골목으로(그 가게 시트의 추천 3곳). 가게 목록을 아직 못 받았으면 골목 목록
       return { badge: '추천', title: '다음에 들르기 좋은 가게를 추천해요.', to: storeFocusLink(stores, payload?.baseStoreId) ?? '/alleys' };
