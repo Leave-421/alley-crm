@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router';
 import { getStoreJoins, getStores } from '@/api/stores.js';
 import { useSession } from '@/auth/session.js';
 import Button from '@/components/Button/Button.jsx';
@@ -15,7 +16,7 @@ const SHARING_SUMMARY = [
  * A-05 가게 관리(B19): 가입 신청 승인 · 거절, 참여 가게 목록과 위치 · 주소 관리, 공유 정보 정책 요약.
  * 기준: 07-screens A-05, FR-STO-01 · 02, FR-CUS-01 · 06, CONTRACTS_API.md C5 · C6.
  * 권역은 로그인한 상인회 계정의 regionId로 정한다(권역 선택 없음).
- * 탈퇴 처리(A-09) · 공유 항목 설정(A-08) 진입은 여유 이슈(B21)에서 더한다.
+ * 탈퇴 처리(A-09) · 공유 항목 설정(A-08)은 아래 링크로 들어간다(B21).
  */
 export default function StoreManagementPage() {
   const { account } = useSession();
@@ -101,7 +102,12 @@ export default function StoreManagementPage() {
             </div>
           ))}
         </dl>
+        <Link to="/association/stores/manage/share">공유 항목 설정 ›</Link>
       </section>
+
+      <nav aria-label="가게 관리 바로가기">
+        <Link to="/association/stores/manage/withdrawals">미정산 확인 후 탈퇴 처리 ›</Link>
+      </nav>
     </main>
   );
 }

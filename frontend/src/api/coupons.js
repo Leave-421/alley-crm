@@ -23,9 +23,21 @@ export function getCouponOffer(storeId) {
  * 실패: unauthorized(→ 로그인) · not_found(가게 없음 · 손님에게 안 보이는 가게) · conflict(행사 없음 · 마감 · 30일 대기 · 미사용 적용 쿠폰).
  */
 export function downloadCoupon(storeId) {
-  // 11-29 정책 1 · E21(#345): 로그인 회원 누구나, 가게 기준으로 받는다. 추천 카드 · 일반 가게 화면 모두 { storeId }만 보낸다
-  // (쿠폰의 추천 출처를 없애는 제안이 팀 확인 중 — 출처를 유지하기로 하면 추천 카드 경로에만 exposureId를 더한다)
+  // 11-29 정책 1 · #362: 로그인 회원 누구나, 가게 기준으로 받는다. 추천 카드 · 일반 가게 화면 모두 { storeId }만 보낸다(추천 출처 없음)
   return api.post('/api/v1/coupons', { storeId });
+}
+
+/**
+ * 상인회 쿠폰 행사 카드(3.9, 회원만). status: received 받음 · closed 마감 · upcoming 받는 기간 전 · available 받을 수 있음.
+ * stores가 []이고 eligibleStoreScope 'all'이면 모든 참여 가게. 발급 수 · 남은 수는 없다.
+ */
+export function getAssociationCouponOffer(eventId) {
+  return api.get(`/api/v1/association-coupon-events/${encodeURIComponent(eventId)}`);
+}
+
+/** 상인회 쿠폰 선착순 받기(3.9). 못 받으면 모두 409 conflict — 이유는 카드를 다시 불러 status로 보인다. 응답은 Coupon(issuerKind 'association') */
+export function claimAssociationCoupon(eventId) {
+  return api.post(`/api/v1/association-coupon-events/${encodeURIComponent(eventId)}/claim`);
 }
 
 /** 쿠폰 혜택 한 줄(3.2 CouponEvent 혜택 칸): 정액 · 정률(최대 할인액) · 서비스 */

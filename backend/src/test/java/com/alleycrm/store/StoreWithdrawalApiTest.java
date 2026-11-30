@@ -96,13 +96,52 @@ class StoreWithdrawalApiTest {
     void FR_STO_03_3_탈퇴를_신청해도_처리_전까지_가게는_그대로_운영된다() throws Exception {
         requestWithdrawal(login(ownerLogin))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.joinStatus").value("withdraw_requested"));
+                .andExpect(jsonPath("$.joinStatus").value("withdraw_requested"))
+                .andExpect(jsonPath("$.withdrawRequestedAt").value(Matchers.startsWith("2026-12-01T00:00:")));
 
         mvc.perform(get("/api/v1/owner/store").session(login(ownerLogin))).andExpect(status().isOk());
         stores().andExpect(jsonPath("$.items[*].id").value(Matchers.hasItem(String.valueOf(storeId))));
-        slots().andExpect(status().isOk()).andExpect(jsonPath("$.acceptingReservations").value(true));
+        // 탈퇴 신청 뒤에는 새 예약만 받지 않는다(#329 협의, D25). 가게는 아직 탈퇴 상태가 아니다(#3)
+        slots().andExpect(status().isOk()).andExpect(jsonPath("$.acceptingReservations").value(false));
         mvc.perform(get("/api/v1/store-joins").param("status", "withdraw_requested").session(login(associationLogin)))
-                .andExpect(jsonPath("$.items[*].storeId").value(Matchers.contains(String.valueOf(storeId))));
+                .andExpect(jsonPath("$.items[*].storeId").value(Matchers.contains(String.valueOf(storeId))))
+                .andExpect(jsonPath("$.items[0].withdrawRequestedAt").value(Matchers.startsWith("2026-12-01T00:00:")));
+    }
+
+    @Test
+    void 탈퇴_화면은_수수료가_있는_달별_금액과_확정_여부를_본다_O_16_A_09() throws Exception {
+        referralFee("2026-10");
+        referralFee("2026-11");
+        referralFee("2026-11");
+        jdbc.update("INSERT INTO settlement (region_id, month, status, confirmed_at) VALUES (?, '2026-10', 'confirmed', ?)",
+                regionId, utc(NOW));
+        jdbc.update("INSERT INTO settlement (region_id, month, status) VALUES (?, '2026-11', 'aggregated')", regionId);
+
+        for (var request : List.of(get("/api/v1/owner/store/withdrawal/fees").session(login(ownerLogin)),
+                get("/api/v1/store-joins/{id}/fees", storeId).session(login(associationLogin)))) {
+            mvc.perform(request)
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.items.length()").value(2))
+                    .andExpect(jsonPath("$.items[0].month").value("2026-10"))
+                    .andExpect(jsonPath("$.items[0].fee").value(1500))
+                    .andExpect(jsonPath("$.items[0].confirmed").value(true))
+                    .andExpect(jsonPath("$.items[1].month").value("2026-11"))
+                    .andExpect(jsonPath("$.items[1].fee").value(3000))
+                    .andExpect(jsonPath("$.items[1].confirmed").value(false));
+        }
+        // 수수료를 낸 적 없는 가게(보낸 가게)는 빈 목록
+        mvc.perform(get("/api/v1/store-joins/{id}/fees", senderStoreId).session(login(associationLogin)))
+                .andExpect(jsonPath("$.items.length()").value(0));
+    }
+
+    @Test
+    void 달별_수수료는_내_가게와_내_권역만_본다() throws Exception {
+        mvc.perform(get("/api/v1/store-joins/{id}/fees", storeId).session(login(otherAssociationLogin)))
+                .andExpect(status().isNotFound());
+        mvc.perform(get("/api/v1/store-joins/{id}/fees", storeId).session(login(ownerLogin))).andExpect(status().isForbidden());
+        mvc.perform(get("/api/v1/owner/store/withdrawal/fees").session(login(customerLogin))).andExpect(status().isForbidden());
+        mvc.perform(get("/api/v1/owner/store/withdrawal/fees")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/v1/store-joins/{id}/fees", storeId)).andExpect(status().isUnauthorized());
     }
 
     @Test

@@ -5,6 +5,7 @@ import { getMockAccount } from '../session.js';
 // CONTRACTS_API.md 「2」의 상인회 월 정산(D17) 목. 권역은 로그인한 상인회 계정으로 정한다.
 // 공동 기금 잔액 · 내역은 wallet.js(상인회 = 기금). 메모리에만 있어서 새로고침하면 처음으로 돌아간다.
 // 목 데이터: 2026-10은 확정, 2026-09는 집계됨(확정 가능), 2026-11은 이번 달(확정 불가), 2026-08은 처리 안 된 신고 1건.
+// 확정은 다음 달 8일 00:00(Asia/Seoul)부터(confirmableAt, 11-29 결정 5). 목은 기기 시각으로 판단한다.
 
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
 
@@ -34,10 +35,10 @@ const MOCK_MONTHS = {
 };
 const confirmed = new Map(Object.entries(MOCK_MONTHS).filter(([, data]) => data.confirmedAt).map(([month, data]) => [month, data.confirmedAt]));
 
-/** 그 달이 끝났는지(운영 시간대 기준, 목은 기기 시각) */
-function monthEnded(month) {
-  const thisMonth = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit' }).format(new Date()).slice(0, 7);
-  return month < thisMonth;
+/** 확정할 수 있게 되는 시각: 다음 달 8일 00:00(Asia/Seoul) = 7일 15:00Z */
+function confirmableAt(month) {
+  const [year, mon] = month.split('-').map(Number);
+  return new Date(Date.UTC(year, mon, 7, 15, 0, 0)).toISOString().replace('.000Z', 'Z');
 }
 
 function settlementResponse(month) {
@@ -48,7 +49,8 @@ function settlementResponse(month) {
     month,
     status: confirmedAt ? 'confirmed' : 'aggregated',
     confirmedAt,
-    canConfirm: !confirmedAt && monthEnded(month) && reports === 0,
+    confirmableAt: confirmableAt(month),
+    canConfirm: !confirmedAt && Date.now() >= Date.parse(confirmableAt(month)) && reports === 0,
     unprocessedReportCount: reports,
     count: data.stores.reduce((sum, store) => sum + store.count, 0),
     totalFee: data.stores.reduce((sum, store) => sum + store.totalFee, 0),
@@ -77,8 +79,8 @@ export const settlementHandlers = [
     if (!MONTH.test(month)) return errorResponse(400, 'invalid', '달을 확인해 주세요.');
     const current = settlementResponse(month);
     if (current.status === 'confirmed') return errorResponse(409, 'conflict', '이미 확정한 달이에요.');
-    if (!monthEnded(month)) return errorResponse(409, 'conflict', '그 달이 끝난 뒤에 확정할 수 있어요.');
-    if (current.unprocessedReportCount > 0) return errorResponse(409, 'conflict', '처리되지 않은 신고가 있어 확정할 수 없어요.');
+    if (Date.now() < Date.parse(current.confirmableAt)) return errorResponse(409, 'conflict', '다음 달 8일부터 확정할 수 있어요.');
+    if (current.unprocessedReportCount > 0) return errorResponse(409, 'conflict', '끝나지 않은 신고가 있어 확정할 수 없어요.');
     confirmed.set(month, new Date().toISOString());
     return HttpResponse.json(settlementResponse(month));
   }),

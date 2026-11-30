@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { getBenefitTypes, getMyCouponEvent } from '@/api/couponEvents.js';
 import Button from '@/components/Button/Button.jsx';
+import ExtraMetricsPanel from '@/pages/analytics/ExtraMetricsPanel.jsx';
 import CouponEventForm from './CouponEventForm.jsx';
 import CouponEventSummary from './CouponEventSummary.jsx';
 import styles from './CouponSettings.module.css';
@@ -8,7 +9,7 @@ import styles from './CouponSettings.module.css';
 /**
  * O-09 쿠폰 설정(B15). 진행 중인 행사가 있으면 확정된 내용과 중단, 없으면 새 행사 만들기.
  * 기준: 07-screens O-09, FR-CPN-01 · 11, 결정 11-25, CONTRACTS_API.md 3.2.
- * 쿠폰 지표(FR-ANL-09)는 B22(여유)에서 더한다.
+ * 아래에 쿠폰 지표(FR-ANL-09, B22 · C21 사장님 추가 지표의 storeCoupons, 전체 기간)를 붙인다.
  */
 export default function CouponSettingsPage() {
   const [state, setState] = useState({ status: 'loading', current: null, benefitTypes: [], error: null });
@@ -34,7 +35,7 @@ export default function CouponSettingsPage() {
   }
 
   function handleCreated(event) {
-    setNotice('쿠폰 행사를 확정했어요. 추천 카드에 ‘예약 혜택’이 표시돼요.');
+    setNotice('쿠폰 행사를 확정했어요. 추천 카드에 ‘예약 혜택’이 표시되고, 가게 화면에서도 받을 수 있어요.');
     setState((previous) => ({ ...previous, current: event }));
   }
 
@@ -53,7 +54,7 @@ export default function CouponSettingsPage() {
     <main className={styles.page}>
       <header className={styles.intro}>
         <h1 className={styles.title}>다음 방문을 만드는 혜택</h1>
-        <p className={styles.lead}>추천 카드에서 손님이 받아 가는 우리 가게 쿠폰이에요. 진행 중인 행사는 하나만 둘 수 있어요.</p>
+        <p className={styles.lead}>로그인한 회원이 우리 가게 화면이나 추천 카드에서 받아 가는 쿠폰이에요. 진행 중인 행사는 하나만 둘 수 있어요.</p>
       </header>
 
       {notice && (
@@ -79,6 +80,9 @@ export default function CouponSettingsPage() {
         ) : (
           <CouponEventForm benefitTypes={state.benefitTypes} onCreated={handleCreated} onOutdated={handleOutdated} />
         ))}
+
+      {/* O-09 여유: 쿠폰 지표(FR-ANL-09, B22) — 지난 행사까지 합친 전체 기간 */}
+      <ExtraMetricsPanel scope="owner" parts={['coupons']} />
     </main>
   );
 }

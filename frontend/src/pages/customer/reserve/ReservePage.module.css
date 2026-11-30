@@ -532,17 +532,12 @@
   border-radius: 18px;
 }
 
-.recRank {
-  flex: none;
-  width: 26px;
-  height: 26px;
-  border-radius: 50%;
-  background: var(--color-ink-700);
-  color: #fff;
+/* 추천 유형별 그룹 제목(통합 순위 숫자 대신, 11-29 정책 2) */
+.recGroupTitle {
+  margin: 12px 0 8px;
+  color: #574050;
   font-size: var(--text-md);
   font-weight: var(--weight-heavy);
-  line-height: 26px;
-  text-align: center;
 }
 
 .recBody {

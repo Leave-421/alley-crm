@@ -2,6 +2,7 @@ import { http, HttpResponse } from 'msw/http';
 import { errorResponse, rejectInvalidCsrf } from '../responses.js';
 import { getMockAccount } from '../session.js';
 import { MOCK_STORES } from '@/map/storeCatalog.js';
+import { mockUsableAssociationCoupons } from './associationCoupon.js';
 
 // CONTRACTS_API.md 「3.2 쿠폰 행사 설정」(담당 E, E11 #23) · 「3.4 쿠폰 상세 · 다운로드」(E12)의 목.
 // 로그인한 사장님의 가게 하나를 흉내 낸다. 역할 검사(401 · 403)는 로그인 계약(C2) 목이 생기면 더한다.
@@ -120,8 +121,7 @@ export const couponHandlers = [
     return HttpResponse.json({ storeId: params.storeId, ...couponStatusFor(member, params.storeId) });
   }),
 
-  // POST /api/v1/coupons (3.4, E21 #345) — 회원만. { storeId } 일반 발급 · { storeId, exposureId } 추천 경유 · { exposureId }(11-29 이전, 호환).
-  // 노출이 맞지 않아도 storeId가 있으면 일반 발급(에러 아님). 목 노출 ID: ex-{displayId 앞 8자}-{가게ID}
+  // POST /api/v1/coupons (3.4, #362) — 회원만. { storeId } 필수, 추천 출처(exposureId)는 받지 않는다.
   http.post('/api/v1/coupons', async (info) => {
     const csrf = rejectInvalidCsrf(info);
     if (csrf) return csrf;
@@ -130,10 +130,9 @@ export const couponHandlers = [
     if (account.role !== 'customer') return errorResponse(403, 'forbidden_role', '회원 손님만 받을 수 있어요.');
     const body = await info.request.json().catch(() => null);
     const isId = (value) => typeof value === 'string' && value.length > 0;
-    if (!isId(body?.storeId) && !isId(body?.exposureId)) return errorResponse(400, 'invalid', '가게를 확인해 주세요.');
-    const exposureStoreId = isId(body?.exposureId) ? (/^ex-[0-9a-f]{8}-(\d+)$/i.exec(body.exposureId)?.[1] ?? null) : null;
-    const storeId = isId(body?.storeId) ? body.storeId : exposureStoreId;
-    if (!storeId || !MOCK_STORES.some((store) => store.id === storeId)) return errorResponse(404, 'not_found', '가게를 찾을 수 없어요.');
+    if (!isId(body?.storeId)) return errorResponse(400, 'invalid', '가게를 확인해 주세요.');
+    const { storeId } = body;
+    if (!MOCK_STORES.some((store) => store.id === storeId)) return errorResponse(404, 'not_found', '가게를 찾을 수 없어요.');
     const { event, downloadStatus } = couponStatusFor(account, storeId);
     if (downloadStatus !== 'available') return errorResponse(409, 'conflict', '지금은 이 쿠폰을 받을 수 없어요.');
     const now = Date.now();
@@ -220,8 +219,12 @@ export const couponHandlers = [
           conditions: null,
           downloadedAt,
           expiresAt,
+          issuerKind: 'store',
+          associationCouponEventId: null,
         },
-      ],
+        // 3.10: 같은 목록에 상인회 쿠폰(그 가게에서 지금 쓸 수 있는 것)
+        ...mockUsableAssociationCoupons(account.id, storeId),
+      ].sort((a, b) => a.expiresAt.localeCompare(b.expiresAt)),
     });
   }),
 ];
