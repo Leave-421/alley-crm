@@ -1,3 +1,4 @@
+import { queueBrowsingRecord } from '@/api/browsing.js';
 import { api } from '@/api/client.js';
 
 // 오늘의 코스 — CONTRACTS_API.md 3.7(E10) 조회 · 3.3(E3) 노출 · 클릭 기록.
@@ -15,5 +16,5 @@ export function getTodayCourses(regionId) {
  * dayType · timeBand는 오늘의 코스 응답 값을 그대로. 정식 코스 제안 · 소개 연결은 만들지 않는다.
  */
 export function recordCoursePreview({ type, storeIds, dayType, timeBand }) {
-  return api.post('/api/v1/course-previews', { type, storeIds, dayType, timeBand });
+  return queueBrowsingRecord(() => api.post('/api/v1/course-previews', { type, storeIds, dayType, timeBand }));
 }

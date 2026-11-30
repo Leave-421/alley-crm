@@ -1,5 +1,6 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router';
+import { recordStoreClick } from '@/api/browsing.js';
 import AlleyCorridor from './AlleyCorridor.jsx';
 import StoreSheet from './StoreSheet.jsx';
 import { useAlleyBoard } from './useAlleyBoard.js';
@@ -60,7 +61,9 @@ export default function AlleyScroll({ alley, stores, initialSelectedId = null, b
     [setScrollDepth],
   );
 
+  // 손님이 가게를 눌러 확대할 때마다 클릭 기록(3.3). 주소의 focus로 처음 열 때는 누른 게 아니라 보내지 않는다
   function openStore(storeId) {
+    recordStoreClick(storeId).catch((error) => console.warn('가게 클릭 기록 실패', error));
     selectStore(storeId);
     setDuration('0.56s');
     setSheetMode('peek');
