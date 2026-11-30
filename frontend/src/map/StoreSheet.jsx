@@ -239,6 +239,8 @@ export default function StoreSheet({ store, alley, alleyLabel, building, scale, 
               ))}
             </div>
           )}
+          {/* 연결선(FR-MAP-07): 이 가게(기준) → 추천 가게를 점선으로 잇는다. 실제 걷는 길이 아니다 */}
+          {recItems.length > 0 && <span className={styles.nextLink} aria-hidden="true" />}
           {recItems.length > 0 && (
             <div className={styles.nextChips}>
               {/* 통합 순위 숫자 없이 유형 순서(방문 데이터 기반 → 지역 인기)대로. 점 색은 같은 골목 · 다른 골목 */}
@@ -310,7 +312,9 @@ export default function StoreSheet({ store, alley, alleyLabel, building, scale, 
               )}
             </div>
             {thin && <div className={styles.cap}>이 가게는 아직 연계 방문 기록이 부족해서, 공공데이터로 추정한 지역 인기 가게를 보여드려요.</div>}
-            {recItems.length > 0 && <div className={styles.cap}>누르면 그 가게 정면으로 바로 이동해요</div>}
+            {recItems.length > 0 && (
+              <div className={styles.cap}>누르면 그 가게 정면으로 바로 이동해요 · 다음 코스 점선은 추천 연결 표시이고 실제 걷는 길이 아니에요</div>
+            )}
             {!recommendation &&
               RANKS.map((rank) => (
                 <div key={rank} className={styles.recCard} aria-hidden="true">
@@ -354,6 +358,8 @@ export default function StoreSheet({ store, alley, alleyLabel, building, scale, 
                   <span className={styles.recWhere}>
                     {CATEGORY_LABELS[card.store.category] ?? card.store.category} · {card.store.alley === alley ? '같은 골목' : `${ALLEY_LABELS[card.store.alley] ?? '다른'} 골목으로 이동`}
                   </span>
+                  {/* 도보 거리 · 시간(FR-MAP-08): 경로 API가 없어 확인되지 않음. 직선거리를 걷는 거리처럼 보여주지 않는다 */}
+                  <span className={styles.recWalk}>도보 정보 확인 안 됨</span>
                   <span className={styles.recBadges}>
                     <span className={card.badge === 'local_popular' ? `${styles.recBadge} ${styles.recBadgeLocal}` : styles.recBadge}>{RECOMMENDATION_BADGE_LABELS[card.badge] ?? card.badge}</span>
                     {card.couponBenefit && <span className={`${styles.recBadge} ${styles.recBadgeBenefit}`}>예약 혜택</span>}
