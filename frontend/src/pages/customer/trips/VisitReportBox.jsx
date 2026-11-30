@@ -19,7 +19,8 @@ const COPY = Object.freeze({
 
 /**
  * 내 예약(G-04)의 방문 금액과 신고(FR-STL-07 · 08, A31). 방문 처리된 예약은 결제 금액 · 쿠폰 할인 · 할인 후 금액(수수료 없음)과 '금액이 달라요',
- * 자동 취소된 예약은 '방문했어요'. 손님은 금액을 적지 않는다(11-29). 신고한 예약은 처리 상태를 보이고, 그 달 정산이 확정됐으면 서버가 거절해 잠근다.
+ * 자동 취소된 예약은 '방문했어요'. 손님은 금액을 적지 않는다(11-29). 신고한 예약은 처리 상태 · 인정 금액 · 정산 확정(읽기 전용)을 보인다(C24).
+ * 아직 신고하지 않은 예약은 그 달 정산이 확정됐는지 알 수 없어, 서버가 409로 거절하면 잠근다(C 협의).
  */
 export default function VisitReportBox({ reservation, reports, onReported }) {
   const [confirming, setConfirming] = useState(false);
@@ -68,9 +69,12 @@ export default function VisitReportBox({ reservation, reports, onReported }) {
         </dl>
       )}
       {report ? (
-        <p className={styles.note}>
+        <div className={styles.note}>
           {COPY[type].button} 신고 · {myVisitReportStatusText(report)}
-        </p>
+          {/* C24: 인정된 신고만 인정 금액(수수료 없음), 정산이 확정된 달이면 읽기 전용 이력 */}
+          {report.acceptedAmount != null && <div className={styles.num}>인정 금액 {won(report.acceptedAmount)}</div>}
+          {report.monthConfirmed && <div className={styles.reportLocked}>그 달 정산이 확정돼 지난 기록으로만 볼 수 있어요.</div>}
+        </div>
       ) : confirming ? (
         <div className={styles.confirm} role="alertdialog" aria-label="신고 확인">
           <p className={styles.confirmText}>{COPY[type].confirm}</p>

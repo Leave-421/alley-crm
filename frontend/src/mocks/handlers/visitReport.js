@@ -4,7 +4,20 @@ import { getMockAccount } from '../session.js';
 import { findMockCustomerReservation } from './reservation.js';
 
 // 회원이 낸 신고 [{ accountId, report: MyVisitReport }]. 11-29: 손님은 금액을 적지 않는다(claimedAmount 없음, #334)
+// C24: acceptedAmount(인정된 신고만) · monthConfirmed(그 달 정산 확정 → 읽기 전용)
 let myReports = [];
+const seededAccounts = new Set();
+
+/** 시연용: 자동 취소 예약(m-{계정}-32, reservation.js 시드)의 미처리 신고가 인정돼 늦은 방문 처리를 기다리는 상태 */
+function seedMyReports(accountId) {
+  if (seededAccounts.has(accountId)) return;
+  seededAccounts.add(accountId);
+  const report = {
+    id: `mr-seed-${accountId}`, reservationId: `m-${accountId}-32`, type: 'not_processed', status: 'action_pending', result: 'valid',
+    acceptedAmount: 18000, monthConfirmed: false, createdAt: new Date(Date.now() - 3 * 86_400_000).toISOString(), handledAt: new Date(Date.now() - 86_400_000).toISOString(),
+  };
+  myReports = [...myReports, { accountId, report }];
+}
 
 // CONTRACTS_API.md 「1」의 방문 신고(C23) 상인회 쪽 목: 목록 · 사장님 확인 요청 · 결과 기록.
 // 손님 이름 · 연락처 · 손님 ID는 응답에 없다. 메모리에만 있어서 새로고침하면 처음으로 돌아간다.
@@ -59,12 +72,16 @@ export const visitReportHandlers = [
     const body = await info.request.json().catch(() => null);
     if (!['amount', 'not_processed'].includes(body?.type)) return errorResponse(400, 'invalid', '신고 종류를 확인해 주세요.');
     const account = getMockAccount();
+    seedMyReports(account.id);
     const reservation = findMockCustomerReservation(info.params.reservationId);
     if (!reservation || reservation.accountId !== account.id) return errorResponse(404, 'not_found', '예약을 찾을 수 없어요.');
     const fits = body.type === 'amount' ? reservation.status === 'visited' : reservation.status === 'canceled' && reservation.cancelReason === 'auto_canceled';
     const duplicate = myReports.some((row) => row.accountId === account.id && row.report.reservationId === reservation.id && row.report.type === body.type);
     if (!fits || duplicate) return errorResponse(409, 'conflict', '이 예약은 신고할 수 없어요.');
-    const report = { id: `mr-${myReports.length + 1}`, reservationId: reservation.id, type: body.type, status: 'received', result: null, createdAt: new Date().toISOString(), handledAt: null };
+    const report = {
+      id: `mr-${myReports.length + 1}`, reservationId: reservation.id, type: body.type, status: 'received', result: null,
+      acceptedAmount: null, monthConfirmed: false, createdAt: new Date().toISOString(), handledAt: null,
+    };
     myReports = [{ accountId: account.id, report }, ...myReports];
     return HttpResponse.json(report, { status: 201 });
   }),
@@ -74,6 +91,7 @@ export const visitReportHandlers = [
     const blocked = rejectNonMember();
     if (blocked) return blocked;
     const accountId = getMockAccount().id;
+    seedMyReports(accountId);
     return HttpResponse.json({ items: myReports.filter((row) => row.accountId === accountId).map((row) => row.report) });
   }),
 
