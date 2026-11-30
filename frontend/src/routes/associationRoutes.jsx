@@ -2,8 +2,8 @@ import RequireRole from '@/auth/RequireRole.jsx';
 import { ROLES } from '@/auth/roles.js';
 import AppLayout from '@/layouts/AppLayout.jsx';
 import { ASSOCIATION_MENU } from '@/layouts/menus.js';
-import PlaceholderPage from '@/pages/PlaceholderPage.jsx';
 import AssociationCouponsPage from '@/pages/association/coupons/AssociationCouponsPage.jsx';
+import DashboardPage from '@/pages/association/dashboard/DashboardPage.jsx';
 import VisitFlowPage from '@/pages/association/flow/VisitFlowPage.jsx';
 import FundLedgerPage from '@/pages/association/fund/FundLedgerPage.jsx';
 import FundSettlementPage from '@/pages/association/settlement/FundSettlementPage.jsx';
@@ -22,7 +22,7 @@ export const associationRoutes = [
       {
         element: <AppLayout menu={ASSOCIATION_MENU} />,
         children: [
-          { index: true, element: <PlaceholderPage screenId="A-01" title="대시보드" /> },
+          { index: true, handle: { title: '대시보드' }, element: <DashboardPage /> }, // A-01 B16
           { path: 'stores', handle: { title: '가게 성과 비교' }, element: <StorePerformancePage /> }, // A-02 B17 ('가게 관리' A-05는 이 탭 안)
           { path: 'stores/manage', handle: { title: '가게 관리' }, element: <StoreManagementPage /> }, // A-05 B19
           { path: 'flow', element: <VisitFlowPage /> }, // A-03 A21
