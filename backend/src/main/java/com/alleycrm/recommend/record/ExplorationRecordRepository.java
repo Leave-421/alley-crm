@@ -41,6 +41,11 @@ class ExplorationRecordRepository {
                 """, visitorId, type.code(), json, dayType.code(), timeBand.code(), createdAt);
     }
 
+    /** 노출 행을 쓰기 잠금한다(같은 노출의 피드백 기록을 줄 세움, 3.11). 노출은 지우지 않아 행이 있다. */
+    void lockExposure(long exposureId) {
+        jdbc.queryForList("SELECT id FROM recommendation_exposure WHERE id = ? FOR UPDATE", Long.class, exposureId);
+    }
+
     /** 이 노출에 같은 종류의 피드백(거절 · 리롤)이 이미 있는지. */
     boolean feedbackExists(long exposureId, String type) {
         Integer count = jdbc.queryForObject(
