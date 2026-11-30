@@ -69,6 +69,16 @@ export function rejectStoreJoin(storeId) {
   return api.post(`/api/v1/store-joins/${encodeURIComponent(storeId)}/reject`);
 }
 
+/** 탈퇴 처리(C7, 상인회): withdraw_requested → withdrawn. 미정산이 있으면 409 conflict. 응답은 StoreJoin. */
+export function withdrawStore(storeId) {
+  return api.post(`/api/v1/store-joins/${encodeURIComponent(storeId)}/withdraw`);
+}
+
+/** 탈퇴 신청(C7, 사장님 내 가게): approved → withdraw_requested. 미정산이 있으면 409 conflict. 응답은 StoreJoin. */
+export function requestStoreWithdrawal() {
+  return api.post('/api/v1/owner/store/withdrawal');
+}
+
 // ── 사장님 쪽 가게 가입(C5) · 공개 권역 조회(C6) ──
 
 /** 가게 가입 신청 입력 규칙(C5 StoreJoinInfo). 아이디 · 비밀번호 규칙은 회원가입(SIGNUP_RULES)과 같다. */

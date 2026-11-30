@@ -2,6 +2,7 @@ import { commonHandlers } from './common.js';
 import { accountHandlers } from './account.js';
 import { storeHandlers } from './store.js';
 import { storeJoinHandlers } from './storeJoin.js'; // 1의 권역 조회 · 사장님 쪽 가게 가입(C5)
+import { sharePolicyHandlers } from './sharePolicy.js'; // 1의 정보 공유 설정(C11)
 import { visitReportHandlers } from './visitReport.js'; // 1의 방문 신고(C23) 상인회 쪽
 import { reservationHandlers } from './reservation.js';
 import { ownerNotificationStreamHandlers } from './ownerNotificationStream.js'; // 1의 사장님 실시간 알림(C15, SSE)
@@ -28,6 +29,7 @@ export const handlers = [
   ...accountHandlers,
   ...storeHandlers,
   ...storeJoinHandlers,
+  ...sharePolicyHandlers,
   ...visitReportHandlers,
   ...reservationHandlers,
   ...ownerNotificationStreamHandlers,
