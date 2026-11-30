@@ -3,6 +3,7 @@ import { Link } from 'react-router';
 import { ApiError } from '@/api/client.js';
 import { getAssociationCouponEvents, stopAssociationCouponEvent } from '@/api/couponEvents.js';
 import { getMyWallet } from '@/api/settlement.js';
+import { getStorePerformance } from '@/api/storePerformance.js';
 import { getStores } from '@/api/stores.js';
 import { useSession } from '@/auth/session.js';
 import Badge from '@/components/Badge/Badge.jsx';
@@ -29,8 +30,9 @@ export default function AssociationCouponsPage() {
   useEffect(() => {
     if (!requestKey) return undefined;
     let active = true;
-    Promise.all([getAssociationCouponEvents(), getStores(requestKey.split('#')[0]), getMyWallet()])
-      .then(([events, stores, wallet]) => {
+    // 가게별 통계(C19)는 가게를 고를 때 참고용이라, 못 불러와도 행사 관리는 그대로 쓴다(performance null)
+    Promise.all([getAssociationCouponEvents(), getStores(requestKey.split('#')[0]), getMyWallet(), getStorePerformance().catch(() => null)])
+      .then(([events, stores, wallet, performance]) => {
         if (active) {
           setResult({
             key: requestKey,
@@ -38,6 +40,7 @@ export default function AssociationCouponsPage() {
             events: events.items,
             stores: stores.items.filter((store) => store.joinStatus === 'approved'), // 고를 수 있는 가게는 승인된 가게(3.8)
             fundBalance: wallet.balance,
+            performance: performance ? Object.fromEntries(performance.stores.map((item) => [String(item.storeId), item])) : null,
             error: null,
           });
         }
@@ -81,6 +84,7 @@ export default function AssociationCouponsPage() {
           {creating ? (
             <AssociationCouponForm
               stores={state.stores}
+              performance={state.performance ?? null}
               fundBalance={state.fundBalance}
               onCancel={() => setCreating(false)}
               onCreated={(event) => {
