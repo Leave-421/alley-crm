@@ -375,6 +375,8 @@ export function ReserveFlow({ store, alley, course = null, initialStartAt = null
                         <span>
                           <b>{couponBenefitText(coupon)}</b>
                           <span className={styles.couponSub}>
+                            {/* 상인회 쿠폰도 같은 목록 · 한 장만(3.10, FR-CPN-14) */}
+                            {coupon.issuerKind === 'association' ? '상인회 쿠폰 · ' : ''}
                             {formatDateKey(serviceDateKey(Date.parse(coupon.expiresAt)))} {formatSlotTime(coupon.expiresAt)}까지
                           </span>
                         </span>

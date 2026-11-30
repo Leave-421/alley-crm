@@ -29,8 +29,95 @@ let events = [
     confirmedAt: '2026-10-31T03:00:00Z',
     stoppedAt: null,
   },
+  // 회원이 알림함에서 지금 받을 수 있는 행사(G-11). 날짜는 목을 연 때 기준
+  {
+    id: '2',
+    title: '12월 골목 주말 할인',
+    benefitType: 'percent_discount',
+    discountAmount: null,
+    discountPercent: 10,
+    maxDiscountAmount: 5000,
+    eligibleStoreScope: 'selected',
+    storeIds: ['3', '7'],
+    totalQuantity: 30,
+    issuedCount: 12,
+    issueStartAt: new Date(Date.now() - 86_400_000).toISOString(),
+    issueEndAt: new Date(Date.now() + 7 * 86_400_000).toISOString(),
+    validStartAt: new Date(Date.now() - 86_400_000).toISOString(),
+    validEndAt: new Date(Date.now() + 14 * 86_400_000).toISOString(),
+    reservedBudget: 150000,
+    usedBudget: 0,
+    budgetReleasedAt: null,
+    confirmedAt: new Date(Date.now() - 86_400_000).toISOString(),
+    stoppedAt: null,
+  },
 ];
-let nextId = 2;
+let nextId = 3;
+
+// 회원이 받은 상인회 쿠폰(3.9). 한 사람당 행사마다 1장
+const claimed = []; // { accountId, coupon }
+
+/** 회원에게 보이는 행사 카드(3.9 AssociationCouponOffer). 발급 수 · 남은 수 · 예산은 넣지 않는다 */
+function toOffer(event, accountId) {
+  const mine = claimed.find((row) => row.accountId === accountId && row.coupon.associationCouponEventId === event.id);
+  const now = Date.now();
+  let status = 'available';
+  if (mine) status = 'received';
+  else if (event.stoppedAt !== null || event.issuedCount >= event.totalQuantity || now >= Date.parse(event.issueEndAt)) status = 'closed';
+  else if (now < Date.parse(event.issueStartAt)) status = 'upcoming';
+  const { id, title, benefitType, discountAmount, discountPercent, maxDiscountAmount, eligibleStoreScope, issueStartAt, issueEndAt, validStartAt, validEndAt } = event;
+  return {
+    id, title, benefitType, discountAmount, discountPercent, maxDiscountAmount, eligibleStoreScope,
+    stores: event.storeIds.map((storeId) => ({ id: storeId, name: findMockStore(storeId)?.name ?? '' })),
+    issueStartAt, issueEndAt, validStartAt, validEndAt, status,
+    myCouponId: mine?.coupon.couponId ?? null,
+  };
+}
+
+/** 예약 화면 쿠폰 목록(3.10): 그 가게에서 지금 쓸 수 있는 이 회원의 상인회 쿠폰 */
+export function mockUsableAssociationCoupons(accountId, storeId) {
+  const now = Date.now();
+  return claimed
+    .filter((row) => row.accountId === accountId && row.coupon.status === 'downloaded')
+    .map((row) => row.coupon)
+    .filter((coupon) => {
+      const event = events.find((item) => item.id === coupon.associationCouponEventId);
+      const storeOk = event.eligibleStoreScope === 'all' || event.storeIds.includes(storeId);
+      return storeOk && Date.parse(event.validStartAt) <= now && now < Date.parse(coupon.expiresAt);
+    });
+}
+
+function rejectNonMember() {
+  return rejectAnonymous() ?? (getMockAccount().role === 'customer' ? null : errorResponse(403, 'forbidden_role', '회원만 받을 수 있어요.'));
+}
+
+/** 회원용(3.9): 행사 카드 · 선착순 받기 */
+const memberHandlers = [
+  http.get('/api/v1/association-coupon-events/:eventId', ({ params }) => {
+    const blocked = rejectNonMember();
+    if (blocked) return blocked;
+    const event = events.find((item) => item.id === params.eventId);
+    if (!event) return errorResponse(404, 'not_found', '쿠폰 행사를 찾을 수 없어요.');
+    return HttpResponse.json(toOffer(event, getMockAccount().id));
+  }),
+
+  http.post('/api/v1/association-coupon-events/:eventId/claim', (info) => {
+    const blocked = rejectInvalidCsrf(info) ?? rejectNonMember();
+    if (blocked) return blocked;
+    const event = events.find((item) => item.id === info.params.eventId);
+    if (!event) return errorResponse(404, 'not_found', '쿠폰 행사를 찾을 수 없어요.');
+    const accountId = getMockAccount().id;
+    if (toOffer(event, accountId).status !== 'available') return errorResponse(409, 'conflict', '지금은 받을 수 없어요.');
+    event.issuedCount += 1; // 조건부 UPDATE(issued < total)의 목
+    const coupon = {
+      couponId: `acp-${event.id}-${claimed.length + 1}`, issuerKind: 'association', associationCouponEventId: event.id, eventId: null, storeId: null,
+      status: 'downloaded', benefitType: event.benefitType, discountAmount: event.discountAmount, discountPercent: event.discountPercent,
+      maxDiscountAmount: event.maxDiscountAmount, serviceName: null, conditions: null, downloadedAt: new Date().toISOString(), expiresAt: event.validEndAt,
+    };
+    claimed.push({ accountId, coupon });
+    return HttpResponse.json(coupon, { status: 201 });
+  }),
+];
 
 function toResponse(event) {
   const now = Date.now();
@@ -92,6 +179,7 @@ function validate(body) {
 }
 
 export const associationCouponHandlers = [
+  ...memberHandlers,
   // GET /api/v1/association/coupon-events — 그 권역 행사 전부, 최근에 만든 순
   http.get('/api/v1/association/coupon-events', () => {
     const blocked = rejectNonAssociation();
