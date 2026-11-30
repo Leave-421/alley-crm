@@ -8,6 +8,19 @@ import { formatWon } from '@/pages/owner/settlement/settlementFormat.js';
 import { endOfDay, startOfDay, todayKey } from './couponPeriod.js';
 import styles from './AssociationCoupons.module.css';
 
+const BELOW_MINIMUM = '5명 미만';
+const formatRate = (rate) => `${Math.round(rate * 1000) / 10}%`;
+
+/** 가게 고르기용 한 줄 통계(C19 가게 성과 비교, 묶음 숫자만 · FR-ANL-05): 방문 · 취소율 · 재방문율 · 받은 소개 */
+function describeStoreStats({ reservations, revisit, referral }) {
+  const visits = reservations.belowMinimum
+    ? `방문 ${BELOW_MINIMUM}`
+    : `방문 ${reservations.visited}건${reservations.cancelRate == null ? '' : ` · 취소율 ${formatRate(reservations.cancelRate)}`}`;
+  const revisitText = revisit.belowMinimum ? BELOW_MINIMUM : revisit.rate == null ? '—' : formatRate(revisit.rate);
+  const received = referral.received.belowMinimum ? BELOW_MINIMUM : `${referral.received.count}명`;
+  return `${visits} · 재방문율 ${revisitText} · 받은 소개 ${received}`;
+}
+
 const EMPTY = {
   title: '',
   benefitType: BENEFIT_TYPES.FIXED_DISCOUNT,
@@ -75,7 +88,7 @@ function validate(draft) {
  * A-10 상인회 쿠폰 행사 만들기(B27, FR-CPN-12). 저장 = 확정이고, 확정 뒤에는 고칠 수 없고 중단만 할 수 있다.
  * 기금에서 잡힐 예산(수량 × 한 장 최대 할인액)과 현재 기금 잔액을 같이 보여 주고, 모자라면 만들 수 없다고 안내한다.
  */
-export default function AssociationCouponForm({ stores, fundBalance, onCreated, onCancel }) {
+export default function AssociationCouponForm({ stores, performance = null, fundBalance, onCreated, onCancel }) {
   const id = useId();
   const [draft, setDraft] = useState(EMPTY);
   const [errors, setErrors] = useState({});
@@ -172,8 +185,9 @@ export default function AssociationCouponForm({ stores, fundBalance, onCreated, 
         {draft.scope === ELIGIBLE_STORE_SCOPES.SELECTED && (
           <>
             <p className={styles.hint}>
-              상인회가 직접 골라요(자동 추천 없음). 가게별 통계(FR-ANL-05)는 가게 성과 비교 API(C19)가 생기면 이 목록에 더해요.
+              가게별 통계를 보고 상인회가 직접 골라요(자동 추천 없음). 통계는 전체 기간이고, 손님이 5명 미만인 칸은 숨겨요.
             </p>
+            {!performance && <p className={styles.hint}>가게별 통계를 불러오지 못했어요. 가게는 그대로 고를 수 있어요.</p>}
             <ul className={styles.storePick}>
               {stores.map((store) => (
                 <li key={store.id}>
@@ -184,6 +198,7 @@ export default function AssociationCouponForm({ stores, fundBalance, onCreated, 
                       <span className={styles.muted}>
                         {categoryLabel(store.category)} · {alleyLabel(store.alley)}
                       </span>
+                      {performance?.[String(store.id)] && <span className={styles.muted}>{describeStoreStats(performance[String(store.id)])}</span>}
                     </span>
                   </label>
                 </li>
