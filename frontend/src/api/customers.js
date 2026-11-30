@@ -18,3 +18,16 @@ export const CUSTOMER_GRADES = Object.freeze(['new', 'regular', 'loyal', 'at_ris
 export function getOwnerCustomers({ grade, page = 0, size = 20 } = {}) {
   return api.get('/api/v1/owner/customers', { query: { grade, page, size } });
 }
+
+/** 메모 최대 길이(C10: 앞뒤 공백을 빼고 500자 이하) */
+export const CUSTOMER_MEMO_MAX = 500;
+
+/** 고객 카드(C10, O-05). { customer: CustomerSummary, memo, visits: [Visit] } — 우리 가게 방문 처리된 예약만, 최근 방문부터. 우리 가게 손님이 아니면 404 */
+export function getOwnerCustomer(customerId) {
+  return api.get(`/api/v1/owner/customers/${encodeURIComponent(customerId)}`);
+}
+
+/** 메모 쓰기 · 고치기. 빈 값이면 메모를 지운다. 파기된 비회원이면 409. 응답은 고객 카드 */
+export function updateCustomerMemo(customerId, memo) {
+  return api.put(`/api/v1/owner/customers/${encodeURIComponent(customerId)}/memo`, { memo });
+}

@@ -1,8 +1,8 @@
 import { http, HttpResponse } from 'msw/http';
-import { errorResponse, rejectAnonymous } from '../responses.js';
+import { errorResponse, rejectAnonymous, rejectInvalidCsrf } from '../responses.js';
 import { getMockAccount } from '../session.js';
 
-// CONTRACTS_API.md 「1」 고객 목록(C10)의 목. 목 사장님 가게의 손님만, 최근 예약 순.
+// CONTRACTS_API.md 「1」 고객 목록 · 고객 카드 · 메모(C10)의 목. 목 사장님 가게의 손님만, 최근 예약 순.
 // 등급은 우리 가게 방문 처리 횟수로 정해진 값(1회 신규 · 2회 일반 · 3회 이상 단골 · 단골인데 60일 넘게 미방문 이탈 위험, 방문 없으면 null).
 // 이름은 가린 이름만, 전화번호 · 다른 가게 방문은 응답에 없다(FR-CUS-05). 파기된 비회원은 purged: true · maskedName null(FR-CUS-07).
 
@@ -18,6 +18,33 @@ const CUSTOMERS = [
   { customerId: 'c-107', customerType: 'member', maskedName: '한*별', grade: 'loyal', visitCount: 3, lastVisitedAt: '2026-11-15T10:30:00Z', recommendedVisitCount: 3, purged: false },
   { customerId: 'c-108', customerType: 'guest', maskedName: '오*솔', grade: 'new', visitCount: 1, lastVisitedAt: '2026-11-10T07:00:00Z', recommendedVisitCount: 0, purged: false },
 ];
+
+// 고객 카드의 우리 가게 방문(방문 처리된 예약만, 최근 방문부터)과 메모. 메모리에만 있다
+const memos = new Map([['c-101', '창가 자리를 좋아하세요. 디카페인.']]);
+function visitsOf(customer) {
+  return Array.from({ length: customer.visitCount }, (_, i) => {
+    const visitedAt = new Date(Date.parse(customer.lastVisitedAt) - i * 9 * 86400000).toISOString();
+    return {
+      reservationId: `${customer.customerId}-r${i + 1}`,
+      reservationNo: `MK${customer.customerId.slice(2)}${i + 1}`,
+      startAt: visitedAt,
+      visitedAt,
+      partySize: 2 + (i % 2),
+      visitAmount: 12000 + i * 3500,
+      fromRecommendation: i < customer.recommendedVisitCount,
+    };
+  });
+}
+function card(customer) {
+  return { customer, memo: customer.purged ? null : (memos.get(customer.customerId) ?? null), visits: visitsOf(customer) };
+}
+function findOwnCustomer(id) {
+  const blocked = rejectAnonymous();
+  if (blocked) return { blocked };
+  if (getMockAccount().role !== 'owner') return { blocked: errorResponse(403, 'forbidden_role', '사장님만 볼 수 있어요.') };
+  const customer = CUSTOMERS.find((item) => item.customerId === id);
+  return customer ? { customer } : { blocked: errorResponse(404, 'not_found', '찾을 수 없습니다.') };
+}
 
 export const customerHandlers = [
   // GET /api/v1/owner/customers?grade=&page=&size= (C10) — 사장님(내 가게)만
@@ -40,5 +67,27 @@ export const customerHandlers = [
       totalElements: matched.length,
       totalPages: Math.ceil(matched.length / size),
     });
+  }),
+
+  // GET /api/v1/owner/customers/{customerId} (C10) — 고객 카드
+  http.get('/api/v1/owner/customers/:customerId', ({ params }) => {
+    const { blocked, customer } = findOwnCustomer(params.customerId);
+    return blocked ?? HttpResponse.json(card(customer));
+  }),
+
+  // PUT /api/v1/owner/customers/{customerId}/memo (C10) — 메모 쓰기 · 고치기(빈 값이면 지움)
+  http.put('/api/v1/owner/customers/:customerId/memo', async (info) => {
+    const csrf = rejectInvalidCsrf(info);
+    if (csrf) return csrf;
+    const { blocked, customer } = findOwnCustomer(info.params.customerId);
+    if (blocked) return blocked;
+    const body = await info.request.json().catch(() => null);
+    if (!body || !('memo' in body)) return errorResponse(400, 'invalid', '입력값을 확인해 주세요.');
+    if (customer.purged) return errorResponse(409, 'conflict', '정보가 파기된 비회원에게는 메모를 남길 수 없어요.');
+    const memo = typeof body.memo === 'string' ? body.memo.trim() : '';
+    if (memo.length > 500) return errorResponse(400, 'invalid', '메모는 500자까지 쓸 수 있어요.');
+    if (memo) memos.set(customer.customerId, memo);
+    else memos.delete(customer.customerId);
+    return HttpResponse.json(card(customer));
   }),
 ];
