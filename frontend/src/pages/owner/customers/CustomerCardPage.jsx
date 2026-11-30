@@ -13,7 +13,7 @@ const GRADE_TONE = { new: 'requested', regular: 'confirmed', loyal: 'visited', a
  * O-05 고객 카드(B12). 기준: 07-screens O-05, FR-CUS-03 · 04 · 05 · 07, CONTRACTS_API.md C10.
  * 우리 가게 방문 이력 · 등급 · 추천으로 온 횟수와 우리 가게 메모(가게마다 따로). 다른 가게 방문 · 보낸 가게 이름은 응답에도 없다.
  * 파기된 비회원은 이름 · 전화번호 · 메모 없이 방문 기록과 등급만 보여 주고, 메모를 쓸 수 없다(FR-CUS-07).
- * 진입: O-04 고객 목록. O-01 예약 카드에서의 진입은 사장님 예약 응답(D3)에 손님 ID가 없어 아직 두지 않는다(후속: D에 요청).
+ * 진입: O-04 고객 목록 · O-01 예약 카드(사장님 예약 응답 D4의 customerId, #374).
  */
 export default function CustomerCardPage() {
   const { customerId } = useParams();
