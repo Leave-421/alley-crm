@@ -187,7 +187,11 @@ function ReservationCard({ reservation, isRoot, hasNextCourse, nowMs, onChanged 
           onChanged={onChanged}
           cancel={cancelReservation}
           changeTo={`/reservations/${encodeURIComponent(reservation.id)}/change`}
+          delayTo={reservation.status === 'confirmed' ? `/reservations/${encodeURIComponent(reservation.id)}/delay` : null}
         />
+      )}
+      {reservation.expectedArrivalAt && reservation.status === 'confirmed' && (
+        <p className={styles.note}>가게에 늦는다고 알렸어요 · 예상 도착 {formatSlotTime(reservation.expectedArrivalAt)}</p>
       )}
       <NextPlaces reservation={reservation} storeName={reservation.storeName || store?.name} autoLoad={upcoming} canBookNext={upcoming} />
     </article>

@@ -20,7 +20,7 @@ function refundText(reservation) {
  * 앞으로 갈 예약의 변경 · 취소(G-04 회원 · G-13 비회원 공용). 변경은 확정 · 마감 전 · 변경 대기 아님(D8), 취소는 마감 전(D6).
  * cancel: 취소 요청 함수(회원 cancelReservation · 비회원 cancelGuestReservation), changeTo: 변경 화면 주소.
  */
-export default function ReservationActions({ reservation, storeName, hasNextCourse = false, onChanged, cancel, changeTo }) {
+export default function ReservationActions({ reservation, storeName, hasNextCourse = false, onChanged, cancel, changeTo, delayTo = null }) {
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
@@ -61,7 +61,7 @@ export default function ReservationActions({ reservation, storeName, hasNextCour
           </div>
         </div>
       ) : (
-        <div className={styles.actionButtons}>
+        <div className={delayTo ? `${styles.actionButtons} ${styles.actionButtons3}` : styles.actionButtons}>
           {changeable ? (
             <Link to={changeTo} className={styles.actionButton}>
               변경
@@ -74,6 +74,12 @@ export default function ReservationActions({ reservation, storeName, hasNextCour
           <button type="button" className={styles.actionButton} disabled={!reservation.cancelable} onClick={() => setConfirming(true)}>
             취소
           </button>
+          {/* 목업: 변경 · 취소 · 도착 시간(G-07). 회원 확정 예약만(D14) */}
+          {delayTo && (
+            <Link to={delayTo} className={styles.actionButton}>
+              도착 시간
+            </Link>
+          )}
         </div>
       )}
       {error && (

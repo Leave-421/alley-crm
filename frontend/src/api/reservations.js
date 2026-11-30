@@ -35,6 +35,14 @@ export function changeReservation(reservationId, { startAt, partySize }) {
   });
 }
 
+/**
+ * 늦을 것 같아요(D14, G-07). 회원 손님의 확정 예약만, 예약 시각 2시간 뒤까지. 예약 시각은 바뀌지 않는다.
+ * @returns {Promise<{ reservationId: string, expectedArrivalAt: string }>}
+ */
+export function reportDelay(reservationId, delayMinutes) {
+  return api.post(`/api/v1/reservations/${encodeURIComponent(reservationId)}/delay`, { delayMinutes });
+}
+
 /** 성별 enum(CONTRACTS.md 「3」 gender). 응답 안 함은 null */
 export const GENDER_LABELS = Object.freeze({ female: '여성', male: '남성' });
 

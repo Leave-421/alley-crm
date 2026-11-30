@@ -184,6 +184,10 @@
   margin-top: 8px;
 }
 
+.actionButtons3 {
+  grid-template-columns: 1fr 1fr 1fr;
+}
+
 .actionButton {
   display: flex;
   align-items: center;

@@ -471,6 +471,22 @@ export const reservationHandlers = [
   // POST /api/v1/reservations/{id}/cancel · change (D6 · D8) — 회원 손님 자기 예약
   http.post('/api/v1/reservations/:id/cancel', cancelHandler(findOwnReservation, toMineRow)),
   http.post('/api/v1/reservations/:id/change', changeHandler(findOwnReservation, toMineRow)),
+  // POST /api/v1/reservations/{id}/delay (D14) — 회원 자기 확정 예약, 예약 시각 2시간 뒤까지. 예약 시각은 그대로, 다시 보내면 새 값
+  http.post('/api/v1/reservations/:id/delay', async (info) => {
+    const csrf = rejectInvalidCsrf(info);
+    if (csrf) return csrf;
+    const { blocked, reservation } = findOwnReservation(info.params.id);
+    if (blocked) return blocked;
+    const body = await info.request.json().catch(() => null);
+    const minutes = body?.delayMinutes;
+    if (!Number.isInteger(minutes) || minutes < 1 || minutes > 120) return errorResponse(400, 'invalid', '늦는 시간을 확인해 주세요.');
+    const startMs = Date.parse(reservation.startAt);
+    if (reservation.status !== 'confirmed' || Date.now() + offsetMs > startMs + 2 * 60 * 60 * 1000) {
+      return errorResponse(409, 'conflict', '지금은 알릴 수 없는 예약이에요.');
+    }
+    reservation.expectedArrivalAt = new Date(startMs + minutes * 60 * 1000).toISOString();
+    return HttpResponse.json({ reservationId: reservation.id, expectedArrivalAt: reservation.expectedArrivalAt });
+  }),
 
   // POST /api/v1/guest/reservations/{id}/cancel · change (D6 · D8, G-13) — 비회원 제한 세션의 그 전화번호 예약. 규칙 · 요청은 회원과 같다
   http.post('/api/v1/guest/reservations/:id/cancel', cancelHandler(findGuestOwnReservation, toGuestReservation)),
