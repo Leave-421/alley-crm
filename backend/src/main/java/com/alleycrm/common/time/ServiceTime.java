@@ -1,6 +1,7 @@
 package com.alleycrm.common.time;
 
 import java.time.Instant;
+import java.time.YearMonth;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
@@ -24,5 +25,9 @@ public final class ServiceTime {
     /** DB DATETIME(UTC 벽시계)을 Instant로. null은 null. */
     public static Instant instant(LocalDateTime t) {
         return t == null ? null : t.toInstant(ZoneOffset.UTC);
+    }
+    /** 서비스 시간대(Asia/Seoul) 기준 달 "yyyy-MM". 정산 달 · 예약 달에 쓴다 */
+    public static String month(Instant t) {
+        return YearMonth.from(t.atZone(ZONE)).toString();
     }
 }

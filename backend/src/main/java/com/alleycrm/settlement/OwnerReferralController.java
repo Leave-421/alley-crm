@@ -48,14 +48,14 @@ class OwnerReferralController {
         List<FeeItem> items = jdbc.query("""
                 SELECT f.reservation_id, r.reservation_no, c.name, r.visited_at, f.visit_amount, f.coupon_discount,
                        f.fee_base, f.fee_rate, f.fee_amount, f.coupon_cost,
-                       (SELECT COALESCE(SUM(x.fee_difference), 0) FROM visit_amount_correction x
-                        WHERE x.reservation_id = f.reservation_id) AS fee_difference
+                       COALESCE(d.diff, 0) AS fee_difference
                 FROM referral_fee f
                 JOIN reservation r ON r.id = f.reservation_id
                 JOIN customer c ON c.id = r.customer_id
+                LEFT JOIN %s d ON d.reservation_id = f.reservation_id
                 WHERE f.receiving_store_id = ? AND f.settlement_month = ?
                 ORDER BY r.visited_at, f.id
-                """, (rs, i) -> new FeeItem(
+                """.formatted(FeeDifference.BY_RESERVATION), (rs, i) -> new FeeItem(
                 String.valueOf(rs.getLong("reservation_id")),
                 rs.getString("reservation_no"),
                 NameMask.mask(rs.getString("name")),
