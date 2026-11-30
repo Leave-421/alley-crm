@@ -2,6 +2,7 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { recordStoreClick } from '@/api/browsing.js';
 import AlleyCorridor from './AlleyCorridor.jsx';
+import { CategoryChips, CategoryFilterSheet } from './CategoryFilter.jsx';
 import { useStoreRecommendations } from './useStoreRecommendations.js';
 import StoreSheet from './StoreSheet.jsx';
 import { useAlleyBoard } from './useAlleyBoard.js';
@@ -52,6 +53,8 @@ export default function AlleyScroll({ alley, stores, initialSelectedId = null, b
   const { scale, frameWidth, frameHeight } = useFrameScale(viewportRef);
   const [duration, setDuration] = useState(initialSelectedId ? '0s' : '0.2s');
   const [sheetMode, setSheetMode] = useState('peek');
+  const [categories, setCategories] = useState([]); // 고른 업종, 빈 목록 = 전체
+  const [filterOpen, setFilterOpen] = useState(false);
   const alleyLabel = ALLEY_LABELS[alley] ?? alley;
   // 연 가게의 지도 추천 — 시트(카드)와 Spotlight(밝힐 가게)가 같은 묶음을 쓴다(숨긴 카드는 빠짐)
   const recommendation = useStoreRecommendations(selectedStore?.id ?? null);
@@ -70,6 +73,7 @@ export default function AlleyScroll({ alley, stores, initialSelectedId = null, b
   function openStore(storeId) {
     recordStoreClick(storeId).catch((error) => console.warn('가게 클릭 기록 실패', error));
     selectStore(storeId);
+    setFilterOpen(false); // 필터 시트와 가게 시트는 함께 열지 않는다(FR-MAP-06)
     setDuration('0.56s');
     setSheetMode('peek');
   }
@@ -97,7 +101,14 @@ export default function AlleyScroll({ alley, stores, initialSelectedId = null, b
             onDepthChange={changeDepth}
             onSelectStore={openStore}
             spotlightIds={spotlightIds}
+            filterCategories={categories}
           />
+
+          {/* 업종 칩 · 필터(FR-MAP-04): 골목을 둘러볼 때만. 가게를 열면 Spotlight가 우선하고 필터 시트는 닫힌다 */}
+          {!selectedStore && <CategoryChips selected={categories} onChange={setCategories} onOpenFilter={() => setFilterOpen(true)} />}
+          {!selectedStore && filterOpen && (
+            <CategoryFilterSheet stores={stores} selected={categories} onChange={setCategories} onClose={() => setFilterOpen(false)} />
+          )}
 
           {selectedStore && (
             <button type="button" className={`${chip.chip} ${styles.backToAlley}`} onClick={closeStore}>

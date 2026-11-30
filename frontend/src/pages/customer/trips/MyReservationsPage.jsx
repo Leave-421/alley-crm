@@ -10,6 +10,7 @@ import { groupRecommendationCards, loadRecommendationCards, nextCourseLink } fro
 import { formatDateKey, formatSlotTime, serviceDateKey } from '../reserve/reserveTime.js';
 import { getMyVisitReports } from '@/api/visitReports.js';
 import ReservationActions from './ReservationActions.jsx';
+import { WalkIcon } from './RoutePage.jsx';
 import VisitReportBox from './VisitReportBox.jsx';
 import styles from './MyReservationsPage.module.css';
 
@@ -146,7 +147,21 @@ function ReservationGroup({ group, nowMs, onChanged, reports, onReported, focusI
       </div>
       {group.reservations.map((reservation, index) => (
         <div key={reservation.id}>
-          {index > 0 && <div className={styles.connector} aria-hidden="true" />}
+          {index > 0 && (
+            <div className={styles.legRow}>
+              <div className={styles.connector} aria-hidden="true" />
+              {/* 목업: 코스 사이 '다음 가게까지 도보 …' + 길찾기(G-06). 경로 API가 없어 도보 정보는 확인되지 않음(FR-MAP-08) */}
+              <span className={styles.leg}>
+                <WalkIcon /> 다음 가게까지 도보 정보 확인 안 됨
+              </span>
+              <Link
+                to={`/reservations/route?from=${encodeURIComponent(group.reservations[index - 1].storeId)}&to=${encodeURIComponent(reservation.storeId)}`}
+                className={styles.leg}
+              >
+                길찾기
+              </Link>
+            </div>
+          )}
           <ReservationCard
             reservation={reservation}
             isRoot={reservation.id === group.courseRootId}

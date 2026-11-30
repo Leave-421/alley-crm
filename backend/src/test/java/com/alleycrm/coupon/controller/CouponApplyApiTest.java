@@ -156,7 +156,9 @@ class CouponApplyApiTest {
                 .andExpect(jsonPath("$.coupon.couponId").value(String.valueOf(coupon)))
                 .andExpect(jsonPath("$.coupon.benefitType").value("fixed_discount"))
                 .andExpect(jsonPath("$.coupon.discountAmount").value(3000))
-                .andExpect(jsonPath("$.coupon.discountPercent").value(Matchers.nullValue())));
+                .andExpect(jsonPath("$.coupon.discountPercent").value(Matchers.nullValue()))
+                .andExpect(jsonPath("$.coupon.status").value("applied"))
+                .andExpect(jsonPath("$.coupon.usedAt").value(Matchers.nullValue())));
 
         assertThat(statusOf(coupon)).isEqualTo("applied");
         assertThat(jdbc.queryForObject("SELECT reservation_id FROM coupon WHERE id = ?", Long.class, coupon))

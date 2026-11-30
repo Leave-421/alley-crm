@@ -47,11 +47,11 @@ class TodayCourseRepository {
                 rs.getObject("start_at", LocalDateTime.class).toInstant(ZoneOffset.UTC)), regionId);
     }
 
-    /** 지금 예약을 받는 가게(3.1 후보와 같은 기준: 승인 · 영업 중 · 예약 받기 켜짐). */
+    /** 지금 예약을 받는 가게(3.1 후보와 같은 기준: 승인(탈퇴 신청 중 제외) · 영업 중 · 예약 받기 켜짐). */
     Set<Long> findBookableStores(long regionId) {
         return new HashSet<>(jdbc.queryForList("""
                 SELECT id FROM store
-                WHERE region_id = ? AND join_status IN ('approved', 'withdraw_requested') AND business_status = 'open'
+                WHERE region_id = ? AND join_status = 'approved' AND business_status = 'open'
                   AND reservation_enabled = TRUE
                 """, Long.class, regionId));
     }

@@ -391,3 +391,30 @@
 .focused {
   box-shadow: 0 0 0 2px #9c4a6b, var(--shadow-card);
 }
+
+/* 코스 사이: 점선 + 다음 가게까지 도보 · 길찾기(목업 GuestTrips 칩) */
+.legRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.legRow .connector {
+  flex: none;
+}
+
+.leg {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: #fbf7f9;
+  box-shadow: inset 0 0 0 1px #d3c1cb;
+  color: #3f242a;
+  font-size: var(--text-sm);
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+}

@@ -23,13 +23,16 @@ public class AssociationCouponReader {
         this.jdbc = jdbc;
     }
 
-    /** {@code ids} 중 그 권역의 참여 가게(승인 · 탈퇴 신청 중). */
+    /**
+     * {@code ids} 중 그 권역의 승인된 가게(탈퇴 신청 중 제외). 새 상인회 쿠폰 행사의 쓸 수 있는 가게 선택에 쓴다 —
+     * 실제 쓸 수 있는지 판단({@link #approvedStoreRegion})과 같은 가입 상태 기준이다. 이미 만든 행사는 다시 보지 않는다.
+     */
     public Set<Long> approvedStoresInRegion(long regionId, Collection<Long> ids) {
         if (ids.isEmpty()) {
             return Set.of();
         }
         return new HashSet<>(jdbc.queryForList("""
-                SELECT id FROM store WHERE region_id = :regionId AND join_status IN ('approved', 'withdraw_requested') AND id IN (:ids)
+                SELECT id FROM store WHERE region_id = :regionId AND join_status = 'approved' AND id IN (:ids)
                 """, new MapSqlParameterSource("regionId", regionId).addValue("ids", ids), Long.class));
     }
 

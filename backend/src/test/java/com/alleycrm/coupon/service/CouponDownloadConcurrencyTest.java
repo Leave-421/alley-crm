@@ -93,33 +93,9 @@ class CouponDownloadConcurrencyTest {
     void 같은_회원이_같은_행사를_동시에_눌러도_한_장만_발급된다_NFR_09_1() throws Exception {
         long event = event(targetStore, 10);
         Member member = member();
-        List<Long> exposures = new ArrayList<>();
-        for (int i = 0; i < REQUESTS; i++) {
-            exposures.add(exposure(member, targetStore));
-        }
-
-        List<ErrorCode> outcomes = runConcurrently(exposures.stream()
-                .<Callable<ErrorCode>>map(exposure -> () -> download(member, exposure))
-                .toList());
-
-        assertThat(outcomes).filteredOn(code -> code == null).hasSize(1);
-        assertThat(outcomes).filteredOn(code -> code != null).containsOnly(ErrorCode.CONFLICT);
-        assertThat(couponCount(member)).isEqualTo(1);
-        assertThat(issuedCount(event)).isEqualTo(1);
-    }
-
-    @Test
-    void 일반_발급과_추천_경유를_섞어_동시에_눌러도_한_장만_발급된다_NFR_09_1() throws Exception {
-        long event = event(targetStore, 10);
-        Member member = member();
         List<Callable<ErrorCode>> tasks = new ArrayList<>();
         for (int i = 0; i < REQUESTS; i++) {
-            if (i % 2 == 0) {
-                tasks.add(() -> downloadWithoutExposure(member, targetStore));
-            } else {
-                long exposure = exposure(member, targetStore);
-                tasks.add(() -> download(member, exposure));
-            }
+            tasks.add(() -> download(member, targetStore));
         }
 
         List<ErrorCode> outcomes = runConcurrently(tasks);
@@ -134,18 +110,13 @@ class CouponDownloadConcurrencyTest {
     void 남은_한_장을_여러_회원이_동시에_받으면_한_명만_받는다_NFR_09_2() throws Exception {
         long event = event(targetStore, 1);
         List<Member> members = new ArrayList<>();
-        List<Long> exposures = new ArrayList<>();
         for (int i = 0; i < REQUESTS; i++) {
-            Member member = member();
-            members.add(member);
-            exposures.add(exposure(member, targetStore));
+            members.add(member());
         }
 
         List<Callable<ErrorCode>> tasks = new ArrayList<>();
-        for (int i = 0; i < REQUESTS; i++) {
-            Member member = members.get(i);
-            long exposure = exposures.get(i);
-            tasks.add(() -> download(member, exposure));
+        for (Member member : members) {
+            tasks.add(() -> download(member, targetStore));
         }
         List<ErrorCode> outcomes = runConcurrently(tasks);
 
@@ -160,11 +131,9 @@ class CouponDownloadConcurrencyTest {
         long eventB = event(targetStore, 10);
         long eventC = event(otherTargetStore, 10);
         Member member = member();
-        long toB = exposure(member, targetStore);
-        long toC = exposure(member, otherTargetStore);
 
         List<ErrorCode> outcomes = runConcurrently(List.of(
-                () -> download(member, toB), () -> download(member, toC)));
+                () -> download(member, targetStore), () -> download(member, otherTargetStore)));
 
         assertThat(outcomes).containsOnlyNulls();
         assertThat(couponCount(member)).isEqualTo(2);
@@ -195,22 +164,13 @@ class CouponDownloadConcurrencyTest {
         }
     }
 
-    /** 그 회원 브라우저(방문자 쿠키)의 요청으로 추천 카드에서 다운로드. */
-    private ErrorCode download(Member member, long exposure) {
-        return download(member, null, exposure);
-    }
-
-    /** 추천 노출 없이 가게 화면에서 다운로드(11-29). */
-    private ErrorCode downloadWithoutExposure(Member member, long storeId) {
-        return download(member, storeId, null);
-    }
-
-    private ErrorCode download(Member member, Long storeId, Long exposure) {
+    /** 그 회원 브라우저(방문자 쿠키)의 요청으로 가게 쿠폰 다운로드(E23: 대상 가게로만 받는다). */
+    private ErrorCode download(Member member, long storeId) {
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.setCookies(new Cookie(VisitorCookie.NAME, member.anonId().toString()));
         RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request, new MockHttpServletResponse()));
         try {
-            service.download(member.accountId(), storeId, exposure);
+            service.download(member.accountId(), storeId);
             return null;
         } catch (ApiException e) {
             return e.errorCode();
@@ -232,12 +192,6 @@ class CouponDownloadConcurrencyTest {
         customers.add(customer);
         visitors.add(visitor);
         return new Member(account, customer, visitor, anonId);
-    }
-
-    private long exposure(Member member, long recommendedStore) {
-        return insert("INSERT INTO recommendation_exposure (visitor_id, display_id, base_store_id, recommended_store_id, "
-                + "`rank`, page, badge, shown_at) VALUES (" + member.visitorId() + ", '" + UUID.randomUUID() + "', "
-                + baseStore + ", " + recommendedStore + ", 1, 0, 'visit_data', UTC_TIMESTAMP(6))");
     }
 
     private long event(long storeId, int totalQuantity) {

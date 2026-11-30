@@ -463,3 +463,17 @@
   font-size: 12px;
   line-height: 17px;
 }
+
+/* 연결선(FR-MAP-07): '다음 코스'(이 가게)에서 추천 칩으로 이어지는 점선 */
+.nextLink {
+  flex: none;
+  width: 18px;
+  border-top: 2px dashed #b69eab;
+}
+
+/* 도보 정보(FR-MAP-08): 경로 결과가 없으면 확인되지 않음 */
+.recWalk {
+  color: var(--color-text-muted, #8a6a7c);
+  font-size: 11.5px;
+  font-weight: 600;
+}
