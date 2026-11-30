@@ -25,7 +25,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.time.YearMonth;
 import java.util.List;
 import java.util.Map;
 import org.springframework.context.ApplicationEventPublisher;
@@ -193,7 +192,7 @@ public class ReservationStateService {
         }
         // 정산 달은 원래 예약 달. 그 달이 확정됐으면 바꾸지 않는다(11-29 결정 5)
         long regionId = jdbc.queryForObject("SELECT region_id FROM store WHERE id = ?", Long.class, r.getStoreId());
-        settlementLocks.requireOpen(regionId, YearMonth.from(r.getStartAt().atZone(ServiceTime.ZONE)).toString());
+        settlementLocks.requireOpen(regionId, ServiceTime.month(r.getStartAt()));
         Instant now = now();
         r.lateVisit(visitAmount, now);
         publish(r, ReservationStatus.CANCELED, false);

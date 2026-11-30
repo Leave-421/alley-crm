@@ -13,7 +13,6 @@ import com.alleycrm.wallet.WalletTxType;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDateTime;
-import java.time.YearMonth;
 import java.time.ZoneOffset;
 import java.util.Optional;
 import org.springframework.context.event.EventListener;
@@ -65,7 +64,7 @@ class ReferralFeeListener {
                 .map(VisitCouponDiscount::couponCost).orElse(0);
         int base = Math.max(0, e.visitAmount() - discount);
         int fee = rate.multiply(BigDecimal.valueOf(base)).setScale(0, RoundingMode.DOWN).intValueExact();
-        String month = YearMonth.from(e.settlementAt().atZone(ServiceTime.ZONE)).toString();
+        String month = ServiceTime.month(e.settlementAt());
 
         jdbc.update("""
                 INSERT INTO referral_fee (reservation_id, receiving_store_id, sender_store_id, visit_amount, coupon_discount,
