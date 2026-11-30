@@ -200,6 +200,34 @@ class SuccessMetricsApiTest {
     }
 
     @Test
+    void 권역_취소율은_전체_기간_사유별로_나뉘고_5명_미만이면_숨긴다() throws Exception {
+        // 손님 4명: 방문 1 · 손님 취소 1씩 → 숨김
+        for (int i = 0; i < 4; i++) {
+            long c = customer();
+            reservation(storeA, c, DAY1.plusDays(i), "visited", null);
+            reservation(storeB, c, DAY1.plusDays(i + 10), "canceled", null);
+        }
+        mvc.perform(get("/api/v1/association/success-metrics").session(login(association)))
+                .andExpect(jsonPath("$.cancellation.belowMinimum").value(true))
+                .andExpect(jsonPath("$.cancellation.total").doesNotExist());
+
+        // 5명째: 방문 5 · 취소 5(손님 취소), 확정 1(예약 수에만)
+        long c = customer();
+        reservation(storeA, c, DAY1.plusDays(4), "visited", null);
+        reservation(storeA, c, DAY1.plusDays(20), "canceled", null);
+        reservation(storeA, c, DAY1.plusDays(30), "confirmed", null);
+        mvc.perform(get("/api/v1/association/success-metrics").session(login(association)))
+                .andExpect(jsonPath("$.cancellation.belowMinimum").value(false))
+                .andExpect(jsonPath("$.cancellation.total").value(11))
+                .andExpect(jsonPath("$.cancellation.visited").value(5))
+                .andExpect(jsonPath("$.cancellation.canceled").value(5))
+                .andExpect(jsonPath("$.cancellation.cancelRate").value(0.5))
+                .andExpect(jsonPath("$.cancellation.canceledByReason.customerCanceled").value(5))
+                .andExpect(jsonPath("$.cancellation.canceledByReason.storeRejected").value(0))
+                .andExpect(jsonPath("$.cancellation.cancelRateByReason.customerCanceled").value(0.5));
+    }
+
+    @Test
     void 상인회만_본다() throws Exception {
         mvc.perform(get("/api/v1/association/success-metrics").session(login(owner))).andExpect(status().isForbidden());
         mvc.perform(get("/api/v1/association/success-metrics")).andExpect(status().isUnauthorized());

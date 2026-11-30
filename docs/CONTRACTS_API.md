@@ -579,7 +579,13 @@ C2 ~ C21. 로그인 · 회원가입 · 역할 · 비회원 조회, 가게 가입
       "region": { "customers": 6, "revisitedCustomers": 2, "rate": 0.3333, "belowMinimum": false },
       "stores": [ { "storeId": "1", "storeName": "…", "revisit": { "customers": null, "revisitedCustomers": null, "rate": null, "belowMinimum": true } } ]
     },
-    "referralFee": { "month": "2026-11", "amount": 2000 }
+    "referralFee": { "month": "2026-11", "amount": 2000 },
+    "cancellation": {
+      "total": 51, "visited": 40, "canceled": 10, "cancelRate": 0.2,
+      "cancelRateByReason": { "customerCanceled": 0.12, "storeRejected": 0.06, "autoCanceled": 0.02 },
+      "canceledByReason": { "customerCanceled": 6, "storeRejected": 3, "autoCanceled": 1 },
+      "belowMinimum": false
+    }
   }
   ```
 
@@ -593,6 +599,7 @@ C2 ~ C21. 로그인 · 회원가입 · 역할 · 비회원 조회, 가게 가입
   - `stores`: 참여 가게(승인 · 탈퇴 신청 중), 이름 순. 방문이 없으면 `0 · 0 · null`.
   - 방문 손님이 1 ~ 4명이면 숫자를 모두 `null`로 숨기고 `belowMinimum: true`다(「분석 공통」).
 - **소개 수수료 총액**: 그 달(방문 처리된 달 = `settlement_month`)의 권역 소개 수수료 합계다. 금액 신고 정정 차액을 포함해 월 정산(A-04)과 같은 기준이다. 확정 여부와 관계없다.
+- **권역 취소율** `cancellation`(A-01, FR-ANL-07, #394): 권역 전체 예약 · 방문 · 취소, 전체 기간. 모양과 계산은 C19 `reservations`와 같다. 예약한 손님이 1 ~ 4명이면 숫자를 모두 `null`로 숨기고 `belowMinimum: true`다.
 - 실패: `invalid`(`month` 형식) · `unauthorized` · `forbidden_role`
 
 ### 상인회 가게 성과 비교 (C19)
@@ -613,6 +620,7 @@ C2 ~ C21. 로그인 · 회원가입 · 역할 · 비회원 조회, 가게 가입
         "reservations": {
           "total": 51, "visited": 40, "canceled": 10, "cancelRate": 0.2,
           "cancelRateByReason": { "customerCanceled": 0.12, "storeRejected": 0.06, "autoCanceled": 0.02 },
+          "canceledByReason": { "customerCanceled": 6, "storeRejected": 3, "autoCanceled": 1 },
           "belowMinimum": false
         },
         "referral": {
@@ -631,6 +639,7 @@ C2 ~ C21. 로그인 · 회원가입 · 역할 · 비회원 조회, 가게 가입
   - `total`: 모든 상태의 예약 수. `visited`: 방문 처리된 예약 수. `canceled`: 취소된 예약 수.
   - `cancelRate`: 취소 ÷ (방문 + 취소). 신청 · 확정 중인 예약은 결과가 정해지지 않아 분모에 넣지 않는다. 분모가 0이면 `null`.
   - `cancelRateByReason`: 사유(`reservation.cancelReason`)별 취소 ÷ 같은 분모. 셋을 더하면 `cancelRate`다(반올림 차이는 있을 수 있다).
+  - `canceledByReason`: 사유별 취소 건수(#394). 셋을 더하면 `canceled`다.
   - 취소 건은 다른 지표(방문 · 재방문율 · 소개 · 수락)에 들지 않는다.
 - **소개 실적**: 확정된 소개(`referral_fee`, 예약 한 건당 1)만 센다.
   - `sent.count`: 이 가게 예약에서 만든 코스 제안으로 확정된 소개 수(사장님 소개 실적 `sentCount`와 같은 기준).
@@ -640,6 +649,35 @@ C2 ~ C21. 로그인 · 회원가입 · 역할 · 비회원 조회, 가게 가입
 - **수락률** `acceptance`: C18 수락률을 이 가게 예약에 표시된 제안(기준 가게 = 이 가게)으로 나눈 값이다. 분모가 0이면 `rate: null`. 숨기지 않는다(제안 건수).
 - **5명 미만**(FR-ANL-04 #2, 「분석 공통」): 칸마다 고유 손님이 1 ~ 4명이면 그 칸의 숫자를 모두 `null`로 숨기고 `belowMinimum: true`다. 칸은 `reservations`(예약한 손님) · `sent`(소개된 손님) · `received`(받은 손님, `feePaid` 포함) · `revisit`(방문 손님)이다.
 - 실패: `unauthorized` · `forbidden_role`
+
+### 사장님 예약 · 취소 분석 (#394)
+
+#### `GET /api/v1/owner/reservation-stats?period=week` — 예약 · 취소 분석 (O-14, FR-ANL-06 · 07)
+
+- 역할: 사장님(내 가게). 상인회 · 손님은 `403 forbidden_role`.
+- `period`(선택): `week` 이번 주 · `month` 이번 달(기본). 그 밖의 값은 `400 invalid`.
+  - 서버 시각의 운영 시간대(Asia/Seoul) 날짜 기준이다. 주는 월요일 ~ 일요일, 달은 1일 ~ 말일이다.
+  - 예약 시작 시각이 그 기간 안(첫날 00:00 이상, 마지막 날 다음 날 00:00 미만)인 예약을 센다. 앞으로 올 예약도 예약 수에 든다.
+- 응답 `200`:
+
+  ```json
+  {
+    "period": "week", "from": "2026-11-23", "to": "2026-11-29",
+    "reservations": {
+      "total": 3, "visited": 1, "canceled": 1, "cancelRate": 0.5,
+      "cancelRateByReason": { "customerCanceled": 0.0, "storeRejected": 0.0, "autoCanceled": 0.5 },
+      "canceledByReason": { "customerCanceled": 0, "storeRejected": 0, "autoCanceled": 1 },
+      "belowMinimum": false
+    },
+    "revisitDays": 60,
+    "revisit": { "customers": 12, "revisitedCustomers": 3, "rate": 0.25, "belowMinimum": false }
+  }
+  ```
+
+  - `from` · `to`: 기간의 첫날 · 마지막 날(`YYYY-MM-DD`, 둘 다 포함). 화면은 그대로 '11월 23일(월) ~ 11월 29일'로 쓴다.
+  - `reservations`: C19 `reservations`와 같은 모양 · 계산(취소율 = 취소 ÷ (방문 + 취소), 신청 · 확정 중인 예약은 예약 수에만). 우리 가게 숫자라 숨기지 않는다(`belowMinimum`은 항상 `false`).
+  - `revisit`: **기간과 관계없는 전체 기간** 재방문율(`revisitDays`일 기준). C18 · C19의 가게 단위 재방문율과 같은 값이고, 방문 손님이 1 ~ 4명이면 숨긴다.
+- 실패: `invalid` · `unauthorized` · `forbidden_role`
 
 ### 추가 지표 · 쿠폰 지표 (C21)
 
