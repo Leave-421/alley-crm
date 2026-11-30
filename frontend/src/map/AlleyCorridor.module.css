@@ -314,3 +314,8 @@
 .dimmed {
   filter: brightness(0.62) saturate(0.35);
 }
+
+/* 업종 필터(FR-MAP-04): 고르지 않은 업종은 채도만 낮춘다(위치 · 클릭 그대로) */
+.filteredOut {
+  filter: saturate(0.15);
+}
