@@ -5,6 +5,7 @@ import { ASSOCIATION_MENU } from '@/layouts/menus.js';
 import { Link } from 'react-router';
 import PlaceholderPage from '@/pages/PlaceholderPage.jsx';
 import AssociationCouponsPage from '@/pages/association/coupons/AssociationCouponsPage.jsx';
+import DashboardPage from '@/pages/association/dashboard/DashboardPage.jsx';
 import VisitFlowPage from '@/pages/association/flow/VisitFlowPage.jsx';
 import FundLedgerPage from '@/pages/association/fund/FundLedgerPage.jsx';
 import FundSettlementPage from '@/pages/association/settlement/FundSettlementPage.jsx';
@@ -24,7 +25,7 @@ export const associationRoutes = [
       {
         element: <AppLayout menu={ASSOCIATION_MENU} />,
         children: [
-          { index: true, element: <PlaceholderPage screenId="A-01" title="대시보드" /> },
+          { index: true, handle: { title: '대시보드' }, element: <DashboardPage /> }, // A-01 B16
           {
             path: 'stores',
             element: (

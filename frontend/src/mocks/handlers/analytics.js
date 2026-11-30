@@ -3,7 +3,7 @@ import { errorResponse, rejectAnonymous } from '../responses.js';
 import { getMockAccount } from '../session.js';
 import { MOCK_STORES } from '@/map/storeCatalog.js';
 
-// CONTRACTS_API.md 「1」 상인회 방문 흐름(C20)의 목. 숫자 묶음은 5명 미만이면 숨긴다({ count: null, belowMinimum: true }).
+// CONTRACTS_API.md 「1」 상인회 방문 흐름(C20) · 성공 지표(C18)의 목. 숫자 묶음은 5명 미만이면 숨긴다({ count: null, belowMinimum: true }).
 // 값은 화면 확인용 고정 예시(같은 가게 쌍은 늘 같은 값).
 
 const MIN_PEOPLE = 5;
@@ -45,5 +45,26 @@ export const analyticsHandlers = [
       .sort((a, b) => b.moves.count - a.moves.count || a.fromStoreId.localeCompare(b.fromStoreId) || a.toStoreId.localeCompare(b.toStoreId))
       .slice(0, 3);
     return HttpResponse.json({ links, top });
+  }),
+  // GET /api/v1/association/success-metrics?month= (C18) — 상인회만(자기 권역)
+  http.get('/api/v1/association/success-metrics', ({ request }) => {
+    const blocked = rejectAnonymous();
+    if (blocked) return blocked;
+    if (getMockAccount().role !== 'association') return errorResponse(403, 'forbidden_role', '상인회만 볼 수 있어요.');
+    const month = new URL(request.url).searchParams.get('month') ?? '2026-11';
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return errorResponse(400, 'invalid', '달을 확인해 주세요.');
+    const revisit = (customers, revisited) =>
+      customers > 0 && customers < MIN_PEOPLE
+        ? { customers: null, revisitedCustomers: null, rate: null, belowMinimum: true }
+        : { customers, revisitedCustomers: revisited, rate: customers === 0 ? null : Math.round((revisited / customers) * 10000) / 10000, belowMinimum: false };
+    const stores = MOCK_STORES.map((store, i) => {
+      const customers = [42, 3, 18, 0, 25, 9, 2, 31, 12, 7, 20, 15, 4, 11, 6][i] ?? 0;
+      return { storeId: store.id, storeName: store.name, revisit: revisit(customers, Math.floor(customers * 0.3)) };
+    }).sort((a, b) => a.storeName.localeCompare(b.storeName, 'ko'));
+    return HttpResponse.json({
+      acceptance: { shownProposals: 200, acceptedProposals: 30, rate: 0.15 },
+      revisit: { revisitDays: 60, region: revisit(205, 61), stores },
+      referralFee: { month, amount: month === '2026-11' ? 34728 : 40776 },
+    });
   }),
 ];

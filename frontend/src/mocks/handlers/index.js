@@ -6,6 +6,7 @@ import { visitReportHandlers } from './visitReport.js'; // 1의 방문 신고(C2
 import { reservationHandlers } from './reservation.js';
 import { ownerNotificationStreamHandlers } from './ownerNotificationStream.js'; // 1의 사장님 실시간 알림(C15, SSE)
 import { customerFlowHandlers } from './customerFlow.js'; // 1의 사장님 손님 흐름(C17)
+import { customerHandlers } from './customer.js'; // 1의 사장님 고객 목록(C10)
 import { settlementHandlers } from './settlement.js'; // 2의 상인회 월 정산(D17)
 import { walletHandlers } from './wallet.js'; // 2의 가상 잔액 · 충전 · 소개 수수료 내역(D9 · D10 · D16)
 import { recommendationHandlers } from './recommendation.js';
@@ -30,6 +31,7 @@ export const handlers = [
   ...reservationHandlers,
   ...ownerNotificationStreamHandlers,
   ...customerFlowHandlers,
+  ...customerHandlers,
   ...walletHandlers,
   ...settlementHandlers,
   ...recommendationHandlers,

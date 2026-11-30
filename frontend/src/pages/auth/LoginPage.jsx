@@ -60,7 +60,7 @@ export default function LoginPage() {
     <main className={styles.page}>
       <header className={styles.intro}>
         <h1 className={styles.title}>로그인</h1>
-        <p className={styles.lead}>손님 · 사장님 · 상인회 모두 여기서 로그인해요. 예약은 비회원도 할 수 있지만, 추천 쿠폰은 회원만 받을 수 있어요.</p>
+        <p className={styles.lead}>손님 · 사장님 · 상인회 모두 여기서 로그인해요. 예약은 비회원도 할 수 있고, 로그인한 회원은 가게 쿠폰을 받을 수 있어요.</p>
       </header>
 
       <form className={styles.card} onSubmit={submit} noValidate aria-labelledby={`${id}-title`}>
