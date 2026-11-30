@@ -46,7 +46,7 @@ class OwnerReservationController {
             SELECT r.id, r.reservation_no, r.start_at, r.party_size, r.status, r.cancel_reason, r.requested_at,
                    r.request_note, r.deposit_amount, r.course_proposal_id, r.visit_amount, r.visited_at,
                    r.pending_start_at, r.pending_party_size, r.delay_eta,
-                   c.type AS customer_type, c.name, f.fee_amount AS referral_fee
+                   r.customer_id, c.type AS customer_type, c.name, f.fee_amount AS referral_fee
             FROM reservation r JOIN customer c ON c.id = r.customer_id
             LEFT JOIN referral_fee f ON f.reservation_id = r.id
             """;
@@ -173,6 +173,7 @@ class OwnerReservationController {
                 rs.getString("request_note"),
                 rs.getInt("deposit_amount"),
                 rs.getString("customer_type"),
+                String.valueOf(rs.getLong("customer_id")),
                 NameMask.mask(rs.getString("name")),
                 rs.getObject("course_proposal_id") != null,
                 (Integer) rs.getObject("visit_amount"),
@@ -199,6 +200,7 @@ class OwnerReservationController {
             String requestNote,
             int depositAmount,
             String customerType,
+            String customerId,
             String maskedName,
             boolean fromRecommendation,
             Integer visitAmount,
