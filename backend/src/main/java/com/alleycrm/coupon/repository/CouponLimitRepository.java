@@ -50,6 +50,15 @@ public class CouponLimitRepository {
             CouponStatus.fromCode(rs.getString("status"))
                     .orElseThrow(() -> new IllegalStateException("알 수 없는 coupon.status")));
 
+    private static final String VISIBLE_STORE = """
+            SELECT id, join_status, business_status, business_status_changed_at FROM store
+            WHERE id = ? AND join_status IN ('approved', 'withdraw_requested')
+            """;
+
+    private static final RowMapper<TargetStore> TARGET_STORE = (rs, n) -> new TargetStore(rs.getLong("id"),
+            rs.getString("join_status"), rs.getString("business_status"),
+            utc(rs.getObject("business_status_changed_at", LocalDateTime.class)));
+
     private final JdbcTemplate jdbc;
 
     CouponLimitRepository(JdbcTemplate jdbc) {
@@ -61,14 +70,17 @@ public class CouponLimitRepository {
      * 쿠폰 상세 · 내 쿠폰은 보이고, 새 발급만 {@link TargetStore#acceptsNewDownloads()}로 막는다.
      */
     public Optional<TargetStore> findVisibleStore(long storeId) {
-        List<TargetStore> rows = jdbc.query("""
-                SELECT id, join_status, business_status, business_status_changed_at FROM store
-                WHERE id = ? AND join_status IN ('approved', 'withdraw_requested')
-                """,
-                (rs, n) -> new TargetStore(rs.getLong("id"), rs.getString("join_status"), rs.getString("business_status"),
-                        utc(rs.getObject("business_status_changed_at", LocalDateTime.class))),
-                storeId);
-        return rows.stream().findFirst();
+        return jdbc.query(VISIBLE_STORE, TARGET_STORE, storeId).stream().findFirst();
+    }
+
+    /**
+     * {@link #findVisibleStore}의 잠그는 읽기(가게 행 공유 잠금). 다운로드 트랜잭션 맨 앞에서 불러, 커밋까지 가게의 가입 · 영업
+     * 상태가 바뀌지 않게 한다. 탈퇴 신청 · 최종 탈퇴(미사용 쿠폰 적용 취소) · 휴업은 가게 행을 바꾸므로 이 다운로드가 끝날 때까지
+     * 기다리고, 그 뒤의 적용 취소가 방금 발급한 쿠폰까지 본다. 반대로 그쪽이 먼저 바꾸고 있으면 이 읽기가 커밋을 기다려 바뀐
+     * 상태를 본다. 쿠폰 저장(외래 키 확인)이 어차피 같은 가게 행에 공유 잠금을 잡으므로, 잠금 종류는 같고 잡는 시점만 앞당긴다.
+     */
+    public Optional<TargetStore> findVisibleStoreForShare(long storeId) {
+        return jdbc.query(VISIBLE_STORE + " FOR SHARE", TARGET_STORE, storeId).stream().findFirst();
     }
 
     /**

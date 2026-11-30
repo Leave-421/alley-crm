@@ -86,6 +86,10 @@ public class CouponOfferService {
      * 한 줄로 서고, 그 뒤 회원별 조건을 잠그는 읽기로 확인한다. 걸리면 예외로 발급 수까지 되돌린다.
      * READ COMMITTED라 잠그는 읽기가 갭 잠금을 잡지 않는다 — 같은 회원이 다른 행사를 동시에 받을 때 서로의 갭 잠금을
      * 기다리는 교착을 피한다. 같은 행사 안의 순서는 행사 행 잠금이 지킨다.
+     *
+     * <p>가게 상태(3.4 · 3.6): 대상 가게 행을 맨 먼저 공유 잠금으로 읽는다. 그래서 이 다운로드가 커밋하기 전에는 탈퇴 신청 ·
+     * 최종 탈퇴(미사용 쿠폰 적용 취소) · 휴업이 끝나지 않고, 끝난 뒤의 적용 취소가 이 쿠폰까지 본다. 잠금 순서는 가게 행 → 행사 행
+     * → 쿠폰 행이고, 가게 행을 바꾸는 쪽(예약 신청 · 영업 상태 변경 · 탈퇴 처리)도 가게 행을 먼저 잡고 쿠폰을 나중에 바꾼다.
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public CouponResponse download(long memberAccountId, Long storeId, Long exposureId) {
@@ -97,7 +101,7 @@ public class CouponOfferService {
             throw new ApiException(ErrorCode.NOT_FOUND);
         }
         long targetStoreId = source == null ? storeId : source.recommendedStoreId();
-        TargetStore store = limits.findVisibleStore(targetStoreId)
+        TargetStore store = limits.findVisibleStoreForShare(targetStoreId)
                 .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
         if (!store.acceptsNewDownloads()) { // 휴업 · 운영 중단 · 탈퇴 신청 중
             throw notIssuable();
