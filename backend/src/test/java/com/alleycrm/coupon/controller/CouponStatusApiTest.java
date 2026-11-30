@@ -174,6 +174,11 @@ class CouponStatusApiTest {
                 .andExpect(jsonPath("$.usedAt").value(Matchers.endsWith("Z")));
         assertThat(statusOf(coupon)).isEqualTo("used");
         assertThat(applyService.appliedCouponFor(reservation).couponId()).isEqualTo(String.valueOf(coupon));
+        // 3.6 S-1: 예약 응답 coupon은 저장된 상태 · 사용 시각 그대로
+        assertThat(applyService.appliedCouponFor(reservation).status()).isEqualTo("used");
+        assertThat(applyService.appliedCouponFor(reservation).usedAt()).isEqualTo(
+                jdbc.queryForObject("SELECT used_at FROM coupon WHERE id = ?", java.time.LocalDateTime.class, coupon)
+                        .toInstant(java.time.ZoneOffset.UTC));
         // 회원 알림용 이벤트(3.6 「쿠폰 상태 알림」, FR-NTF-03 #4)
         assertThat(statusEvents()).containsExactly(new CouponStatusChangedEvent(coupon, customer, "used"));
     }
@@ -367,12 +372,15 @@ class CouponStatusApiTest {
     void 자동_취소된_예약을_늦게_방문_처리하면_쿠폰이_적용됨으로_돌아온다() {
         long reservation = reservation(store, "confirmed");
         long coupon = coupon(fixedEvent, store, NOW_UTC.minusDays(1), "apply_canceled", reservation);
+        assertThat(applyService.appliedCouponFor(reservation)).isNull(); // 적용 취소된 쿠폰은 예약 응답에 없다(3.6 S-1)
 
         // 늦은 방문 처리(D23)가 내보낼 상태 변경 이벤트
         events.publishEvent(new ReservationStatusChangedEvent(reservation, store, customer, "canceled", "visited",
                 null, false, null));
 
         assertThat(statusOf(coupon)).isEqualTo("applied");
+        assertThat(applyService.appliedCouponFor(reservation).status()).isEqualTo("applied");
+        assertThat(applyService.appliedCouponFor(reservation).usedAt()).isNull();
     }
 
     // ---- 준비 ----

@@ -739,7 +739,7 @@ D2 ~ D18. 예약 신청 · 상태 · 승인 · 취소 · 변경 · 코스 예약
   "requestedAt": "2026-11-27T07:40:00Z",
   "requestNote": "string | null",
   "depositAmount": 10000,
-  "coupon": { "couponId": "string", "benefitType": "fixed_discount", "discountAmount": 1000, "discountPercent": null, "maxDiscountAmount": null, "serviceName": null },
+  "coupon": { "couponId": "string", "benefitType": "fixed_discount", "discountAmount": 1000, "discountPercent": null, "maxDiscountAmount": null, "serviceName": null, "status": "applied", "usedAt": null },
   "courseRootId": null,
   "fromRecommendation": false,
   "visitAmount": null,
@@ -754,6 +754,9 @@ D2 ~ D18. 예약 신청 · 상태 · 승인 · 취소 · 변경 · 코스 예약
 - `reservationNo`: 8자, 영문 대문자 · 숫자(헷갈리는 `0 O 1 I` 제외). 비회원 예약 조회에 쓴다(FR-AUTH-03).
 - `depositAmount`: 원 단위. 예약금 없는 가게는 0. 실제 결제 없음(가상 잔액).
 - `coupon`: 적용된 쿠폰이 없으면 `null`(비회원은 항상 `null`). 혜택 칸의 뜻은 3.2 CouponEvent와 같다(정률 할인은 `discountAmount: null`). 실제 할인액은 방문 처리 때 결제 금액으로 정한다(E14, FR-CPN-07).
+  - `status`: 저장된 쿠폰 상태. `applied`(예약에 적용됨) 또는 `used`(사장님이 사용 확인함, FR-CPN-08). 방문 처리만으로는 `used`가 되지 않는다. 늦은 방문 처리로 돌아온 쿠폰도 사용 확인 전에는 `applied`다(3.6 S-1).
+  - `usedAt`: 사용 확인 시각(UTC ISO 8601). `applied`면 `null`.
+  - 적용 취소(`apply_canceled`) · 기간 만료 쿠폰은 넣지 않는다(`coupon: null`). 가게 쿠폰 · 상인회 쿠폰 모두 같은 모양이다.
 - `courseRootId`: '다음 코스로 예약하기'로 만든 예약만 기준 가게 예약 id(D12). 아니면 `null`.
 - `fromRecommendation`: 사장님 화면의 '추천으로 왔어요' 표시용. **보낸 가게 id · 이름은 어떤 응답에도 넣지 않는다**(FR-CUS-05).
 - `refundAmount`: 손님 취소(D6) 때 돌려준 예약금(원). 손님 취소가 아니면 `null`.
@@ -1013,7 +1016,7 @@ D2 ~ D18. 예약 신청 · 상태 · 승인 · 취소 · 변경 · 코스 예약
       "depositAmount": 10000, "customerType": "guest", "customerId": "string", "maskedName": "김*코", "fromRecommendation": true,
       "visitAmount": null, "visitedAt": null, "referralConfirmed": false, "referralFee": null,
       "pendingStartAt": null, "pendingPartySize": null, "expectedArrivalAt": null,
-      "coupon": { "couponId": "string", "benefitType": "fixed_discount", "discountAmount": 5000, "discountPercent": null, "maxDiscountAmount": null, "serviceName": null }
+      "coupon": { "couponId": "string", "benefitType": "fixed_discount", "discountAmount": 5000, "discountPercent": null, "maxDiscountAmount": null, "serviceName": null, "status": "applied", "usedAt": null }
     }
   ]
 }
@@ -1024,7 +1027,7 @@ D2 ~ D18. 예약 신청 · 상태 · 승인 · 취소 · 변경 · 코스 예약
   - `maskedName`: 가린 이름. 이름이 없으면 `null`. **전화번호 · 보낸 가게 id · 이름은 넣지 않는다**(FR-CUS-05, FR-RSV-04).
   - `fromRecommendation`: 정식 코스 제안으로 온 예약이면 `true`.
   - `visitAmount` · `visitedAt`: 방문 처리(D11) 뒤에만 값. 방문 전이면 `null`.
-  - `coupon`: 적용 · 사용된 쿠폰(`Reservation.coupon`과 같은 모양, E14 `appliedCouponFor`). 없으면 `null`. 여기의 `discountAmount`는 **쿠폰 행사의 할인 금액**이고 실제로 깎은 금액이 아니다(방문 처리 응답의 `couponDiscountAmount`). O-01 '쿠폰 사용 확인' 버튼 표시에 쓴다.
+  - `coupon`: 적용 · 사용된 쿠폰(`Reservation.coupon`과 같은 모양, E14 `appliedCouponFor`). 없으면 `null`. 여기의 `discountAmount`는 **쿠폰 행사의 할인 금액**이고 실제로 깎은 금액이 아니다(방문 처리 응답의 `couponDiscountAmount`). O-01 '쿠폰 사용 확인' 버튼 표시에 쓴다. `status` · `usedAt`(위 「예약 응답」)으로 예약 카드 · 상세(O-13)에 '적용됨 / 사용 완료'를 붙인다(3.6 S-1). 목록 · 상세 · 승인 · 방문 처리 응답 모두 같은 값이다.
   - `referralConfirmed` · `referralFee`: 이 예약이 소개로 확정됐는지(방문 처리 때 D15가 수수료를 만들면 `true`)와 확정된 수수료(원). 소개가 아니거나 방문 전이면 `false` · `null`. 보낸 가게는 넣지 않는다.
   - `referralFeeRate`: 소개 수수료율(설정값, NFR-04). 방문 처리 화면의 수수료 미리보기용. 상세에도 있다.
   - `pendingStartAt` · `pendingPartySize`: 손님이 낸 변경 신청 값(D8, `Reservation`과 같은 뜻). 변경 신청이 없으면 `null`. `status`가 `requested`이고 이 값이 있으면 변경 신청이다(O-02 원래 일시 · 바뀐 일시).
@@ -1958,6 +1961,7 @@ DB가 막지 않는 것(유형별 필수 칸, 확정 뒤 변경 금지, 중단�
 
 - 단계 90은 저장(80) 뒤에 예약 ID가 있어야 해서 따로 둔다. 같은 트랜잭션이라 어느 단계가 실패해도 쿠폰은 바뀌지 않는다.
 - `couponId`가 `null`이면 두 단계 모두 아무것도 하지 않는다(`coupon: null`).
+- 응답 `coupon`(`AppliedCoupon`) 모양은 2 「예약 응답」 `coupon`이다. 신청 직후라 언제나 `status: "applied"`, `usedAt: null`이다(3.6 S-1).
 - 비회원 예약은 쿠폰 없이 진행한다: 비회원이 보낸 `couponId`는 무시한다(FR-CPN-06 #3).
 - 확인(위에서부터 먼저 걸리는 것):
 
@@ -2074,7 +2078,7 @@ DB가 막지 않는 것(유형별 필수 칸, 확정 뒤 변경 금지, 중단�
 
 | # | 내용 | 정해지지 않은 동안 | 결정 주체 |
 | --- | --- | --- | --- |
-| S-1 | 사장님 예약 응답(D3 · D4 · D11 · O-13)의 `coupon` 칸 채우기 — E가 `CouponApplyService.appliedCouponFor(reservationId)`(3.5 모양)를 제공하고 D가 응답에 넣는다. 지금은 `null` | **정함(11-30, D)**: 채우기는 반영됨. 사용 여부는 E가 `AppliedCoupon`에 `status`(`applied` \| `used`) · `usedAt`을 더해 그대로 응답에 싣는다. 그 전까지는 사용 확인 API의 `conflict`로 판단 | D (#14 · #19) |
+| S-1 | 사장님 예약 응답(D3 · D4 · D11 · O-13)의 `coupon` 칸 채우기 — E가 `CouponApplyService.appliedCouponFor(reservationId)`(3.5 모양)를 제공하고 D가 응답에 넣는다. 지금은 `null` | **반영됨**: 채우기(D)와, `AppliedCoupon`의 `status`(`applied` \| `used`) · `usedAt`(E, #329 후속, 11-30 D 결정). 저장된 쿠폰 상태 · 사용 시각 그대로이고 예약 상태 · 현재 시각으로 추정하지 않는다. 가게 쿠폰 · 상인회 쿠폰 같은 모양. 뜻은 2 「예약 응답」 `coupon` | D (#14 · #19) |
 | S-3 | 만료 작업 실행 주기 | 메서드만 둔다 | D (D7 #103) |
 | S-4 | C14 리스너: `CouponStatusChangedEvent` → 회원에게 `coupon_status` 알림 | **반영됨**(#305) | C (C14) |
 
@@ -2452,7 +2456,7 @@ DB가 막지 않는 것(유형별 필수 칸, 확정 뒤 변경 금지, 중단�
 
 - 쿠폰은 한 장만(`couponId` 하나, 배열이면 `400 invalid`) — 가게 쿠폰과 상인회 쿠폰을 같이 쓸 수 없다(FR-CPN-14 #1).
 - 적용 · 방문 전 취소 · 늦은 방문 되돌리기 · 만료는 가게 쿠폰과 같다(3.5 · 3.6). 만료는 `expiresAt`(= 행사 `validEndAt`)으로 E14 `expireDue`가 한다.
-- 예약 응답 · 사장님 예약 응답의 `coupon`(3.5 `AppliedCoupon`)도 상인회 쿠폰을 같은 모양으로 채운다(혜택은 행사 값, `serviceName: null`).
+- 예약 응답 · 사장님 예약 응답의 `coupon`(3.5 `AppliedCoupon`)도 상인회 쿠폰을 같은 모양으로 채운다(혜택은 행사 값, `serviceName: null`, `status` · `usedAt`은 그 쿠폰의 저장값, 3.6 S-1).
 
 #### 방문 할인 · 기금 부담 (3.6에 더함)
 
