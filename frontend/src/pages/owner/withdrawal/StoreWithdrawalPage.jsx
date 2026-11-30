@@ -4,12 +4,13 @@ import { ApiError } from '@/api/client.js';
 import { getMyStoreJoin, requestStoreWithdrawal } from '@/api/stores.js';
 import Button from '@/components/Button/Button.jsx';
 import styles from '@/pages/association/coupons/AssociationCoupons.module.css';
+import WithdrawalFees from './WithdrawalFees.jsx';
 
 /**
  * O-16 가게 탈퇴 신청(B21). 기준: 07-screens O-16, FR-STO-03, FR-CPN-04 · 07, CONTRACTS_API.md C7.
  * 사장님이 신청하고 상인회가 A-09에서 처리한다. 철회는 없다.
  * 신청 중에는 새 예약 · 예약 변경(D25 #359) · 추천 노출 · 오늘의 코스 · 새 가게 쿠폰 발급(E #367)이 멈추고, 기존 예약과 이미 발급된 쿠폰은 유지된다.
- * 미정산이 있으면 서버가 409로 거절하고 그 사유를 보여 준다. 미정산 달별 금액은 지금 계약에 없어 '소개 · 정산'(O-08)의 달별 상태로 안내한다.
+ * 미정산이 있으면 서버가 409로 거절하고 그 사유를 보여 준다. 신청 전에 확정 전 달의 소개 수수료를 달별로 보여 준다(C7 후속 #380).
  */
 export default function StoreWithdrawalPage() {
   const [reloadCount, setReloadCount] = useState(0);
@@ -66,9 +67,8 @@ export default function StoreWithdrawalPage() {
         </article>
         <article className={styles.card}>
           <h3 className={styles.cardTitle}>미정산 소개 수수료</h3>
-          <p className={styles.hint}>
-            상인회가 확정하지 않은 정산 달이 있으면 탈퇴할 수 없어요. 달별 정산 상태(잠정 · 확정)와 금액은 소개 · 정산에서 볼 수 있어요.
-          </p>
+          <p className={styles.hint}>상인회가 확정하지 않은 정산 달이 있으면 탈퇴할 수 없어요.</p>
+          <WithdrawalFees />
           <Link to="/owner/settlement">소개 · 정산 보기 ›</Link>
         </article>
         <article className={styles.card}>
