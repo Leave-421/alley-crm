@@ -2,6 +2,7 @@ import { http, HttpResponse } from 'msw/http';
 import { errorResponse, rejectInvalidCsrf } from '../responses.js';
 import { getMockAccount } from '../session.js';
 import { MOCK_STORES } from '@/map/storeCatalog.js';
+import { mockUsableAssociationCoupons } from './associationCoupon.js';
 
 // CONTRACTS_API.md 「3.2 쿠폰 행사 설정」(담당 E, E11 #23) · 「3.4 쿠폰 상세 · 다운로드」(E12)의 목.
 // 로그인한 사장님의 가게 하나를 흉내 낸다. 역할 검사(401 · 403)는 로그인 계약(C2) 목이 생기면 더한다.
@@ -218,8 +219,12 @@ export const couponHandlers = [
           conditions: null,
           downloadedAt,
           expiresAt,
+          issuerKind: 'store',
+          associationCouponEventId: null,
         },
-      ],
+        // 3.10: 같은 목록에 상인회 쿠폰(그 가게에서 지금 쓸 수 있는 것)
+        ...mockUsableAssociationCoupons(account.id, storeId),
+      ].sort((a, b) => a.expiresAt.localeCompare(b.expiresAt)),
     });
   }),
 ];

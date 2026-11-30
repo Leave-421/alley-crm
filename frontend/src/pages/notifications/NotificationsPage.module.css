@@ -136,3 +136,99 @@
   font-weight: var(--weight-bold);
   cursor: pointer;
 }
+
+/* 상인회 쿠폰 행사 카드(G-11, FR-CPN-13) — 알림 안에 붙는다 */
+.offer {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: #fbf3f5;
+  box-shadow: inset 0 0 0 1px rgba(142, 59, 48, 0.18);
+}
+
+.offerTitle {
+  font-size: var(--text-md);
+  font-weight: var(--weight-bold);
+}
+
+.offerBenefit {
+  margin-top: 2px;
+  color: #8e3b30;
+  font-size: var(--text-lg);
+  font-weight: var(--weight-heavy);
+}
+
+.offerRows {
+  display: grid;
+  gap: 2px;
+  margin: 8px 0 0;
+  font-size: var(--text-sm);
+  line-height: 18px;
+}
+
+.offerRows > div {
+  display: flex;
+  gap: 8px;
+}
+
+.offerRows dt {
+  flex: none;
+  min-width: 84px;
+  color: var(--color-text-muted);
+}
+
+.offerRows dd {
+  margin: 0;
+}
+
+.offerButton {
+  width: 100%;
+  min-height: 44px;
+  margin-top: 10px;
+  border: 0;
+  border-radius: var(--radius-button);
+  background: linear-gradient(180deg, #5e3b4e 0%, #3f242a 100%);
+  color: #fbf5fa;
+  font: inherit;
+  font-size: var(--text-md);
+  font-weight: var(--weight-bold);
+  cursor: pointer;
+}
+
+.offerButton:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.offerState {
+  margin: 10px 0 0;
+  color: var(--color-ink-700);
+  font-size: var(--text-md);
+  font-weight: var(--weight-bold);
+}
+
+.offerState a {
+  color: var(--color-ink-700);
+}
+
+.offerClosed {
+  color: var(--color-text-muted);
+}
+
+/* 안에 버튼이 있는 알림(상인회 쿠폰): 누르는 상자가 아님 */
+.itemStatic {
+  cursor: default;
+}
+
+/* 안내 상자(로그인 필요 등): 알림 한 건과 같은 안쪽 여백 */
+.box {
+  padding: var(--space-4);
+}
+
+.box .title {
+  margin-top: 0;
+}
+
+.box .cap {
+  margin-top: 6px;
+}

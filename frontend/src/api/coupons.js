@@ -27,6 +27,19 @@ export function downloadCoupon(storeId) {
   return api.post('/api/v1/coupons', { storeId });
 }
 
+/**
+ * 상인회 쿠폰 행사 카드(3.9, 회원만). status: received 받음 · closed 마감 · upcoming 받는 기간 전 · available 받을 수 있음.
+ * stores가 []이고 eligibleStoreScope 'all'이면 모든 참여 가게. 발급 수 · 남은 수는 없다.
+ */
+export function getAssociationCouponOffer(eventId) {
+  return api.get(`/api/v1/association-coupon-events/${encodeURIComponent(eventId)}`);
+}
+
+/** 상인회 쿠폰 선착순 받기(3.9). 못 받으면 모두 409 conflict — 이유는 카드를 다시 불러 status로 보인다. 응답은 Coupon(issuerKind 'association') */
+export function claimAssociationCoupon(eventId) {
+  return api.post(`/api/v1/association-coupon-events/${encodeURIComponent(eventId)}/claim`);
+}
+
 /** 쿠폰 혜택 한 줄(3.2 CouponEvent 혜택 칸): 정액 · 정률(최대 할인액) · 서비스 */
 export function couponBenefitText(coupon) {
   if (coupon.benefitType === 'fixed_discount') return `${(coupon.discountAmount ?? 0).toLocaleString('ko-KR')}원 할인`;
