@@ -3,6 +3,7 @@ import { getAssociationExtraMetrics, getOwnerExtraMetrics } from '@/api/extraMet
 import { STORE_CATEGORY_LABELS } from '@/api/stores.js';
 import Button from '@/components/Button/Button.jsx';
 import styles from '@/pages/association/coupons/AssociationCoupons.module.css';
+import own from './metrics.module.css';
 
 const BELOW_MINIMUM = '5명 미만';
 const DAY_LABELS = ['', '월', '화', '수', '목', '금', '토', '일'];
@@ -78,7 +79,7 @@ function Activity({ funnel, conversion, owner }) {
         추가 지표
       </h2>
       <article className={styles.card}>
-        <dl className={styles.facts}>
+        <dl className={`${styles.facts} ${own.wide}`}>
           <div>
             <dt>가게 클릭</dt>
             <dd>{count(funnel.clicks, '회')}</dd>
@@ -121,7 +122,7 @@ function Moves({ confirmedMoves, categoryMoves, scope }) {
         연계 방문
       </h2>
       <article className={styles.card}>
-        <dl className={styles.facts}>
+        <dl className={`${styles.facts} ${own.wide}`}>
           <div>
             <dt>확인된 연계 방문</dt>
             <dd>{confirmedMoves.belowMinimum ? BELOW_MINIMUM : count(confirmedMoves.count, '건')}</dd>
@@ -134,7 +135,7 @@ function Moves({ confirmedMoves, categoryMoves, scope }) {
         ) : (
           <>
             <p className={styles.muted}>업종별 이동 비율(많은 순)</p>
-            <ol aria-label="업종별 이동 비율(많은 순)">
+            <ol className={own.list} aria-label="업종별 이동 비율(많은 순)">
               {shown.slice(0, TOP_SLOTS).map((move) => (
                 <li key={`${move.fromCategory}-${move.toCategory}`}>
                   {categoryLabel(move.fromCategory)} → {categoryLabel(move.toCategory)}: {count(move.moves, '건')} ({formatRate(move.ratio)})
@@ -165,7 +166,7 @@ function Hourly({ cells }) {
         {shown.length === 0 ? (
           <p className={styles.hint}>{hidden > 0 ? `모든 칸이 ${BELOW_MINIMUM}이라 숫자를 숨겼어요.` : '아직 예약이 없어요.'}</p>
         ) : (
-          <ol aria-label="예약이 많은 시간대">
+          <ol className={own.list} aria-label="예약이 많은 시간대">
             {shown.slice(0, TOP_SLOTS).map((cell) => (
               <li key={`${cell.dayOfWeek}-${cell.hour}`}>
                 {DAY_LABELS[cell.dayOfWeek]}요일 {cell.hour}시: {count(cell.reservations, '건')}
@@ -192,7 +193,7 @@ function CouponMetrics({ title, metrics }) {
         ) : metrics.downloads === 0 ? (
           <p className={styles.hint}>아직 받아 간 쿠폰이 없어요.</p>
         ) : (
-          <dl className={styles.facts}>
+          <dl className={`${styles.facts} ${own.wide}`}>
             <div>
               <dt>다운로드</dt>
               <dd>{count(metrics.downloads, '장')}</dd>
