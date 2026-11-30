@@ -3,6 +3,8 @@ import { Link } from 'react-router';
 import { ApiError } from '@/api/client.js';
 import { getNotifications, markNotificationRead } from '@/api/notifications.js';
 import { useSession } from '@/auth/session.js';
+import { useStores } from '@/map/useStores.js';
+import AssociationCouponOffer from './AssociationCouponOffer.jsx';
 import { BADGE_TONES, describeNotification, formatNotificationTime } from './notificationText.js';
 import styles from './NotificationsPage.module.css';
 
@@ -15,6 +17,7 @@ const PAGE_SIZE = 20;
  */
 export default function NotificationsPage({ guest = false }) {
   const { role } = useSession();
+  const { stores } = useStores();
   const [state, setState] = useState({ status: 'loading', items: [], page: -1, totalPages: 0, unreadCount: 0, error: null });
 
   useEffect(() => {
@@ -65,7 +68,7 @@ export default function NotificationsPage({ guest = false }) {
   if (state.status === 'error' && state.error instanceof ApiError && state.error.status === 401) {
     return (
       <main className={styles.page}>
-        <section className={styles.card}>
+        <section className={`${styles.card} ${styles.box}`}>
           <p className={styles.title}>로그인하면 알림을 볼 수 있어요.</p>
           <p className={styles.cap}>
             <Link to="/login">로그인</Link> · 비회원 예약은 <Link to="/guest-reservation">비회원 예약 조회</Link>에서 확인해요.
@@ -92,9 +95,9 @@ export default function NotificationsPage({ guest = false }) {
 
       <ul className={styles.list}>
         {state.items.map((notification) => {
-          const described = describeNotification(notification, role);
-          // 비회원 제한 세션(G-13)은 회원 화면(내 예약 · 마이)을 못 열어서 관련 화면 대신 비회원 예약 조회로 돌아간다
-          const text = guest && described.to ? { ...described, to: '/guest-reservation' } : described;
+          const described = describeNotification(notification, role, stores);
+          // 비회원 제한 세션(G-13)은 회원 화면(내 예약 · 마이)을 못 열어서 관련 화면 대신 비회원 예약 조회로 돌아간다. 골목 화면은 누구나 열 수 있어 그대로
+          const text = guest && described.to && !described.to.startsWith('/alleys') ? { ...described, to: '/guest-reservation' } : described;
           const badgeClass = [styles.badge, text.tone === BADGE_TONES.COUPON && styles.badgeCoupon, text.tone === BADGE_TONES.INFO && styles.badgeInfo].filter(Boolean).join(' ');
           const body = (
             <>
@@ -107,6 +110,18 @@ export default function NotificationsPage({ guest = false }) {
               <div className={`${styles.cap} ${styles.time}`}>{formatNotificationTime(notification.createdAt)}</div>
             </>
           );
+          // 상인회 쿠폰 행사(회원): 알림 안에 행사 카드와 '받기'를 붙인다 — 버튼을 품어야 해서 링크 · 버튼 대신 상자
+          const offerEventId = !guest && notification.type === 'association_coupon_opened' ? notification.payload?.associationCouponEventId : null;
+          if (offerEventId) {
+            return (
+              <li key={notification.id}>
+                <div className={`${styles.card} ${styles.item} ${styles.itemStatic}`}>
+                  {body}
+                  <AssociationCouponOffer eventId={offerEventId} onClaimed={() => open(notification)} />
+                </div>
+              </li>
+            );
+          }
           return (
             <li key={notification.id}>
               {text.to ? (

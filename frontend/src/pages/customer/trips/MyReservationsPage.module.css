@@ -184,6 +184,39 @@
   margin-top: 8px;
 }
 
+/* 방문 금액(결제 · 쿠폰 할인 · 할인 후) */
+.amounts {
+  display: grid;
+  gap: 4px;
+  margin: 0 0 8px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.62);
+  box-shadow: inset 0 0 0 1px rgba(63, 36, 42, 0.1);
+  font-size: var(--text-md);
+}
+
+.amounts > div {
+  display: flex;
+  justify-content: space-between;
+}
+
+.amounts dt {
+  color: var(--color-text-muted);
+}
+
+.amounts dd {
+  margin: 0;
+}
+
+.reportButton {
+  width: 100%;
+}
+
+.actionButtons3 {
+  grid-template-columns: 1fr 1fr 1fr;
+}
+
 .actionButton {
   display: flex;
   align-items: center;
@@ -291,17 +324,12 @@
   box-shadow: inset 0 0 0 1px rgba(63, 36, 42, 0.1);
 }
 
-.rank {
-  flex: none;
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  background: var(--color-ink-700);
-  color: #fff;
+/* 추천 유형별 그룹 제목(통합 순위 숫자 대신, 11-29 정책 2) */
+.nextGroup {
+  margin: 8px 0 6px;
+  color: #574050;
   font-size: var(--text-sm);
   font-weight: var(--weight-heavy);
-  line-height: 22px;
-  text-align: center;
 }
 
 .nextBody {
@@ -350,4 +378,16 @@
   font-size: var(--text-md);
   font-weight: var(--weight-bold);
   cursor: pointer;
+}
+
+.reportLocked {
+  margin-top: 2px;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-regular);
+}
+
+/* 알림에서 연 예약(?focus=) */
+.focused {
+  box-shadow: 0 0 0 2px #9c4a6b, var(--shadow-card);
 }

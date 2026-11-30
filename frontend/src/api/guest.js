@@ -1,3 +1,4 @@
+import { changeVisitor } from '@/api/browsing.js';
 import { api } from '@/api/client.js';
 
 // 비회원 예약 조회 — CONTRACTS_API.md 「1」 비회원 예약 조회(C13).
@@ -7,7 +8,8 @@ import { api } from '@/api/client.js';
  * 실패: invalid(형식) · unauthorized(번호가 없거나 전화번호가 다름 — 서버가 둘을 구분하지 않는다).
  */
 export function guestLookup({ reservationNo, phone }) {
-  return api.post('/api/v1/guest/lookup', { reservationNo, phone });
+  // 계정 세션이 끝날 수 있어 손님이 바뀌는 요청으로 줄 세운다(browsing.js)
+  return changeVisitor(() => api.post('/api/v1/guest/lookup', { reservationNo, phone }));
 }
 
 /**
