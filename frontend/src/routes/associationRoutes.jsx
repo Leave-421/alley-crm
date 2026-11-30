@@ -10,6 +10,8 @@ import FundLedgerPage from '@/pages/association/fund/FundLedgerPage.jsx';
 import FundSettlementPage from '@/pages/association/settlement/FundSettlementPage.jsx';
 import VisitReportsPage from '@/pages/association/reports/VisitReportsPage.jsx';
 import StoreManagementPage from '@/pages/association/stores/StoreManagementPage.jsx';
+import SharePolicyPage from '@/pages/association/stores/SharePolicyPage.jsx';
+import StoreWithdrawalsPage from '@/pages/association/stores/StoreWithdrawalsPage.jsx';
 
 // 상인회 영역(/association). 담당 B가 children에 화면 경로를 더하고, 자리표시를 실제 화면으로 바꾼다.
 // A가 만드는 화면(방문 흐름 A-03)은 A가 그 줄의 element만 바꾼다.
@@ -41,6 +43,9 @@ export const associationRoutes = [
           // A-11 신고 처리(B28, 번호 임시). 처리 안 된 신고가 있으면 정산을 확정할 수 없어 '정산' 탭 안, A-04에서 진입(배치는 B가 정함)
           { path: 'settlement/reports', handle: { title: '신고 처리' }, element: <VisitReportsPage /> },
           { path: 'settlement/fund', handle: { title: '공동 기금 적립 내역' }, element: <FundLedgerPage /> }, // A-07 A28
+          // A-08 정보 공유 설정 · A-09 탈퇴 처리(B21). A-05 가게 관리에서 진입('가게 성과' 탭 안)
+          { path: 'stores/manage/share', handle: { title: '정보 공유 설정' }, element: <SharePolicyPage /> },
+          { path: 'stores/manage/withdrawals', handle: { title: '탈퇴 처리' }, element: <StoreWithdrawalsPage /> },
         ],
       },
     ],

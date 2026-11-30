@@ -42,6 +42,13 @@ let stores = [
   store('18', '반짝 소품', 'gift_shop', 'front_gate', { joinStatus: 'rejected' }),
 ];
 
+// 탈퇴 신청 가게(C7): 참여 가게로 그대로 운영된다. 상인회 A-09 목록에 나온다
+stores = stores.map((item) => (['4', '15'].includes(item.id) ? { ...item, joinStatus: 'withdraw_requested' } : item));
+
+// 미정산 = 낸 소개 수수료가 있는 달 중 확정되지 않은 달이 있는 가게(C7). 월 정산 목(settlement.js)의 확정 전 달과 맞춘 고정 값
+const UNSETTLED_STORE_IDS = new Set(['2', '3', '4']);
+const UNSETTLED_MESSAGE = '상인회가 확정하지 않은 정산 달이 있어 탈퇴할 수 없어요.';
+
 const isParticipating = (item) => item.joinStatus === 'approved' || item.joinStatus === 'withdraw_requested';
 
 function toStore(item) {
@@ -94,6 +101,31 @@ function decideJoin(nextStatus) {
     stores = stores.map((item) => (item.id === found.id ? updated : item));
     return HttpResponse.json(toStoreJoin(updated));
   };
+}
+
+function withdrawStoreHandler(info) {
+  const blocked = rejectInvalidCsrf(info) ?? rejectNonAssociation();
+  if (blocked) return blocked;
+  const found = stores.find((item) => item.id === info.params.storeId && item.regionId === getMockAccount().regionId);
+  if (!found) return errorResponse(404, 'not_found', '가게를 찾을 수 없어요.');
+  if (found.joinStatus !== 'withdraw_requested') return errorResponse(409, 'conflict', '탈퇴 신청 상태가 아니에요.');
+  if (UNSETTLED_STORE_IDS.has(found.id)) return errorResponse(409, 'conflict', UNSETTLED_MESSAGE);
+  const updated = { ...found, joinStatus: 'withdrawn' };
+  stores = stores.map((item) => (item.id === found.id ? updated : item));
+  return HttpResponse.json(toStoreJoin(updated));
+}
+
+function requestWithdrawalHandler(info) {
+  const blocked = rejectInvalidCsrf(info) ?? rejectAnonymous();
+  if (blocked) return blocked;
+  const account = getMockAccount();
+  if (account.role !== 'owner') return errorResponse(403, 'forbidden_role', '사장님만 할 수 있어요.');
+  const found = stores.find((item) => item.id === account.storeId);
+  if (!found || found.joinStatus !== 'approved') return errorResponse(409, 'conflict', found?.joinStatus === 'withdraw_requested' ? '이미 탈퇴를 신청했어요.' : '승인된 가게가 아니에요.');
+  if (UNSETTLED_STORE_IDS.has(found.id)) return errorResponse(409, 'conflict', UNSETTLED_MESSAGE);
+  const updated = { ...found, joinStatus: 'withdraw_requested' };
+  stores = stores.map((item) => (item.id === found.id ? updated : item));
+  return HttpResponse.json(toStoreJoin(updated));
 }
 
 export const storeHandlers = [
@@ -186,6 +218,11 @@ export const storeHandlers = [
   // POST /api/v1/store-joins/{storeId}/approve · /reject (C5)
   http.post('/api/v1/store-joins/:storeId/approve', decideJoin('approved')),
   http.post('/api/v1/store-joins/:storeId/reject', decideJoin('rejected')),
+
+  // POST /api/v1/store-joins/{storeId}/withdraw (C7) — 상인회 탈퇴 처리
+  http.post('/api/v1/store-joins/:storeId/withdraw', withdrawStoreHandler),
+  // POST /api/v1/owner/store/withdrawal (C7) — 사장님 탈퇴 신청
+  http.post('/api/v1/owner/store/withdrawal', requestWithdrawalHandler),
 ];
 
 // 사장님 쪽 가게 가입(storeJoin.js)이 같은 가게 목록을 쓰도록 내보낸다.
