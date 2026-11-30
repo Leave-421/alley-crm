@@ -147,9 +147,8 @@ function useMyUpcomingReservations() {
 }
 
 /** '예약 혜택' 카드 밑의 쿠폰 상세 진입(FR-CPN-02). 가게를 누를 때마다 팝업을 띄우지 않고, 손님이 이 줄을 눌렀을 때만 연다 */
-function couponLink(card, alley, baseStoreId, exposureId) {
+function couponLink(card, alley, baseStoreId) {
   const query = new URLSearchParams({ store: card.store.id, base: baseStoreId });
-  if (exposureId) query.set('exposure', exposureId);
   return `/alleys/${alley}/coupon?${query}`;
 }
 
@@ -388,7 +387,7 @@ export default function StoreSheet({ store, alley, alleyLabel, building, scale, 
                 )}
               </div>
               {card.couponBenefit && (
-                <Link to={couponLink(card, alley, store.id, recommendation.exposureIds[card.store.id])} className={`${styles.recCoupon} ${styles.recFooterLast}`}>
+                <Link to={couponLink(card, alley, store.id)} className={`${styles.recCoupon} ${styles.recFooterLast}`}>
                   <span>{card.store.name} 예약 혜택 · 쿠폰 보기</span>
                   <span aria-hidden="true">›</span>
                 </Link>
