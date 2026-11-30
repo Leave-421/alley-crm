@@ -2,6 +2,7 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { recordStoreClick } from '@/api/browsing.js';
 import AlleyCorridor from './AlleyCorridor.jsx';
+import { useStoreRecommendations } from './useStoreRecommendations.js';
 import StoreSheet from './StoreSheet.jsx';
 import { useAlleyBoard } from './useAlleyBoard.js';
 import { ALLEY_LABELS } from './storeCatalog.js';
@@ -52,6 +53,10 @@ export default function AlleyScroll({ alley, stores, initialSelectedId = null, b
   const [duration, setDuration] = useState(initialSelectedId ? '0s' : '0.2s');
   const [sheetMode, setSheetMode] = useState('peek');
   const alleyLabel = ALLEY_LABELS[alley] ?? alley;
+  // 연 가게의 지도 추천 — 시트(카드)와 Spotlight(밝힐 가게)가 같은 묶음을 쓴다(숨긴 카드는 빠짐)
+  const recommendation = useStoreRecommendations(selectedStore?.id ?? null);
+  // Spotlight(FR-MAP-05): 기준 가게 + 추천 최대 3곳만 밝게. 선택을 풀면 null(모두 원래대로). 업종 필터가 생겨도 이것이 우선
+  const spotlightIds = selectedStore ? [selectedStore.id, ...(recommendation?.items ?? []).map((card) => card.store.id)] : null;
 
   const changeDepth = useCallback(
     (depth, nextDuration) => {
@@ -91,6 +96,7 @@ export default function AlleyScroll({ alley, stores, initialSelectedId = null, b
             sceneHeight={frameHeight - HEADER_HEIGHT}
             onDepthChange={changeDepth}
             onSelectStore={openStore}
+            spotlightIds={spotlightIds}
           />
 
           {selectedStore && (
@@ -142,6 +148,7 @@ export default function AlleyScroll({ alley, stores, initialSelectedId = null, b
             onModeChange={setSheetMode}
             onClose={closeStore}
             onOpenStore={openStore}
+            recommendation={recommendation}
           />
       </div>
     </div>
