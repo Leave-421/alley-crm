@@ -158,6 +158,21 @@ class SlotSettingsTest {
     // ---- 예약 가능 시간 조회
 
     @Test
+    void 탈퇴_신청_중인_가게는_새_예약을_받지_않고_기존_예약은_그대로() throws Exception {
+        request("2026-11-28T01:00:00Z", 2, "01000000001").andExpect(status().isCreated());
+        jdbc.update("UPDATE store SET join_status = 'withdraw_requested' WHERE id = ?", storeId);
+
+        request("2026-11-28T02:00:00Z", 2, "01000000002")
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("slot_unavailable"));
+        mvc.perform(get("/api/v1/stores/" + storeId + "/available-slots").param("date", "2026-11-28"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.acceptingReservations").value(false));
+        org.assertj.core.api.Assertions.assertThat(jdbc.queryForObject(
+                "SELECT COUNT(*) FROM reservation WHERE store_id = ? AND status = 'requested'", Integer.class, storeId)).isEqualTo(1);
+    }
+
+    @Test
     void 예약_가능_시간은_로그인_없이_보고_찬_슬롯은_불가() throws Exception {
         request("2026-11-28T01:00:00Z", 2, "01000000001").andExpect(status().isCreated()); // 토 10:00
 
