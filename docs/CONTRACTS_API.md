@@ -90,9 +90,11 @@ C2 ~ C21. 로그인 · 회원가입 · 역할 · 비회원 조회, 가게 가입
   "storeId": "string", "regionId": "string", "name": "string",
   "category": "cafe", "alley": "center",
   "openTime": "10:00", "closeTime": "22:00", "closedDays": ["mon"],
-  "joinStatus": "requested"
+  "joinStatus": "requested", "withdrawRequestedAt": null
 }
 ```
+
+- `withdrawRequestedAt`: 탈퇴 신청 시각(UTC, A-09 신청일). 신청하지 않았거나 이 칸이 생기기 전(#373) 신청이면 `null`(C7 후속 #375).
 
 - `category` · `alley` · `closedDays` · `joinStatus`: `CONTRACTS.md` 「3」 `store.*`. `openTime` · `closeTime`: `HH:mm`(Asia/Seoul 벽시계). `closedDays` 빈 목록이면 연중무휴.
 - 가게 정보 요청 칸(아래 `StoreJoinInfo`): `name` 1 ~ 50자, `category` · `alley` 값 목록 안, `openTime` < `closeTime`, `closedDays`는 생략 가능(빈 목록), 같은 요일 중복 불가.
@@ -136,9 +138,21 @@ C2 ~ C21. 로그인 · 회원가입 · 역할 · 비회원 조회, 가게 가입
 
 - 역할: 사장님(내 가게). 손님 · 상인회는 `403 forbidden_role`. `X-XSRF-TOKEN` 필요. 요청 본문 없음.
 - `approved`인 가게만 `withdraw_requested`로 바꾼다. **미정산이 있으면 거절**한다(FR-STO-03 #1). 미정산 = 그 가게가 낸 소개 수수료(`referral_fee.receiving_store_id`)가 있는 달 중 그 권역 `settlement`가 `confirmed`가 아닌 달(05-policy 「정산」).
-- 상인회가 처리하기 전까지 가게는 **그대로 운영된다**(FR-STO-03 #3). 목록 · 지도 · 예약 · 추천 · 쿠폰 · 사장님 기능 모두 `withdraw_requested`를 `approved`와 같이 참여 가게로 본다(`StoreJoinStatus.isParticipating`). 철회 API는 없다.
+- 신청 시각을 `withdrawRequestedAt`으로 남긴다.
+- 상인회가 처리하기 전까지 가게는 탈퇴 상태가 아니다(FR-STO-03 #3). 목록 · 지도 · 사장님 기능은 `withdraw_requested`를 `approved`와 같이 참여 가게로 보고(`StoreJoinStatus.isParticipating`), 기존 예약 · 발급된 쿠폰은 지금 규칙대로 끝난다. 다만 11-29 협의로 아래는 받지 않는다. 철회 API는 없다.
+  - 새 예약 신청 · 예약 변경(D25 #359, `slot_unavailable`)
+  - 추천 · 오늘의 코스 후보와 새 쿠폰 발급(E, #367)
 - 응답 `200`: `StoreJoin`(`joinStatus: "withdraw_requested"`)
 - 실패: `conflict`(승인된 가게가 아님 · 이미 신청함 · 미정산 있음) · `unauthorized` · `forbidden_role` · `csrf_invalid`
+
+#### `GET /api/v1/owner/store/withdrawal/fees` · `GET /api/v1/store-joins/{storeId}/fees` — 달별 소개 수수료 (C7 후속, O-16 · A-09)
+
+- 역할: 앞 경로는 사장님(내 가게), 뒤 경로는 상인회(자기 권역 가게, 다른 권역은 `404`). 다른 역할은 `403 forbidden_role`.
+- 응답 `200`: `{ "items": [ { "month": "2026-11", "fee": 2916, "confirmed": false } ] }`
+  - 그 가게가 낸 소개 수수료(`referral_fee.receiving_store_id`)가 있는 달마다 한 줄, 달 순. 없으면 빈 목록.
+  - `fee`: 그 달(`settlement_month`) 수수료 합계(원), 금액 신고 정정 차액 포함. 월 정산(A-04)과 같은 금액이다.
+  - `confirmed`: 그 권역 그 달 정산이 확정됐는지. `false`인 달이 있으면 탈퇴 신청 · 처리가 `conflict`로 거절된다(위 「미정산」과 같은 기준).
+- 실패: `not_found` · `unauthorized` · `forbidden_role`
 
 #### `POST /api/v1/store-joins/{storeId}/withdraw` — 탈퇴 처리 (C7)
 
