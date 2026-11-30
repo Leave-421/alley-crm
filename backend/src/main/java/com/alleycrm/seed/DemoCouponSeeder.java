@@ -17,8 +17,8 @@ import org.springframework.jdbc.support.GeneratedKeyHolder;
 import org.springframework.stereotype.Component;
 
 /**
- * ⑦ 가상 데이터 2의 쿠폰 시연 사례(E17 #279, NFR-08 #5): {@link DemoCouponPlanner}의 계획을 가게 쿠폰 행사 · 출처 노출 · 쿠폰으로
- * 넣는다. 행사의 발급 수는 넣은 쿠폰 수와 같다. 쿠폰 · 노출은 {@code data_source = 'demo'}이고 시각 칸은 UTC 값이다.
+ * ⑦ 가상 데이터 2의 쿠폰 시연 사례(E17 #279, NFR-08 #5): {@link DemoCouponPlanner}의 계획을 가게 쿠폰 행사 · 추천 노출 · 쿠폰으로
+ * 넣는다. 쿠폰의 추천 출처 칸은 비운다(E23 #361). 행사의 발급 수는 넣은 쿠폰 수와 같다. 쿠폰 · 노출은 {@code data_source = 'demo'}이고 시각 칸은 UTC 값이다.
  */
 @Component
 @Profile("seed")
@@ -51,25 +51,21 @@ class DemoCouponSeeder {
         for (DemoCouponPlanner.Event e : plan.events()) {
             eventIds.put(e.key(), insertEvent(e, storeId(storeIds, e.storeCode()), issued.getOrDefault(e.key(), 0L)));
         }
-        Map<String, Long> exposureIds = new HashMap<>();
-        for (DemoCouponPlanner.SourceExposure e : plan.exposures()) {
-            exposureIds.put(e.key(), insertExposure(e, courses.visitorIds(), storeIds));
-        }
+        // 받기 전에 본 노출 · 반복 발급 제한 노출은 탐색 기록으로 넣고, 쿠폰과 잇지 않는다(출처 칸은 비움, E23 #361)
+        plan.exposures().forEach(e -> insertExposure(e, courses.visitorIds(), storeIds));
         plan.blockedRevisits().forEach(e -> insertExposure(e, courses.visitorIds(), storeIds));
 
         Map<String, DemoCouponPlanner.Event> events = plan.events().stream()
                 .collect(Collectors.toMap(DemoCouponPlanner.Event::key, Function.identity()));
         List<Object[]> rows = plan.coupons().stream().map(c -> new Object[] {
                 reservations.customerIds().get(c.customerIndex()), eventIds.get(c.eventKey()),
-                storeId(storeIds, events.get(c.eventKey()).storeCode()), storeId(storeIds, c.baseStoreCode()),
-                exposureIds.get(c.exposureKey()), utc(c.downloadedAt()), utc(c.expiresAt()), c.status(),
+                storeId(storeIds, events.get(c.eventKey()).storeCode()), utc(c.downloadedAt()), utc(c.expiresAt()), c.status(),
                 c.reservationNo() == null ? null : reservations.reservationIds().get(c.reservationNo()),
                 c.discountApplied(), utc(c.usedAt()), DEMO}).toList();
         jdbc.batchUpdate("""
-                INSERT INTO coupon (customer_id, issuer_kind, coupon_policy_id, target_store_id, source_base_store_id,
-                                    source_exposure_id, downloaded_at, expires_at, status, reservation_id, discount_applied,
-                                    used_at, data_source)
-                VALUES (?, 'store', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                INSERT INTO coupon (customer_id, issuer_kind, coupon_policy_id, target_store_id, downloaded_at, expires_at,
+                                    status, reservation_id, discount_applied, used_at, data_source)
+                VALUES (?, 'store', ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """, rows);
 
         Map<DemoCouponPlanner.Case, Long> byCase = plan.coupons().stream()
@@ -103,25 +99,14 @@ class DemoCouponSeeder {
         return key.getKey().longValue();
     }
 
-    /** 쿠폰 출처 노출 · 중복 차단 노출. 한 묶음의 첫 칸이라 page 0, 지역 인기 가게 배지. */
-    private long insertExposure(DemoCouponPlanner.SourceExposure e, Map<Integer, Long> visitorIds, Map<String, Long> storeIds) {
-        GeneratedKeyHolder key = new GeneratedKeyHolder();
-        jdbc.update(con -> {
-            PreparedStatement ps = con.prepareStatement("""
-                    INSERT INTO recommendation_exposure (visitor_id, display_id, base_store_id, recommended_store_id, `rank`,
-                                                         page, badge, reason_type, shown_at, data_source)
-                    VALUES (?, ?, ?, ?, ?, 0, 'local_popular', 'attractiveness', ?, ?)
-                    """, Statement.RETURN_GENERATED_KEYS);
-            ps.setLong(1, visitorIds.get(e.visitorIndex()));
-            ps.setString(2, e.displayId());
-            ps.setLong(3, storeId(storeIds, e.baseStoreCode()));
-            ps.setLong(4, storeId(storeIds, e.recommendedStoreCode()));
-            ps.setInt(5, e.rank());
-            ps.setObject(6, utc(e.shownAt()));
-            ps.setString(7, DEMO);
-            return ps;
-        }, key);
-        return key.getKey().longValue();
+    /** 받기 전에 본 노출 · 반복 발급 제한 노출(탐색 기록). 한 묶음의 첫 칸이라 page 0, 지역 인기 가게 배지. */
+    private void insertExposure(DemoCouponPlanner.SeenExposure e, Map<Integer, Long> visitorIds, Map<String, Long> storeIds) {
+        jdbc.update("""
+                INSERT INTO recommendation_exposure (visitor_id, display_id, base_store_id, recommended_store_id, `rank`,
+                                                     page, badge, reason_type, shown_at, data_source)
+                VALUES (?, ?, ?, ?, ?, 0, 'local_popular', 'attractiveness', ?, ?)
+                """, visitorIds.get(e.visitorIndex()), e.displayId(), storeId(storeIds, e.baseStoreCode()),
+                storeId(storeIds, e.recommendedStoreCode()), e.rank(), utc(e.shownAt()), DEMO);
     }
 
     private static long storeId(Map<String, Long> storeIds, String code) {

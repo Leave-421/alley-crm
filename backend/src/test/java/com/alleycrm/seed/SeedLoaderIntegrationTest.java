@@ -333,7 +333,7 @@ class SeedLoaderIntegrationTest {
         DemoCourseSeeder.Result course = result.demoCourses();
 
         assertThat(count("visitor")).isEqualTo(course.visitors()).isPositive();
-        // 노출 = 지도 추천 노출(E17b) + 쿠폰 출처 노출(쿠폰 한 장에 하나) + 중복 차단 노출(쿠폰 사례)
+        // 노출 = 지도 추천 노출(E17b) + 쿠폰 받기 전에 본 노출(쿠폰 한 장에 하나) + 반복 발급 제한 노출(쿠폰 사례). 모두 탐색 기록
         DemoCouponSeeder.Result coupons = result.demoCoupons();
         assertThat(count("recommendation_exposure"))
                 .isEqualTo(course.exposures() + coupons.coupons() + coupons.blockedRevisits()).isPositive();
@@ -397,13 +397,16 @@ class SeedLoaderIntegrationTest {
                 SELECT COUNT(*) FROM coupon_policy p
                 WHERE p.issued_count <> (SELECT COUNT(*) FROM coupon c WHERE c.coupon_policy_id = p.id)
                 """, Integer.class)).isZero();
-        // 출처 노출은 그 가게를 추천한 이 손님의 노출이고, 받기 전에 보였다(FR-CPN-10)
+        // 쿠폰에는 추천 출처를 남기지 않는다(E23 #361)
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM coupon WHERE source_base_store_id IS NOT NULL OR source_exposure_id IS NOT NULL
+                """, Integer.class)).isZero();
+        // 쿠폰마다 받기 전에 그 손님이 그 가게를 지도 추천에서 본 노출이 있다(추천을 보고 받은 흐름, 탐색 기록)
         assertThat(jdbc.queryForObject("""
                 SELECT COUNT(*) FROM coupon c
-                JOIN recommendation_exposure e ON e.id = c.source_exposure_id
-                JOIN visitor v ON v.id = e.visitor_id
-                WHERE e.recommended_store_id <> c.target_store_id OR e.base_store_id <> c.source_base_store_id
-                   OR v.customer_id <> c.customer_id OR e.shown_at >= c.downloaded_at
+                WHERE NOT EXISTS (SELECT 1 FROM recommendation_exposure e JOIN visitor v ON v.id = e.visitor_id
+                                  WHERE v.customer_id = c.customer_id AND e.recommended_store_id = c.target_store_id
+                                    AND e.shown_at < c.downloaded_at)
                 """, Integer.class)).isZero();
         // 적용 · 사용 완료 · 적용 취소는 그 가게 그 손님 예약에, 신청 시각이 기한 안(FR-CPN-05)
         assertThat(jdbc.queryForObject("""
