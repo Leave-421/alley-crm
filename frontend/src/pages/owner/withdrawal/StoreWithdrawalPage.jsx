@@ -65,6 +65,15 @@ export default function StoreWithdrawalPage() {
           <h3 className={styles.cardTitle}>신청하면 바로 바뀌는 것</h3>
           <p className={styles.hint}>탈퇴를 신청하면 새로운 예약과 예약 변경, 추천 노출, 새 쿠폰 발급이 중단돼요. 기존 예약과 이미 발급된 쿠폰은 유지돼요.</p>
         </article>
+        {/* 최종 탈퇴 조건(C · D · E 합의, D 요청 문구): 신청 · 확정 예약이 없고, 예약이 있는 모든 달의 정산이 확정돼야 한다 */}
+        <article className={styles.card}>
+          <h3 className={styles.cardTitle}>탈퇴가 처리되기까지</h3>
+          <ul className={styles.hint}>
+            <li>신청 · 확정된 예약이 남아 있지 않아야 해요.</li>
+            <li>우리 가게 예약이 있는 모든 달의 정산이 확정돼야 해요.</li>
+          </ul>
+          <p className={styles.hint}>마지막 예약 달의 정산은 다음 달 8일부터 확정할 수 있어서, 신청부터 탈퇴 처리까지 최대 5 ~ 6주 걸릴 수 있어요.</p>
+        </article>
         <article className={styles.card}>
           <h3 className={styles.cardTitle}>미정산 소개 수수료</h3>
           <p className={styles.hint}>상인회가 확정하지 않은 정산 달이 있으면 탈퇴할 수 없어요.</p>
@@ -93,7 +102,8 @@ export default function StoreWithdrawalPage() {
 
       {join?.joinStatus === 'withdraw_requested' && (
         <p className={styles.notice} role="status">
-          탈퇴를 신청했어요. 상인회가 확인하면 처리돼요. 그동안 새 예약 · 예약 변경 · 추천 노출 · 새 쿠폰 발급은 멈추고, 기존 예약과 이미 발급된 쿠폰은 그대로예요.
+          탈퇴를 신청했어요. 남은 예약이 끝나고 예약이 있는 모든 달의 정산이 확정되면 상인회가 처리해요(최대 5 ~ 6주). 그동안 새 예약 · 예약 변경 · 추천 노출 · 새 쿠폰
+          발급은 멈추고, 기존 예약과 이미 발급된 쿠폰은 그대로예요.
         </p>
       )}
 

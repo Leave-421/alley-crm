@@ -43,7 +43,8 @@ export default function StoreWithdrawalsPage() {
       </header>
 
       <p className={styles.warning}>
-        확정하지 않은 정산 달이 있는 가게는 탈퇴 처리할 수 없어요. <Link to="/association/settlement">정산 확정하러 가기 ›</Link>
+        탈퇴는 ① 신청 · 확정된 예약이 남아 있지 않고 ② 그 가게 예약이 있는 모든 달의 정산이 확정돼야 처리할 수 있어요. 마지막 예약 달은 다음 달 8일부터 확정할 수 있어서,
+        신청 뒤 처리까지 최대 5 ~ 6주 걸릴 수 있어요. <Link to="/association/settlement">정산 확정하러 가기 ›</Link>
       </p>
 
       {notice && (
