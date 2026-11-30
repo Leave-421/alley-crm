@@ -12,6 +12,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -87,9 +88,13 @@ public class ExplorationRecordService {
      * 추천 거절 · 리롤 기록(E8, CONTRACTS_API 3.11, FR-CRS-06). 노출이 하나라도 이 요청자의 것(이 브라우저의 방문자 또는
      * 이 회원에 이어진 방문자)이 아니면 404이고 아무것도 남기지 않는다. 같은 (노출, 종류)는 한 번만. 순위에는 쓰지 않는다.
      *
+     * <p>같은 노출의 요청이 동시에 와도 한 번만 남도록 노출 행을 쓰기 잠금하고(여러 노출이면 ID 오름차순이라 보낸 순서가 달라도 교착이
+     * 없다) 잠근 뒤에 기록이 있는지 본다. 잠금 전에 읽은 스냅샷이 아니라 앞 요청이 커밋한 기록을 봐야 해서 READ COMMITTED다.
+     * (노출, 종류) 유일 제약은 없다(스키마 변경 없이 잠금으로 막음).
+     *
      * @param customerId 로그인한 회원의 손님 ID, 익명 · 회원이 아니면 null
      */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void recordFeedback(String type, List<Long> exposureIds, Long customerId) {
         Long browserVisitorId = visitorService.knownCurrentVisitorId().orElse(null);
         for (long exposureId : exposureIds) {
@@ -97,6 +102,7 @@ public class ExplorationRecordService {
                 throw new ApiException(ErrorCode.NOT_FOUND);
             }
         }
+        exposureIds.stream().sorted().forEach(records::lockExposure);
         LocalDateTime at = now();
         for (long exposureId : exposureIds) {
             if (!records.feedbackExists(exposureId, type)) {
