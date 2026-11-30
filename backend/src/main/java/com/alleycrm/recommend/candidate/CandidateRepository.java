@@ -20,7 +20,8 @@ class CandidateRepository {
 
     /**
      * 기준 가게와 같은 권역의 참여(승인된) 가게 중 지금 예약을 받는 가게. 기준 가게 자신은 뺀다.
-     * 기준 가게가 없으면 빈 목록.
+     * 기준 가게가 없으면 빈 목록. 탈퇴 신청 중인 가게는 새 예약을 받지 않으므로(D25 #359) 후보가 아니다.
+     * 기준 가게는 가입 상태를 보지 않는다 — 탈퇴 신청 중인 가게의 기존 예약을 기준으로도 다른 가게를 추천한다.
      */
     List<Long> findBookableStoresInRegionOf(long baseStoreId) {
         return jdbc.queryForList("""
@@ -28,7 +29,7 @@ class CandidateRepository {
                 FROM store s
                 JOIN store base ON base.id = ? AND s.region_id = base.region_id
                 WHERE s.id <> base.id
-                  AND s.join_status IN ('approved', 'withdraw_requested')
+                  AND s.join_status = 'approved'
                   AND s.business_status = 'open'
                   AND s.reservation_enabled = TRUE
                 ORDER BY s.id

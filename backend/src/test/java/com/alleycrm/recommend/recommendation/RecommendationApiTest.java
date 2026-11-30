@@ -357,7 +357,57 @@ class RecommendationApiTest {
                 .andExpect(jsonPath("$.error.code").value("csrf_invalid"));
     }
 
+    @Test
+    void 탈퇴_신청_중인_가게는_추천_카드에서_빠지고_승인으로_돌아오면_다시_나온다() throws Exception {
+        assertThat(order(recommend(base, 0))).contains(String.valueOf(pub)); // 정상 운영 가게는 그대로
+
+        withdrawRequested(pub);
+        assertThat(order(recommend(base, 0).andExpect(status().isOk())))
+                .containsExactlyInAnyOrder(String.valueOf(dessert), String.valueOf(bookstore));
+
+        jdbc.update("UPDATE store SET join_status = 'approved' WHERE id = ?", pub); // 철회 API는 없지만 상태만으로 판단
+        assertThat(order(recommend(base, 0))).contains(String.valueOf(pub));
+    }
+
+    @Test
+    void 기준_가게가_탈퇴_신청_중이어도_다른_가게는_추천한다() throws Exception {
+        withdrawRequested(base);
+
+        recommend(base, 0)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.baseStoreId").value(String.valueOf(base)))
+                .andExpect(jsonPath("$.items.length()").value(3));
+        expose(UUID.randomUUID().toString(), base, List.of(dessert)).andExpect(status().isOk());
+    }
+
+    @Test
+    void 탈퇴_신청_전에_그린_카드를_뒤에_기록하면_409이고_아무것도_기록하지_않는다() throws Exception {
+        assertThat(order(recommend(base, 0))).contains(String.valueOf(pub)); // 신청 전에 받은 묶음
+        withdrawRequested(pub);
+
+        expose(UUID.randomUUID().toString(), base, List.of(dessert, pub))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("conflict"));
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM recommendation_exposure WHERE base_store_id = ?",
+                Integer.class, base)).isZero();
+        expose(UUID.randomUUID().toString(), base, List.of(dessert)).andExpect(status().isOk()); // 남은 후보는 그대로
+    }
+
+    @Test
+    void 탈퇴_신청_전에_남은_노출_기록은_그대로다() throws Exception {
+        expose(UUID.randomUUID().toString(), base, List.of(pub)).andExpect(status().isOk());
+
+        withdrawRequested(pub);
+
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM recommendation_exposure WHERE recommended_store_id = ?",
+                Integer.class, pub)).isEqualTo(1);
+    }
+
     // ---- 준비 ----
+
+    private void withdrawRequested(long storeId) {
+        jdbc.update("UPDATE store SET join_status = 'withdraw_requested' WHERE id = ?", storeId);
+    }
 
     private ResultActions recommend(long baseStoreId, int page) throws Exception {
         return mvc.perform(get("/api/v1/recommendations").param("baseStoreId", String.valueOf(baseStoreId))
