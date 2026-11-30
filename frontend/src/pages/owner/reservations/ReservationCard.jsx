@@ -59,6 +59,13 @@ export default function ReservationCard({ reservation, referralFeeRate, onDecide
       <p className={styles.cardMeta}>
         {details.join(' · ')} · {/* O-13 예약 상세(A27): 예약 번호 · 진행 단계 · 취소 환불 기준 */}
         <Link to={`/owner/reservations/${encodeURIComponent(reservation.id)}`}>상세 보기 ›</Link>
+        {/* O-05 고객 카드(B12): 우리 가게 방문 이력 · 메모. customerId는 C10 고객 카드와 같은 값(D4, #374) */}
+        {reservation.customerId != null && (
+          <>
+            {' · '}
+            <Link to={`/owner/customers/${encodeURIComponent(reservation.customerId)}`}>고객 카드 ›</Link>
+          </>
+        )}
       </p>
       {requestNote && <p className={styles.cardMeta}>요청: {requestNote}</p>}
 

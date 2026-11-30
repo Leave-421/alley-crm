@@ -74,6 +74,16 @@ class StoreJoinController {
         return StoreJoinResponse.of(joins.requestWithdrawal(me));
     }
 
+    @GetMapping("/api/v1/owner/store/withdrawal/fees")
+    Map<String, Object> myFees(@AuthenticationPrincipal AccountPrincipal me) {
+        return Map.of("items", joins.myFees(me));
+    }
+
+    @GetMapping("/api/v1/store-joins/{storeId}/fees")
+    Map<String, Object> fees(@AuthenticationPrincipal AccountPrincipal me, @PathVariable long storeId) {
+        return Map.of("items", joins.fees(me, storeId));
+    }
+
     @PostMapping("/api/v1/store-joins/{storeId}/withdraw")
     StoreJoinResponse withdraw(@AuthenticationPrincipal AccountPrincipal me, @PathVariable long storeId) {
         return StoreJoinResponse.of(joins.withdraw(me, storeId));

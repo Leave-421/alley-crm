@@ -90,9 +90,11 @@ C2 ~ C21. 로그인 · 회원가입 · 역할 · 비회원 조회, 가게 가입
   "storeId": "string", "regionId": "string", "name": "string",
   "category": "cafe", "alley": "center",
   "openTime": "10:00", "closeTime": "22:00", "closedDays": ["mon"],
-  "joinStatus": "requested"
+  "joinStatus": "requested", "withdrawRequestedAt": null
 }
 ```
+
+- `withdrawRequestedAt`: 탈퇴 신청 시각(UTC, A-09 신청일). 신청하지 않았거나 이 칸이 생기기 전(#373) 신청이면 `null`(C7 후속 #375).
 
 - `category` · `alley` · `closedDays` · `joinStatus`: `CONTRACTS.md` 「3」 `store.*`. `openTime` · `closeTime`: `HH:mm`(Asia/Seoul 벽시계). `closedDays` 빈 목록이면 연중무휴.
 - 가게 정보 요청 칸(아래 `StoreJoinInfo`): `name` 1 ~ 50자, `category` · `alley` 값 목록 안, `openTime` < `closeTime`, `closedDays`는 생략 가능(빈 목록), 같은 요일 중복 불가.
@@ -136,15 +138,25 @@ C2 ~ C21. 로그인 · 회원가입 · 역할 · 비회원 조회, 가게 가입
 
 - 역할: 사장님(내 가게). 손님 · 상인회는 `403 forbidden_role`. `X-XSRF-TOKEN` 필요. 요청 본문 없음.
 - `approved`인 가게만 `withdraw_requested`로 바꾼다. **미정산이 있으면 거절**한다(FR-STO-03 #1). 미정산 = 그 가게가 낸 소개 수수료(`referral_fee.receiving_store_id`)가 있는 달 중 그 권역 `settlement`가 `confirmed`가 아닌 달(05-policy 「정산」).
+- 신청 시각을 `withdrawRequestedAt`으로 남긴다.
 - 상인회가 처리하기 전까지 가게는 아직 탈퇴 상태가 아니다(FR-STO-03 #3). 목록 · 지도 · 가게 상세 · 쿠폰 상세 · 사장님 기능은 `withdraw_requested`를 `approved`와 같이 참여 가게로 본다(`StoreJoinStatus.isParticipating`).
 - 다만 **새 손님 유입은 막는다**(11-29 협의, D25 · E):
-  - 새 예약 신청 · 예약 변경(D5)
-  - 추천 · 정식 코스 제안 · 다음 가게 추천 알림의 후보(3.1), 오늘의 코스(3.7)
-  - 새 가게 쿠폰 발급(3.4), 새 상인회 쿠폰 행사의 가게 선택(3.8)
-- 기존 예약 · 받은 쿠폰 · 과거 기록(노출 · 제안 · 방문 · 소개)은 그대로다. 미사용 쿠폰 적용 취소는 아래 탈퇴 처리 때만 한다.
+  - 새 예약 신청 · 예약 변경(D25 #359, `slot_unavailable`)
+  - 지도 추천 · 정식 코스 제안 · 다음 가게 추천 알림의 후보(3.1), 오늘의 코스 후보(3.7). 그 가게를 기준 가게로 한 추천은 그대로다(E, #367)
+  - 새 가게 쿠폰 발급(3.4), 새 상인회 쿠폰 행사의 가게 선택(3.8)(E, #367)
+- 기존 예약 · 받은 쿠폰 · 과거 기록(노출 · 제안 · 방문 · 소개)은 그대로이고, 기존 예약 · 발급된 쿠폰은 지금 규칙대로 끝난다. 미사용 쿠폰 적용 취소는 아래 탈퇴 처리 때만 한다.
 - 철회 API는 없다. 위 제한은 지금 가입 상태로 매번 판단하고 따로 저장하지 않으므로, 가입 상태가 `approved`로 돌아오면 그대로 풀린다.
 - 응답 `200`: `StoreJoin`(`joinStatus: "withdraw_requested"`)
 - 실패: `conflict`(승인된 가게가 아님 · 이미 신청함 · 미정산 있음) · `unauthorized` · `forbidden_role` · `csrf_invalid`
+
+#### `GET /api/v1/owner/store/withdrawal/fees` · `GET /api/v1/store-joins/{storeId}/fees` — 달별 소개 수수료 (C7 후속, O-16 · A-09)
+
+- 역할: 앞 경로는 사장님(내 가게), 뒤 경로는 상인회(자기 권역 가게, 다른 권역은 `404`). 다른 역할은 `403 forbidden_role`.
+- 응답 `200`: `{ "items": [ { "month": "2026-11", "fee": 2916, "confirmed": false } ] }`
+  - 그 가게가 낸 소개 수수료(`referral_fee.receiving_store_id`)가 있는 달마다 한 줄, 달 순. 없으면 빈 목록.
+  - `fee`: 그 달(`settlement_month`) 수수료 합계(원), 금액 신고 정정 차액 포함. 월 정산(A-04)과 같은 금액이다.
+  - `confirmed`: 그 권역 그 달 정산이 확정됐는지. `false`인 달이 있으면 탈퇴 신청 · 처리가 `conflict`로 거절된다(위 「미정산」과 같은 기준).
+- 실패: `not_found` · `unauthorized` · `forbidden_role`
 
 #### `POST /api/v1/store-joins/{storeId}/withdraw` — 탈퇴 처리 (C7)
 
@@ -1002,7 +1014,7 @@ D2 ~ D18. 예약 신청 · 상태 · 승인 · 취소 · 변경 · 코스 예약
     {
       "id": "string", "reservationNo": "K7Q2M9XA", "startAt": "2026-11-28T09:00:00Z", "partySize": 2,
       "status": "requested", "cancelReason": null, "requestedAt": "2026-11-27T07:40:00Z", "requestNote": null,
-      "depositAmount": 10000, "customerType": "guest", "maskedName": "김*코", "fromRecommendation": true,
+      "depositAmount": 10000, "customerType": "guest", "customerId": "string", "maskedName": "김*코", "fromRecommendation": true,
       "visitAmount": null, "visitedAt": null, "referralConfirmed": false, "referralFee": null,
       "pendingStartAt": null, "pendingPartySize": null, "expectedArrivalAt": null,
       "coupon": { "couponId": "string", "benefitType": "fixed_discount", "discountAmount": 5000, "discountPercent": null, "maxDiscountAmount": null, "serviceName": null }
@@ -1012,6 +1024,7 @@ D2 ~ D18. 예약 신청 · 상태 · 승인 · 취소 · 변경 · 코스 예약
 ```
 
   - `customerType`: `member` · `guest`(화면의 '회원 여부').
+  - `customerId`: 손님 id. 고객 카드(C10 `GET /api/v1/owner/customers/{customerId}`)와 같은 값이고, 파기된 비회원도 그대로 준다.
   - `maskedName`: 가린 이름. 이름이 없으면 `null`. **전화번호 · 보낸 가게 id · 이름은 넣지 않는다**(FR-CUS-05, FR-RSV-04).
   - `fromRecommendation`: 정식 코스 제안으로 온 예약이면 `true`.
   - `visitAmount` · `visitedAt`: 방문 처리(D11) 뒤에만 값. 방문 전이면 `null`.
@@ -2075,7 +2088,7 @@ DB가 막지 않는 것(유형별 필수 칸, 확정 뒤 변경 금지, 중단�
 
 | # | 내용 | 정해지지 않은 동안 | 결정 주체 |
 | --- | --- | --- | --- |
-| S-1 | 사장님 예약 응답(D3 · D4 · D11 · O-13)의 `coupon` 칸 채우기 — E가 `CouponApplyService.appliedCouponFor(reservationId)`(3.5 모양)를 제공하고 D가 응답에 넣는다. 지금은 `null` | 사장님 화면은 사용 확인 API의 `conflict`로 판단 | D (#14 · #19) |
+| S-1 | 사장님 예약 응답(D3 · D4 · D11 · O-13)의 `coupon` 칸 채우기 — E가 `CouponApplyService.appliedCouponFor(reservationId)`(3.5 모양)를 제공하고 D가 응답에 넣는다. 지금은 `null` | **정함(11-30, D)**: 채우기는 반영됨. 사용 여부는 E가 `AppliedCoupon`에 `status`(`applied` \| `used`) · `usedAt`을 더해 그대로 응답에 싣는다. 그 전까지는 사용 확인 API의 `conflict`로 판단 | D (#14 · #19) |
 | S-3 | 만료 작업 실행 주기 | 메서드만 둔다 | D (D7 #103) |
 | S-4 | C14 리스너: `CouponStatusChangedEvent` → 회원에게 `coupon_status` 알림 | **반영됨**(#305) | C (C14) |
 

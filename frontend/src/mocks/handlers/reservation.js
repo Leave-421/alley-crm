@@ -326,6 +326,8 @@ function mockOwnerReservations(date) {
       requestNote: item.requestNote,
       depositAmount: item.depositAmount,
       customerType: item.customerType,
+      // 손님 id(D4, #374). 고객 카드(C10) 목의 손님 c-101 ~ c-108과 같은 값을 돌려 쓴다
+      customerId: `c-10${(index % 8) + 1}`,
       maskedName: item.maskedName,
       fromRecommendation: item.fromRecommendation,
       // 적용 · 사용된 쿠폰. 방문 전 취소(거절 포함)면 적용 취소라 없다(3.5)
