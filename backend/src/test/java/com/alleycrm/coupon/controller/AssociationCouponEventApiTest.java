@@ -255,6 +255,24 @@ class AssociationCouponEventApiTest {
     }
 
     @Test
+    void 탈퇴_신청_중인_가게는_새_행사에서_고를_수_없고_이미_만든_행사는_그대로다() throws Exception {
+        fund(200_000);
+        long existing = Long.parseLong(idOf(create(selected(fixed(5000, 10), storeA, storeB)).andExpect(status().isCreated())));
+        jdbc.update("UPDATE store SET join_status = 'withdraw_requested' WHERE id = ?", storeB);
+
+        create(selected(fixed(5000, 10), storeA, storeB))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("invalid"));
+        assertThat(eventCount()).isEqualTo(1);
+        assertThat(fundBalance()).isEqualTo(150_000); // 거절된 요청은 예산을 잡지 않는다
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM association_coupon_event_store WHERE event_id = ?",
+                Integer.class, existing)).isEqualTo(2); // 이미 만든 행사의 고른 가게는 그대로
+
+        create(selected(fixed(5000, 10), storeA)).andExpect(status().isCreated());
+        assertThat(fundBalance()).isEqualTo(100_000);
+    }
+
+    @Test
     void 다른_권역_행사는_보이지_않고_중단하면_404() throws Exception {
         fund(100_000);
         long id = Long.parseLong(idOf(create(fixed(5000, 10)).andExpect(status().isCreated())));

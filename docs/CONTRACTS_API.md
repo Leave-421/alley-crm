@@ -139,9 +139,13 @@ C2 ~ C21. 로그인 · 회원가입 · 역할 · 비회원 조회, 가게 가입
 - 역할: 사장님(내 가게). 손님 · 상인회는 `403 forbidden_role`. `X-XSRF-TOKEN` 필요. 요청 본문 없음.
 - `approved`인 가게만 `withdraw_requested`로 바꾼다. **미정산이 있으면 거절**한다(FR-STO-03 #1). 미정산 = 그 가게가 낸 소개 수수료(`referral_fee.receiving_store_id`)가 있는 달 중 그 권역 `settlement`가 `confirmed`가 아닌 달(05-policy 「정산」).
 - 신청 시각을 `withdrawRequestedAt`으로 남긴다.
-- 상인회가 처리하기 전까지 가게는 탈퇴 상태가 아니다(FR-STO-03 #3). 목록 · 지도 · 사장님 기능은 `withdraw_requested`를 `approved`와 같이 참여 가게로 보고(`StoreJoinStatus.isParticipating`), 기존 예약 · 발급된 쿠폰은 지금 규칙대로 끝난다. 다만 11-29 협의로 아래는 받지 않는다. 철회 API는 없다.
+- 상인회가 처리하기 전까지 가게는 아직 탈퇴 상태가 아니다(FR-STO-03 #3). 목록 · 지도 · 가게 상세 · 쿠폰 상세 · 사장님 기능은 `withdraw_requested`를 `approved`와 같이 참여 가게로 본다(`StoreJoinStatus.isParticipating`).
+- 다만 **새 손님 유입은 막는다**(11-29 협의, D25 · E):
   - 새 예약 신청 · 예약 변경(D25 #359, `slot_unavailable`)
-  - 추천 · 오늘의 코스 후보와 새 쿠폰 발급(E, #367)
+  - 지도 추천 · 정식 코스 제안 · 다음 가게 추천 알림의 후보(3.1), 오늘의 코스 후보(3.7). 그 가게를 기준 가게로 한 추천은 그대로다(E, #367)
+  - 새 가게 쿠폰 발급(3.4), 새 상인회 쿠폰 행사의 가게 선택(3.8)(E, #367)
+- 기존 예약 · 받은 쿠폰 · 과거 기록(노출 · 제안 · 방문 · 소개)은 그대로이고, 기존 예약 · 발급된 쿠폰은 지금 규칙대로 끝난다. 미사용 쿠폰 적용 취소는 아래 탈퇴 처리 때만 한다.
+- 철회 API는 없다. 위 제한은 지금 가입 상태로 매번 판단하고 따로 저장하지 않으므로, 가입 상태가 `approved`로 돌아오면 그대로 풀린다.
 - 응답 `200`: `StoreJoin`(`joinStatus: "withdraw_requested"`)
 - 실패: `conflict`(승인된 가게가 아님 · 이미 신청함 · 미정산 있음) · `unauthorized` · `forbidden_role` · `csrf_invalid`
 
@@ -579,7 +583,13 @@ C2 ~ C21. 로그인 · 회원가입 · 역할 · 비회원 조회, 가게 가입
       "region": { "customers": 6, "revisitedCustomers": 2, "rate": 0.3333, "belowMinimum": false },
       "stores": [ { "storeId": "1", "storeName": "…", "revisit": { "customers": null, "revisitedCustomers": null, "rate": null, "belowMinimum": true } } ]
     },
-    "referralFee": { "month": "2026-11", "amount": 2000 }
+    "referralFee": { "month": "2026-11", "amount": 2000 },
+    "cancellation": {
+      "total": 51, "visited": 40, "canceled": 10, "cancelRate": 0.2,
+      "cancelRateByReason": { "customerCanceled": 0.12, "storeRejected": 0.06, "autoCanceled": 0.02 },
+      "canceledByReason": { "customerCanceled": 6, "storeRejected": 3, "autoCanceled": 1 },
+      "belowMinimum": false
+    }
   }
   ```
 
@@ -593,6 +603,7 @@ C2 ~ C21. 로그인 · 회원가입 · 역할 · 비회원 조회, 가게 가입
   - `stores`: 참여 가게(승인 · 탈퇴 신청 중), 이름 순. 방문이 없으면 `0 · 0 · null`.
   - 방문 손님이 1 ~ 4명이면 숫자를 모두 `null`로 숨기고 `belowMinimum: true`다(「분석 공통」).
 - **소개 수수료 총액**: 그 달(방문 처리된 달 = `settlement_month`)의 권역 소개 수수료 합계다. 금액 신고 정정 차액을 포함해 월 정산(A-04)과 같은 기준이다. 확정 여부와 관계없다.
+- **권역 취소율** `cancellation`(A-01, FR-ANL-07, #394): 권역 전체 예약 · 방문 · 취소, 전체 기간. 모양과 계산은 C19 `reservations`와 같다. 예약한 손님이 1 ~ 4명이면 숫자를 모두 `null`로 숨기고 `belowMinimum: true`다.
 - 실패: `invalid`(`month` 형식) · `unauthorized` · `forbidden_role`
 
 ### 상인회 가게 성과 비교 (C19)
@@ -613,6 +624,7 @@ C2 ~ C21. 로그인 · 회원가입 · 역할 · 비회원 조회, 가게 가입
         "reservations": {
           "total": 51, "visited": 40, "canceled": 10, "cancelRate": 0.2,
           "cancelRateByReason": { "customerCanceled": 0.12, "storeRejected": 0.06, "autoCanceled": 0.02 },
+          "canceledByReason": { "customerCanceled": 6, "storeRejected": 3, "autoCanceled": 1 },
           "belowMinimum": false
         },
         "referral": {
@@ -631,6 +643,7 @@ C2 ~ C21. 로그인 · 회원가입 · 역할 · 비회원 조회, 가게 가입
   - `total`: 모든 상태의 예약 수. `visited`: 방문 처리된 예약 수. `canceled`: 취소된 예약 수.
   - `cancelRate`: 취소 ÷ (방문 + 취소). 신청 · 확정 중인 예약은 결과가 정해지지 않아 분모에 넣지 않는다. 분모가 0이면 `null`.
   - `cancelRateByReason`: 사유(`reservation.cancelReason`)별 취소 ÷ 같은 분모. 셋을 더하면 `cancelRate`다(반올림 차이는 있을 수 있다).
+  - `canceledByReason`: 사유별 취소 건수(#394). 셋을 더하면 `canceled`다.
   - 취소 건은 다른 지표(방문 · 재방문율 · 소개 · 수락)에 들지 않는다.
 - **소개 실적**: 확정된 소개(`referral_fee`, 예약 한 건당 1)만 센다.
   - `sent.count`: 이 가게 예약에서 만든 코스 제안으로 확정된 소개 수(사장님 소개 실적 `sentCount`와 같은 기준).
@@ -640,6 +653,35 @@ C2 ~ C21. 로그인 · 회원가입 · 역할 · 비회원 조회, 가게 가입
 - **수락률** `acceptance`: C18 수락률을 이 가게 예약에 표시된 제안(기준 가게 = 이 가게)으로 나눈 값이다. 분모가 0이면 `rate: null`. 숨기지 않는다(제안 건수).
 - **5명 미만**(FR-ANL-04 #2, 「분석 공통」): 칸마다 고유 손님이 1 ~ 4명이면 그 칸의 숫자를 모두 `null`로 숨기고 `belowMinimum: true`다. 칸은 `reservations`(예약한 손님) · `sent`(소개된 손님) · `received`(받은 손님, `feePaid` 포함) · `revisit`(방문 손님)이다.
 - 실패: `unauthorized` · `forbidden_role`
+
+### 사장님 예약 · 취소 분석 (#394)
+
+#### `GET /api/v1/owner/reservation-stats?period=week` — 예약 · 취소 분석 (O-14, FR-ANL-06 · 07)
+
+- 역할: 사장님(내 가게). 상인회 · 손님은 `403 forbidden_role`.
+- `period`(선택): `week` 이번 주 · `month` 이번 달(기본). 그 밖의 값은 `400 invalid`.
+  - 서버 시각의 운영 시간대(Asia/Seoul) 날짜 기준이다. 주는 월요일 ~ 일요일, 달은 1일 ~ 말일이다.
+  - 예약 시작 시각이 그 기간 안(첫날 00:00 이상, 마지막 날 다음 날 00:00 미만)인 예약을 센다. 앞으로 올 예약도 예약 수에 든다.
+- 응답 `200`:
+
+  ```json
+  {
+    "period": "week", "from": "2026-11-23", "to": "2026-11-29",
+    "reservations": {
+      "total": 3, "visited": 1, "canceled": 1, "cancelRate": 0.5,
+      "cancelRateByReason": { "customerCanceled": 0.0, "storeRejected": 0.0, "autoCanceled": 0.5 },
+      "canceledByReason": { "customerCanceled": 0, "storeRejected": 0, "autoCanceled": 1 },
+      "belowMinimum": false
+    },
+    "revisitDays": 60,
+    "revisit": { "customers": 12, "revisitedCustomers": 3, "rate": 0.25, "belowMinimum": false }
+  }
+  ```
+
+  - `from` · `to`: 기간의 첫날 · 마지막 날(`YYYY-MM-DD`, 둘 다 포함). 화면은 그대로 '11월 23일(월) ~ 11월 29일'로 쓴다.
+  - `reservations`: C19 `reservations`와 같은 모양 · 계산(취소율 = 취소 ÷ (방문 + 취소), 신청 · 확정 중인 예약은 예약 수에만). 우리 가게 숫자라 숨기지 않는다(`belowMinimum`은 항상 `false`).
+  - `revisit`: **기간과 관계없는 전체 기간** 재방문율(`revisitDays`일 기준). C18 · C19의 가게 단위 재방문율과 같은 값이고, 방문 손님이 1 ~ 4명이면 숨긴다.
+- 실패: `invalid` · `unauthorized` · `forbidden_role`
 
 ### 추가 지표 · 쿠폰 지표 (C21)
 
@@ -739,7 +781,7 @@ D2 ~ D18. 예약 신청 · 상태 · 승인 · 취소 · 변경 · 코스 예약
   "requestedAt": "2026-11-27T07:40:00Z",
   "requestNote": "string | null",
   "depositAmount": 10000,
-  "coupon": { "couponId": "string", "benefitType": "fixed_discount", "discountAmount": 1000, "discountPercent": null, "maxDiscountAmount": null, "serviceName": null },
+  "coupon": { "couponId": "string", "benefitType": "fixed_discount", "discountAmount": 1000, "discountPercent": null, "maxDiscountAmount": null, "serviceName": null, "status": "applied", "usedAt": null },
   "courseRootId": null,
   "fromRecommendation": false,
   "visitAmount": null,
@@ -754,6 +796,9 @@ D2 ~ D18. 예약 신청 · 상태 · 승인 · 취소 · 변경 · 코스 예약
 - `reservationNo`: 8자, 영문 대문자 · 숫자(헷갈리는 `0 O 1 I` 제외). 비회원 예약 조회에 쓴다(FR-AUTH-03).
 - `depositAmount`: 원 단위. 예약금 없는 가게는 0. 실제 결제 없음(가상 잔액).
 - `coupon`: 적용된 쿠폰이 없으면 `null`(비회원은 항상 `null`). 혜택 칸의 뜻은 3.2 CouponEvent와 같다(정률 할인은 `discountAmount: null`). 실제 할인액은 방문 처리 때 결제 금액으로 정한다(E14, FR-CPN-07).
+  - `status`: 저장된 쿠폰 상태. `applied`(예약에 적용됨) 또는 `used`(사장님이 사용 확인함, FR-CPN-08). 방문 처리만으로는 `used`가 되지 않는다. 늦은 방문 처리로 돌아온 쿠폰도 사용 확인 전에는 `applied`다(3.6 S-1).
+  - `usedAt`: 사용 확인 시각(UTC ISO 8601). `applied`면 `null`.
+  - 적용 취소(`apply_canceled`) · 기간 만료 쿠폰은 넣지 않는다(`coupon: null`). 가게 쿠폰 · 상인회 쿠폰 모두 같은 모양이다.
 - `courseRootId`: '다음 코스로 예약하기'로 만든 예약만 기준 가게 예약 id(D12). 아니면 `null`.
 - `fromRecommendation`: 사장님 화면의 '추천으로 왔어요' 표시용. **보낸 가게 id · 이름은 어떤 응답에도 넣지 않는다**(FR-CUS-05).
 - `refundAmount`: 손님 취소(D6) 때 돌려준 예약금(원). 손님 취소가 아니면 `null`.
@@ -1013,7 +1058,7 @@ D2 ~ D18. 예약 신청 · 상태 · 승인 · 취소 · 변경 · 코스 예약
       "depositAmount": 10000, "customerType": "guest", "customerId": "string", "maskedName": "김*코", "fromRecommendation": true,
       "visitAmount": null, "visitedAt": null, "referralConfirmed": false, "referralFee": null,
       "pendingStartAt": null, "pendingPartySize": null, "expectedArrivalAt": null,
-      "coupon": { "couponId": "string", "benefitType": "fixed_discount", "discountAmount": 5000, "discountPercent": null, "maxDiscountAmount": null, "serviceName": null }
+      "coupon": { "couponId": "string", "benefitType": "fixed_discount", "discountAmount": 5000, "discountPercent": null, "maxDiscountAmount": null, "serviceName": null, "status": "applied", "usedAt": null }
     }
   ]
 }
@@ -1024,7 +1069,7 @@ D2 ~ D18. 예약 신청 · 상태 · 승인 · 취소 · 변경 · 코스 예약
   - `maskedName`: 가린 이름. 이름이 없으면 `null`. **전화번호 · 보낸 가게 id · 이름은 넣지 않는다**(FR-CUS-05, FR-RSV-04).
   - `fromRecommendation`: 정식 코스 제안으로 온 예약이면 `true`.
   - `visitAmount` · `visitedAt`: 방문 처리(D11) 뒤에만 값. 방문 전이면 `null`.
-  - `coupon`: 적용 · 사용된 쿠폰(`Reservation.coupon`과 같은 모양, E14 `appliedCouponFor`). 없으면 `null`. 여기의 `discountAmount`는 **쿠폰 행사의 할인 금액**이고 실제로 깎은 금액이 아니다(방문 처리 응답의 `couponDiscountAmount`). O-01 '쿠폰 사용 확인' 버튼 표시에 쓴다.
+  - `coupon`: 적용 · 사용된 쿠폰(`Reservation.coupon`과 같은 모양, E14 `appliedCouponFor`). 없으면 `null`. 여기의 `discountAmount`는 **쿠폰 행사의 할인 금액**이고 실제로 깎은 금액이 아니다(방문 처리 응답의 `couponDiscountAmount`). O-01 '쿠폰 사용 확인' 버튼 표시에 쓴다. `status` · `usedAt`(위 「예약 응답」)으로 예약 카드 · 상세(O-13)에 '적용됨 / 사용 완료'를 붙인다(3.6 S-1). 목록 · 상세 · 승인 · 방문 처리 응답 모두 같은 값이다.
   - `referralConfirmed` · `referralFee`: 이 예약이 소개로 확정됐는지(방문 처리 때 D15가 수수료를 만들면 `true`)와 확정된 수수료(원). 소개가 아니거나 방문 전이면 `false` · `null`. 보낸 가게는 넣지 않는다.
   - `referralFeeRate`: 소개 수수료율(설정값, NFR-04). 방문 처리 화면의 수수료 미리보기용. 상세에도 있다.
   - `pendingStartAt` · `pendingPartySize`: 손님이 낸 변경 신청 값(D8, `Reservation`과 같은 뜻). 변경 신청이 없으면 `null`. `status`가 `requested`이고 이 값이 있으면 변경 신청이다(O-02 원래 일시 · 바뀐 일시).
@@ -1381,10 +1426,9 @@ E1 ~ E17. 추천 API(E7은 계산보다 계약을 먼저), 노출 · 코스 제�
 | 화면 | G-01 가게 확대의 추천 카드, G-04 '다음에 많이 찾은 곳' | G-02 완료 화면의 다음 코스 추천, 추천 알림(FR-CRS-02)에서 연 화면. G-01 추천 카드는 미확정 R-18 |
 | 기록 | 탐색 노출 `RECOMMENDATION_EXPOSURE` | 정식 코스 제안 `COURSE_PROPOSAL` |
 | 소개 · 수락률 | **쓰지 않음** (11-24 (2), FR-CRS-07) | 수락률 분모. 코스 예약은 `courseProposalId`를 달고 와야 소개 후보 |
-| 쿠폰 출처 | `exposureId` = 추천 ID (FR-CPN-10) | — |
 
 - '다음 코스로 예약하기'가 **없는** 추천 표시는 탐색이다(G-04 포함). 정식 코스 제안은 '다음 코스' 제안이다(03-requirements 용어).
-- 쿠폰 다운로드는 G-01 추천 카드에서만 한다(FR-CPN-03). G-01 카드는 언제나 탐색 노출을 기록하므로 쿠폰 출처는 그 `exposureId`다.
+- 쿠폰은 추천 카드와 일반 가게 화면 모두에서 대상 가게 ID로 받는다(3.4, FR-CPN-03, 11-29). 쿠폰에 추천 출처(`exposureId`)를 남기지 않는다(E23 #361). 추천 노출 기록 자체는 그대로 남는다.
 
 #### 공통 규칙
 
@@ -1406,6 +1450,11 @@ E1 ~ E17. 추천 API(E7은 계산보다 계약을 먼저), 노출 · 코스 제�
   | 비회원 제한 세션 | 예약 때 고른 성별 · 연령대 (없으면 뺌) | 그 전화번호의 예약으로 |
   | 사장님 · 상인회 | 빼고 계산 | 하지 않음 |
 
+- **탈퇴 신청 중인 가게**(`withdraw_requested`): 새 예약을 받지 않으므로(D25) 후보에서 뺀다. 지도 추천 · 정식 코스 제안 · 다음 가게 추천 알림(3.11)이 같은 후보를 쓴다.
+  - **기준 가게로는 그대로 쓴다.** 그 가게를 눌러 받는 지도 추천, 그 가게 기존 예약의 정식 제안 · 알림은 다른 가게를 추천한다.
+  - 이미 남은 노출 · 정식 제안 기록은 지우지 않는다(집계 · 수락률 그대로).
+  - 신청 전에 받은 묶음을 신청 뒤에 표시 기록(`POST`)하면, 그 가게는 이제 후보가 아니어서 `409`이고 아무것도 기록하지 않는다(아래 「구현 기준」 "후보가 아닌 가게를 `POST`").
+  - 지금 가입 상태로 매번 판단한다. `approved`로 돌아오면 다시 후보다.
 - **숫자 근거를 응답에 넣지 않는다.** 점수 · 같이 간 비율 · 손님 수는 응답에 없다. `reasonText`에도 숫자가 없다(FR-CRS-05, FR-CUS-05).
 - 개인화된 응답이라 `GET` 응답은 `Cache-Control: no-store`.
 - **RecommendationCard** (두 `GET`의 `items` 원소):
@@ -1540,7 +1589,7 @@ E1 ~ E17. 추천 API(E7은 계산보다 계약을 먼저), 노출 · 코스 제�
 | 기록 | 생기는 때 | 만드는 이슈 | 쓰는 곳 | 쓰지 않는 곳 |
 | --- | --- | --- | --- | --- |
 | 가게 클릭 `STORE_CLICK` | 지도에서 가게를 누름 (이 절 밖, E3) | E3 | 탐색 기록, FR-ANL-08 | 소개 · 수락률 |
-| 탐색 노출 `RECOMMENDATION_EXPOSURE` | 지도 추천 카드를 그린 뒤 `POST` | E3 · E7 | 탐색 기록, 쿠폰 출처(FR-CPN-10), FR-ANL-08 | 소개 · 수락률 |
+| 탐색 노출 `RECOMMENDATION_EXPOSURE` | 지도 추천 카드를 그린 뒤 `POST` | E3 · E7 | 탐색 기록, FR-ANL-08 | 소개 · 수락률, 쿠폰 출처(E23부터 쓰지 않음) |
 | 정식 코스 제안 `COURSE_PROPOSAL` | 정식 코스 제안 카드를 그린 뒤 `POST`, 조합당 1건 | E3 · E7 | **수락률 분모** | — |
 | 코스 예약 (소개 후보) | `courseProposalId`를 달고 마감 전에 신청 | D12 | 소개 판정 입력 | — |
 | 소개 확정 | 소개 후보 예약(`course_proposal_id` · `sender_store_id`가 있는 예약)이 방문 처리됨, 예약 건당 1번 | D15 (`referral_fee` 한 행, D11 이벤트) | **수락률 분자**(소개 확정된 예약의 서로 다른 `course_proposal_id` 수, 제안당 1번), 수수료(D15), 소개 실적(D16) | — |
@@ -1554,7 +1603,7 @@ E1 ~ E17. 추천 API(E7은 계산보다 계약을 먼저), 노출 · 코스 제�
 | 항목 | 내용 | 근거 |
 | --- | --- | --- |
 | 신청 마감 뒤 표시 (R-4) | 마감 뒤에 그린 정식 제안도 기록하고 수락률 분모에 들어간다. 분모 정의에 마감 조건이 없고, 마감 뒤에도 '다음 코스로 예약하기'는 열려 있으며 소개만 되지 않는다 | FR-ANL-06, 03-requirements 용어 '정식 코스 제안', 04-features FR-STL-01 #2, 06-data `course_proposal_id` |
-| 쿠폰 출처 (R-12) | G-01 추천 카드의 `exposureId`. 정식 제안 화면에는 쿠폰 다운로드가 없다 | FR-CPN-03 · 10, 07-screens G-01 · G-02 |
+| 쿠폰 출처 (R-12) | (E23 #361부터) 쿠폰에 추천 출처를 남기지 않는다. 쿠폰은 대상 가게 ID로만 받는다(3.4). 정식 제안 화면에는 쿠폰 다운로드가 없다 | FR-CPN-03 · 10, #361(정책 확정 기록은 #329) |
 | 한 제안으로 여러 코스 예약 | 막지 않는다. 소개 · 수수료는 예약 건당, 수락률 분자는 제안당 1 | 05-policy 「소개 판정」 · 「코스 제안 수락률」 · 「수수료 계산」 |
 | 순위가 바뀐 뒤 | 이미 만든 제안은 지우거나 바꾸지 않고, 그 제안으로 코스 예약할 수 있다(순위 조건 없음) | 05-policy 「소개 판정」 |
 | 기준 예약 취소 · 거절 뒤 | 이미 만든 제안 · 코스 예약은 그대로 둔다 | FR-RSV-12, 05-policy 「소개 판정」 |
@@ -1819,10 +1868,10 @@ DB가 막지 않는 것(유형별 필수 칸, 확정 뒤 변경 금지, 중단�
 
 ### 3.4 쿠폰 상세 · 다운로드 (E12 #25 · 계약 #154)
 
-> 상태: **계약.** 구현은 #25에서, 동시 요청 검증은 E9(#106)에서 한다. 프론트 목(A6 #26)은 이 절을 따른다. 추천 없이 받기(일반 발급)는 E21(#330, 11-29)에서 더했다.
+> 상태: **계약.** 구현은 #25에서, 동시 요청 검증은 E9(#106)에서 한다. 프론트 목(A6 #26)은 이 절을 따른다. 추천 없이 받기(일반 발급)는 E21(#330, 11-29)에서 더했다. 요청을 `storeId`로 통일하고 쿠폰의 추천 출처 기록을 멈춘 것은 E23(#361)이다.
 > 기준: 기획 저장소 `05-policy.md` 「추천 쿠폰」 「발급 제한」, `03-requirements.md` FR-CPN-02 · 03 · 04 · 10, `06-data.md` COUPON, 결정 기록 11-25(30일 제한은 행사 단위) · 11-29(가게 쿠폰 발급 대상 확대). 표는 `coupon` · `coupon_policy`(D #134). 행사는 3.2, 추천 노출은 3.1 · 3.3.
 
-쿠폰은 **로그인한 회원만** 받는다. 추천을 받았는지와 상관없이 추천 카드나 일반 가게 화면의 '쿠폰 다운로드'를 누를 때만 발급하고, 가게 클릭 · 추천 노출로는 발급하지 않는다(FR-CPN-03, 11-29). 다운로드는 **대상 가게 ID**와, 추천 카드를 거쳤을 때만 **추천 노출 ID**를 받는다. **발급 자격과 추천 출처는 따로 본다**(11-29, #331 합의): 받을 수 있는지는 로그인한 손님 계정과 발급 조건만으로 정하고, 출처(추천 기준 가게 · 노출)는 서버가 그 노출 기록이 맞을 때만 남긴다. 노출이 맞지 않으면 출처 없이 발급한다(FR-CPN-10). 그래서 클라이언트가 출처를 지어낼 수 없고, 출처 문제로 쿠폰을 못 받는 일도 없다. 노출 기록을 새로 만들지 않으며, 다운로드 · 적용은 소개 · 수수료를 만들지 않는다.
+쿠폰은 **로그인한 회원만** 받는다. 추천을 받았는지와 상관없이 추천 카드나 일반 가게 화면의 '쿠폰 다운로드'를 누를 때만 발급하고, 가게 클릭 · 추천 노출로는 발급하지 않는다(FR-CPN-03, 11-29). 다운로드는 **대상 가게 ID만** 받는다. 받을 수 있는지는 로그인한 손님 계정과 발급 조건만으로 정하고, **쿠폰에 추천 출처(추천 기준 가게 · 노출)를 남기지 않는다**(E23 #361). 추천 노출 기록을 읽지도 새로 만들지도 않으며, 다운로드 · 적용은 소개 · 수수료를 만들지 않는다.
 
 ### `GET /api/v1/coupon-offers/{storeId}` — 쿠폰 상세
 
@@ -1860,7 +1909,7 @@ DB가 막지 않는 것(유형별 필수 칸, 확정 뒤 변경 금지, 중단�
 
   | `downloadStatus` | 때 (위에서부터 먼저 맞는 것) |
   | --- | --- |
-  | `unavailable` | 진행 중인 행사가 없거나 총수량이 다 나감, 또는 가게가 영업 중이 아님(휴업 · 운영 중단) |
+  | `unavailable` | 진행 중인 행사가 없거나 총수량이 다 나감, 또는 가게가 영업 중이 아님(휴업 · 운영 중단), 또는 가게가 탈퇴 신청 중. 탈퇴 신청 중이어도 `event` · `myCoupons`는 그대로 준다 |
   | `login_required` | 로그인하지 않음. 화면은 로그인(G-08) 뒤 이 가게로 돌아온다(FR-CPN-03) |
   | `applied_unused` | 같은 행사의 쿠폰이 예약에 적용된 채 아직 사용 완료가 아님. 30일이 지나도 받을 수 없다(FR-CPN-04 #3) |
   | `waiting` | 같은 행사 쿠폰을 받은 지 30 × 24시간이 안 됨('30일 대기', FR-CPN-04 #1 · #2 · #7) |
@@ -1871,33 +1920,25 @@ DB가 막지 않는 것(유형별 필수 칸, 확정 뒤 변경 금지, 중단�
 ### `POST /api/v1/coupons` — 쿠폰 다운로드
 
 - 역할: 회원 손님. 비로그인 `401 unauthorized`(화면은 G-08로 보낸다), 사장님 · 상인회 `403 forbidden_role`. `X-XSRF-TOKEN` 필요.
-- 요청: `{ "storeId": "7", "exposureId": "123" }` — 둘 중 하나는 있어야 한다(E21 #330, 11-29).
+- 요청: `{ "storeId": "7" }` — `storeId`(대상 가게)는 **필수**다. 추천 카드 · 일반 가게 화면 모두 이것만 보낸다(E23 #361).
 
-  | 필드 | 뜻 |
+  | 보낸 것 | 결과 |
   | --- | --- |
-  | `storeId` | 대상 가게. 일반 가게 화면(G-01)에서 받을 때는 이것만 보낸다 |
-  | `exposureId` | 선택. 추천 카드를 그렸을 때 받은 3.1 `POST /api/v1/recommendation-exposures`의 `exposureId`. 추천 카드에서 받을 때만 보낸다 |
+  | `storeId` | 아래 발급 조건대로 처리. 쿠폰의 추천 출처는 비운다(NULL) |
+  | `storeId` + `exposureId`(예전 추천 카드 모양) | `exposureId`는 계약에 없는 필드라 **읽지 않는다**(값 · 형식과 상관없음). `storeId`만 보낸 것과 같다 |
+  | `exposureId`만(11-29 이전 모양) | `storeId`가 없어 `400 invalid`. 아무것도 발급하지 않는다 |
 
-  | 보낸 것 | 출처 | 결과 |
-  | --- | --- | --- |
-  | `storeId`만 | 없음 | 일반 발급 |
-  | `storeId` + 맞는 `exposureId` | 그 노출 | 추천 경유 발급 |
-  | `storeId` + 맞지 않는 `exposureId`(없는 노출 · 남의 노출 · 다른 가게를 추천한 노출) | **없음(NULL)** | 일반 발급. 에러 아님 |
-  | `exposureId`만(11-29 이전 모양, 호환) · 맞는 노출 | 그 노출 | 노출의 추천 가게로 발급 |
-  | `exposureId`만 · 맞지 않는 노출 | — | `404 not_found`(대상 가게를 정할 수 없음) |
-
-  - '맞는 노출' = 이 요청자의 노출(이 브라우저의 방문자(3.3 쿠키)이거나 이 회원에 이어진 방문자)이고, 그 추천 가게가 대상 가게와 같다. 맞지 않는 출처는 저장하지 않는다.
-  - 출처를 확인하다 DB · 서버 오류가 나면 무시하지 않고 오류로 응답한다(`500`). 위 표의 '맞지 않음'은 노출 기록이 없거나 조건이 다를 때뿐이다.
+  - 예전 화면 번들(#353 이전)은 `exposureId`만 보내 `400`을 받는다. 새로고침해서 새 화면을 받으면 된다.
 - 검사 순서:
-  1. `storeId` · `exposureId`가 둘 다 없거나, 보낸 값이 숫자 ID가 아니면 `400 invalid`.
-  2. 대상 가게(`storeId`, 없으면 맞는 노출의 추천 가게)를 정한다. `exposureId`만 왔는데 맞지 않으면 `404 not_found`.
-  3. 대상 가게가 손님에게 보이지 않으면 `404 not_found`.
+  1. 로그인 → `401 unauthorized`, 역할 → `403 forbidden_role`(위 「역할」).
+  2. `storeId`가 없거나 숫자 ID가 아니면 `400 invalid`.
+  3. 대상 가게가 손님에게 보이지 않거나 없으면 `404 not_found`.
   4. 아래 발급 조건 중 하나라도 어긋나면 `409 conflict`, 아무것도 저장하지 않는다. 다음 다운로드 가능일은 쿠폰 상세(`GET`)의 `nextDownloadableAt`으로 보여준다(에러 응답에는 담지 않는다). 화면은 409를 받으면 쿠폰 상세를 다시 불러와 '30일 대기' · '마감' 등을 보여준다.
 - 발급 조건:
-  - 가게가 영업 중(`business_status = open`)
+  - 가게가 영업 중(`business_status = open`)이고 탈퇴 신청 중(`join_status = withdraw_requested`)이 아님
   - 진행 중인 행사가 있고 남은 수량이 1 이상
   - 같은 행사의 미사용 적용 쿠폰이 없음
-  - 같은 행사에서 받은 지 30 × 24시간이 지남(행사 단위, FR-CPN-04). 다른 기준 가게에서 추천받아도, 일반 발급이어도 같은 행사면 제한을 공유하고, 만료 · 적용 취소 뒤에도 유지한다
+  - 같은 행사에서 받은 지 30 × 24시간이 지남(행사 단위, FR-CPN-04). 추천 카드에서 받든 일반 가게 화면에서 받든 같은 회원 · 같은 행사면 제한을 공유하고, 만료 · 적용 취소 뒤에도 유지한다
 - 응답 `201` (Coupon):
 
   ```json
@@ -1919,11 +1960,16 @@ DB가 막지 않는 것(유형별 필수 칸, 확정 뒤 변경 금지, 중단�
 
   - `status`는 `coupon.status`(`CONTRACTS.md` 「3」). 혜택 칸은 받은 행사의 값이다(행사는 확정 뒤 바뀌지 않는다, 3.2).
   - `expiresAt` = `downloadedAt` + 행사의 `validDays` × 24시간(FR-CPN-05).
-- 저장(FR-CPN-10): 회원(손님 ID) · 행사 · 대상 가게 · 다운로드 시각. 맞는 노출로 받았으면 추천 기준 가게(노출의 기준 가게) · 추천 노출 ID도 저장하고, 일반 발급이면 두 칸(`source_base_store_id` · `source_exposure_id`)을 비운다. 나중에 다른 가게에서 같은 가게를 추천받아도 바꾸지 않는다. '추천 경유 발급'을 셀 때는 출처가 있는 쿠폰만 센다(11-29).
-- 실패: `unauthorized` · `forbidden_role` · `invalid`(`storeId` · `exposureId`가 둘 다 없음, 보낸 값이 숫자 ID가 아님) · `not_found`(보이지 않거나 없는 가게, `exposureId`만 보냈는데 맞지 않음) · `conflict` · `csrf_invalid`
+- 저장(FR-CPN-10): 회원(손님 ID) · 행사 · 대상 가게 · 다운로드 시각. 추천 출처 두 칸(`source_base_store_id` · `source_exposure_id`)은 **비운다**(E23 #361).
+  - 칸 · 외래 키와 E23 전에 받은 쿠폰의 출처 값은 지우지 않고 그대로 둔다(마이그레이션 없음). 그 쿠폰도 조회 · 적용 · 사용 · 만료 · 취소가 똑같이 된다.
+  - '추천 경유 쿠폰 발급 수'는 따로 세지 않는다(E23). 쿠폰 지표(FR-ANL-09)는 발급된 가게 쿠폰 전체를 센다.
+- 실패: `unauthorized` · `forbidden_role` · `invalid`(`storeId`가 없거나 숫자 ID가 아님 — `exposureId`만 보낸 예전 요청 포함) · `not_found`(보이지 않거나 없는 가게) · `conflict` · `csrf_invalid`
 
 #### 원자 처리 (서버 내부)
 
+- 맨 먼저 대상 가게 행을 **공유 잠금으로 읽는다**(`SELECT … FROM store … FOR SHARE`). 그래서 다운로드가 커밋하기 전에는 그 가게의 탈퇴 신청 · 최종 탈퇴(미사용 쿠폰 적용 취소, 3.6) · 휴업이 끝나지 않는다. 끝난 뒤의 적용 취소가 방금 발급한 쿠폰까지 보므로, 탈퇴 · 휴업한 가게에 미사용 쿠폰이 남지 않는다. 반대로 가게 상태를 바꾸는 중이면 그 커밋을 기다려 바뀐 상태로 판단한다(#367).
+  - 쿠폰 저장(외래 키 확인)도 같은 가게 행에 공유 잠금을 잡으므로, 잠금 종류는 같고 잡는 시점만 앞당긴 것이다.
+  - 잠금 순서는 가게 행 → 행사 행 → 쿠폰 행이다. 가게 행을 바꾸는 쪽(예약 신청 · 변경, 영업 상태 변경, 탈퇴 처리)도 가게 행을 먼저 잡고 쿠폰을 나중에 바꿔 순서가 같다.
 - 한 트랜잭션에서 **발급 수 조건부 UPDATE를 먼저** 한다(3.2 「다른 이슈가 쓰는 규칙」): `UPDATE coupon_policy SET issued_count = issued_count + 1 WHERE id = ? AND stopped_at IS NULL AND issued_count < total_quantity`. 바뀐 행이 0이면 `409`. 이 UPDATE가 행사 행을 잠가, 같은 행사의 다운로드가 커밋까지 한 줄로 선다.
 - 그다음 회원별 조건(30일 · 미사용 적용)을 **잠그는 읽기**로 확인한다. 걸리면 예외로 트랜잭션 전체(발급 수 포함)를 되돌린다.
 - 그래서 같은 회원의 동시 요청도, 총수량을 넘는 동시 요청도 1건만 발급된다(NFR-09). 검증 테스트는 E9(#106).
@@ -1934,16 +1980,16 @@ DB가 막지 않는 것(유형별 필수 칸, 확정 뒤 변경 금지, 중단�
 | --- | --- | --- |
 | 30일 | 30 × 24시간. 같은 회원 · 같은 행사의 가장 최근 `downloaded_at`부터 | FR-CPN-04 "다운로드 시각부터 30일", 05-policy 설정값 '쿠폰 재발급 제한'(정해진 값) |
 | 휴업 뒤 제한 해제 | 가게의 `business_status_changed_at` 전에 받은 쿠폰은 30일 · 미사용 적용 계산에서 뺀다 | 06-data COUPON, FR-CPN-04 #5 |
-| 출처 | 클라이언트가 보내지 않는다. 노출 기록의 기준 가게 · 노출 ID | FR-CPN-10, 3.1 R-12 |
+| 출처 | 쿠폰에 추천 출처를 남기지 않는다(E23 #361). 과거 쿠폰의 값은 그대로 | FR-CPN-10, 3.1 R-12, #361 |
 
 #### 구현 기준 (정책에 명시 없음 — 관련 담당 확인 요청)
 
 | 항목 | 이 계약의 기준 | 정책 근거 | 확인할 담당 |
 | --- | --- | --- | --- |
 | 영업 중이 아닌 가게 | 다운로드 `409`, 상세는 `unavailable` | 05-policy "휴업 · 운영 중단이면 … 추천 후보에서 빠지며" | A6 · C22 |
+| 탈퇴 신청 중인 가게 | 영업 중이 아닌 가게와 같이 다운로드 `409`, 상세는 `unavailable`(새 값 · 새 에러 코드 없음). 받은 쿠폰은 그대로(3.6) | 11-29 협의(D25 · E): 탈퇴 신청 중에는 새 예약이 없어 새 쿠폰을 쓸 곳이 없음 | A · C |
 | 다음 다운로드 가능일 전달 | 쿠폰 상세의 `nextDownloadableAt`. 다운로드 거절(`409`)에는 담지 않음(공통 에러 모양 유지) | FR-CPN-04 #1 "다음 다운로드 가능일 반환" | A6 · C |
-| 노출 소유 확인 | 이 브라우저의 방문자 또는 이 회원에 이어진 방문자의 노출만 | FR-CPN-10 | A6 |
-| 노출이 오래된 경우 | 기한을 두지 않는다. 발급 조건은 다운로드 시각에 판단 | — | — |
+| 예전 요청(`exposureId`) | 호환하지 않는다. `storeId`와 함께 오면 읽지 않고, 혼자 오면 `400` | #361(화면은 #353부터 `storeId`만 보냄) | A |
 | 쿠폰 상세의 남은 수량 | 주지 않는다(받을 수 있는지만) | FR-CPN-11 "배지를 내리고" | A6 · B15 |
 
 #### 미확정 (3.4)
@@ -1989,6 +2035,7 @@ DB가 막지 않는 것(유형별 필수 칸, 확정 뒤 변경 금지, 중단�
 
 - 단계 90은 저장(80) 뒤에 예약 ID가 있어야 해서 따로 둔다. 같은 트랜잭션이라 어느 단계가 실패해도 쿠폰은 바뀌지 않는다.
 - `couponId`가 `null`이면 두 단계 모두 아무것도 하지 않는다(`coupon: null`).
+- 응답 `coupon`(`AppliedCoupon`) 모양은 2 「예약 응답」 `coupon`이다. 신청 직후라 언제나 `status: "applied"`, `usedAt: null`이다(3.6 S-1).
 - 비회원 예약은 쿠폰 없이 진행한다: 비회원이 보낸 `couponId`는 무시한다(FR-CPN-06 #3).
 - 확인(위에서부터 먼저 걸리는 것):
 
@@ -2081,6 +2128,7 @@ DB가 막지 않는 것(유형별 필수 칸, 확정 뒤 변경 금지, 중단�
 - `CouponStatusService.cancelUnusedForStore(long storeId)`: 그 가게가 대상인 `downloaded` · `applied` 쿠폰을 `apply_canceled`로 바꾼다(FR-CPN-07 #4). 30일 제한 해제는 `business_status_changed_at`으로 이미 처리된다(3.4).
 - **휴업 · 운영 중단**: C22(#116)가 영업 상태를 바꾼 트랜잭션 안에서 내보내는 `StoreBusinessStatusChangedEvent(storeId, businessStatus)`를 E14가 `@EventListener`로 받아, `businessStatus`가 `paused` · `closed`면 위 메서드를 부른다(FR-STO-02 #1). 예약 받기 '잠시 멈춤'(이벤트 없음)이나 쿠폰 행사 중단(FR-CPN-11)에는 바뀌지 않는다.
 - **탈퇴**: 상인회 탈퇴 처리(C7 `POST /api/v1/store-joins/{storeId}/withdraw`)가 같은 트랜잭션에서 위 메서드를 부르고, `business_status_changed_at`도 남긴다.
+- **탈퇴 신청**(`withdraw_requested`)만으로는 쿠폰을 바꾸지 않는다. 새 발급만 막는다(3.4). 받은 · 적용된 쿠폰은 최종 탈퇴 처리 전까지 그대로이고, 기존 예약의 방문 할인 · 사용 확인 · 취소에 따른 적용 취소는 지금 규칙대로다.
 
 ### 쿠폰 상태 알림 (서버 내부, E14 → C14)
 
@@ -2105,7 +2153,7 @@ DB가 막지 않는 것(유형별 필수 칸, 확정 뒤 변경 금지, 중단�
 
 | # | 내용 | 정해지지 않은 동안 | 결정 주체 |
 | --- | --- | --- | --- |
-| S-1 | 사장님 예약 응답(D3 · D4 · D11 · O-13)의 `coupon` 칸 채우기 — E가 `CouponApplyService.appliedCouponFor(reservationId)`(3.5 모양)를 제공하고 D가 응답에 넣는다. 지금은 `null` | **정함(11-30, D)**: 채우기는 반영됨. 사용 여부는 E가 `AppliedCoupon`에 `status`(`applied` \| `used`) · `usedAt`을 더해 그대로 응답에 싣는다. 그 전까지는 사용 확인 API의 `conflict`로 판단 | D (#14 · #19) |
+| S-1 | 사장님 예약 응답(D3 · D4 · D11 · O-13)의 `coupon` 칸 채우기 — E가 `CouponApplyService.appliedCouponFor(reservationId)`(3.5 모양)를 제공하고 D가 응답에 넣는다. 지금은 `null` | **반영됨**: 채우기(D)와, `AppliedCoupon`의 `status`(`applied` \| `used`) · `usedAt`(E, #329 후속, 11-30 D 결정). 저장된 쿠폰 상태 · 사용 시각 그대로이고 예약 상태 · 현재 시각으로 추정하지 않는다. 가게 쿠폰 · 상인회 쿠폰 같은 모양. 뜻은 2 「예약 응답」 `coupon` | D (#14 · #19) |
 | S-3 | 만료 작업 실행 주기 | 메서드만 둔다 | D (D7 #103) |
 | S-4 | C14 리스너: `CouponStatusChangedEvent` → 회원에게 `coupon_status` 알림 | **반영됨**(#305) | C (C14) |
 
@@ -2163,7 +2211,7 @@ DB가 막지 않는 것(유형별 필수 칸, 확정 뒤 변경 금지, 중단�
 | 동선 | 한 손님의 같은 날(예약 시작 시각의 Asia/Seoul 날짜) 방문 처리 예약을 시작 시각 순(같으면 예약 ID 순)으로 늘어놓고, **연달아 있는 세 방문**을 A → B → C로 본다. A · B · C는 서로 다른 가게여야 한다. A → B → C → D면 A → B → C와 B → C → D 둘 다 센다 |
 | 칸 | 그날의 요일 구분과 **첫 방문(A) 시작 시각의 시간대**가 지금 칸과 같은 동선만 센다 |
 | 세기 | 동선(A, B, C)마다 고유 손님 수. 같은 손님이 다른 날 같은 동선을 또 가도 1명 |
-| 제외 | 고유 손님 5명 미만인 동선(정해진 값), 지금 예약을 받지 못하는 가게(3.1 후보와 같은 기준: 승인 · `business_status = open` · 예약 받기 켜짐)가 하나라도 들어간 동선 |
+| 제외 | 고유 손님 5명 미만인 동선(정해진 값), 지금 예약을 받지 못하는 가게(3.1 후보와 같은 기준: 승인(탈퇴 신청 중 제외) · `business_status = open` · 예약 받기 켜짐)가 하나라도 들어간 동선 |
 | 순위 | 고유 손님 수 내림차순, 동점은 (A, B, C) 가게 ID 오름차순. 위에서부터 고르되 이미 고른 코스와 **첫 가게가 같으면 건너뛴다**. 최대 3개 |
 
 - 예: 토요일 저녁 칸에 A→B→C 12명, A→D→E 9명, F→B→C 7명, G→H→I 4명이면 A→B→C, F→B→C 2개(FR-CRS-11 #1).
@@ -2273,7 +2321,7 @@ DB가 막지 않는 것(유형별 필수 칸, 확정 뒤 변경 금지, 중단�
   - `percent_discount`: `discountPercent` 정수 1 ~ 50, **`maxDiscountAmount` 1 이상 필수**(FR-CPN-12 #3).
   - 고른 유형에 쓰지 않는 칸은 무시하고 저장하지 않는다(응답에서 `null`).
   - `totalQuantity` 1 이상.
-  - `eligibleStoreScope`가 `selected`면 `storeIds` 1개 이상 · 중복 없음 · 모두 **그 권역의 승인된 가게**. `all`이면 `storeIds`는 무시한다.
+  - `eligibleStoreScope`가 `selected`면 `storeIds` 1개 이상 · 중복 없음 · 모두 **그 권역의 승인된 가게**(탈퇴 신청 중 제외 — 쓸 수 있는지 판단(3.10)과 같은 기준). `all`이면 `storeIds`는 무시한다.
   - 시각: `issueStartAt < issueEndAt`, `validStartAt < validEndAt`, `issueEndAt ≤ validEndAt`(쓸 수 없는 때에 받지 않게), `issueEndAt`이 지금보다 뒤.
 - 기금 예산: 행사를 저장하고 **같은 트랜잭션에서** `FundBudgetService.reserve(eventId)`(D20)로 예산을 기금에서 뺀다(거래 `fund_budget_reserved`, `associationEventId` 남김). 기금이 모자라면 `409 insufficient_balance`이고 **행사도 만들어지지 않는다**(FR-CPN-12 #2).
 - 응답 `201`: 만든 AssociationCouponEvent(`reservedBudget` 채움, `usedBudget` 0).
@@ -2330,7 +2378,7 @@ DB가 막지 않는 것(유형별 필수 칸, 확정 뒤 변경 금지, 중단�
 | --- | --- | --- | --- |
 | 받는 기간 끝 ≤ 쓰는 기간 끝 | `issueEndAt ≤ validEndAt`이 아니면 `invalid` | 받고 나서 못 쓰는 쿠폰을 막음 | B (A-10) |
 | 받는 기간 끝 | 지금보다 뒤여야 함(이미 끝난 행사를 만들지 않음) | — | B |
-| 고른 가게 | 그 권역의 승인된 가게만. 아니면 `invalid` | FR-CPN-12 "참여 가게" | — |
+| 고른 가게 | 그 권역의 승인된 가게만(탈퇴 신청 중 제외). 아니면 `invalid`. 이미 만든 행사의 고른 가게는 다시 보지 않는다 | FR-CPN-12 "참여 가게", 11-29 협의 | — |
 | 목록 | 페이지 없이 전부 | A-10 행사별 발급 수 · 남은 예산 | B |
 
 ### 3.9 상인회 쿠폰 받기 (E19 #162 · 계약 #251)
@@ -2483,7 +2531,7 @@ DB가 막지 않는 것(유형별 필수 칸, 확정 뒤 변경 금지, 중단�
 
 - 쿠폰은 한 장만(`couponId` 하나, 배열이면 `400 invalid`) — 가게 쿠폰과 상인회 쿠폰을 같이 쓸 수 없다(FR-CPN-14 #1).
 - 적용 · 방문 전 취소 · 늦은 방문 되돌리기 · 만료는 가게 쿠폰과 같다(3.5 · 3.6). 만료는 `expiresAt`(= 행사 `validEndAt`)으로 E14 `expireDue`가 한다.
-- 예약 응답 · 사장님 예약 응답의 `coupon`(3.5 `AppliedCoupon`)도 상인회 쿠폰을 같은 모양으로 채운다(혜택은 행사 값, `serviceName: null`).
+- 예약 응답 · 사장님 예약 응답의 `coupon`(3.5 `AppliedCoupon`)도 상인회 쿠폰을 같은 모양으로 채운다(혜택은 행사 값, `serviceName: null`, `status` · `usedAt`은 그 쿠폰의 저장값, 3.6 S-1).
 
 #### 방문 할인 · 기금 부담 (3.6에 더함)
 
@@ -2512,7 +2560,7 @@ DB가 막지 않는 것(유형별 필수 칸, 확정 뒤 변경 금지, 중단�
 - 요청: `{ "type": "reject", "exposureIds": ["123", "124", "125"] }`
   - `type`: `reject` 거절 · `reroll` 리롤(`CONTRACTS.md` 「3」 `feedback.type`). **사유는 받지 않는다**(FR-CRS-06).
   - `exposureIds`: 3.1 `POST /api/v1/recommendation-exposures`로 받은 노출 ID 1 ~ 3개, 중복 없음. 리롤은 **리롤 전에 보던 묶음**의 노출들(보내는 때는 아래 「리롤 순서」), 거절은 거절한 카드(묶음 전체면 묶음의 노출들).
-- 노출은 **이 요청자의 것**이어야 한다: 이 브라우저의 방문자(3.3 쿠키)의 노출이거나 로그인한 회원에 이어진 방문자의 노출(3.4 쿠폰 다운로드와 같은 규칙). 아니면 `404 not_found`(존재 숨김)이고 아무것도 기록하지 않는다.
+- 노출은 **이 요청자의 것**이어야 한다: 이 브라우저의 방문자(3.3 쿠키)의 노출이거나 로그인한 회원에 이어진 방문자의 노출(3.3 방문자 연결). 아니면 `404 not_found`(존재 숨김)이고 아무것도 기록하지 않는다.
 - **중복 방지 보장 범위**
   - **순차 재전송**(앞 요청이 끝난 뒤 같은 (노출, 종류)를 다시 보냄): 새 행을 만들지 않고 `204`다.
   - **동시 요청**(같은 (노출, 종류)가 동시에 들어옴): **한 번만 남는다고 보장하지 않는다.**

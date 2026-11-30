@@ -9,7 +9,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.alleycrm.TestcontainersConfiguration;
 import com.alleycrm.common.TestCsrf;
 import com.alleycrm.common.time.AppClock;
+import com.alleycrm.coupon.service.CouponStatusService;
 import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+import org.hamcrest.Matchers;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -35,11 +39,14 @@ class OwnerReservationCouponTest {
     JdbcTemplate jdbc;
     @Autowired
     AppClock clock;
+    @Autowired
+    CouponStatusService couponStatus;
 
     long storeA;
     long storeB;
     long customer;
     long reservation;
+    long policy;
 
     @BeforeEach
     void seed() {
@@ -53,7 +60,7 @@ class OwnerReservationCouponTest {
         // 서울 11-28 18:00 확정 예약 + 정액 5,000원 쿠폰 적용
         reservation = insert("INSERT INTO reservation (reservation_no, store_id, customer_id, start_at, party_size, status, requested_at)"
                 + " VALUES ('RES00001', " + storeA + ", " + customer + ", '2026-11-28 09:00:00', 2, 'confirmed', '2026-11-26 00:00:00')");
-        long policy = insert("INSERT INTO coupon_policy (store_id, benefit_type, discount_amount, total_quantity, issued_count, confirmed_at) VALUES ("
+        policy = insert("INSERT INTO coupon_policy (store_id, benefit_type, discount_amount, total_quantity, issued_count, confirmed_at) VALUES ("
                 + storeA + ", 'fixed_discount', 5000, 10, 1, NOW(6))");
         jdbc.update("INSERT INTO coupon (customer_id, coupon_policy_id, target_store_id, downloaded_at, expires_at, status, reservation_id)"
                 + " VALUES (?, ?, ?, NOW(6), NOW(6) + INTERVAL 7 DAY, 'applied', ?)", customer, policy, storeA, reservation);
@@ -103,6 +110,64 @@ class OwnerReservationCouponTest {
                 // 정액 5,000원이지만 방문 금액 4,000원까지만 깎는다(FR-CPN-07)
                 .andExpect(jsonPath("$.couponDiscountAmount").value(4000))
                 .andExpect(jsonPath("$.startAt").value("2026-11-28T09:00:00Z"));
+    }
+
+    @Test
+    void 쿠폰_칸은_저장된_상태와_사용_시각을_목록과_상세에서_같게_준다_S_1() throws Exception {
+        // 적용됨: 목록 · 상세 모두 applied, usedAt null
+        assertCoupon("applied", null);
+        // 방문 처리만 해서는 사용 완료가 아니다(사용 확인은 따로, FR-CPN-08)
+        mvc.perform(post("/api/v1/owner/reservations/" + reservation + "/visit").with(TestCsrf.csrf(mvc)).with(user("ownerA"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"visitAmount\": 30000}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.coupon.status").value("applied"))
+                .andExpect(jsonPath("$.coupon.usedAt").value(Matchers.nullValue()));
+        assertCoupon("applied", null);
+        // 사장님이 사용 확인하면 used, usedAt은 저장된 사용 시각
+        clock.setTo(NOW.plusSeconds(600));
+        couponStatus.confirmUse(storeA, reservation);
+        String usedAt = jdbc.queryForObject("SELECT used_at FROM coupon WHERE reservation_id = ?", LocalDateTime.class,
+                reservation).toInstant(ZoneOffset.UTC).toString();
+        org.assertj.core.api.Assertions.assertThat(usedAt).startsWith("2026-11-28T10:10:00"); // 시연 시계 기준 사용 확인 시각
+        assertCoupon("used", usedAt);
+    }
+
+    @Test
+    void 승인_응답의_쿠폰도_상태를_주고_적용_취소나_쿠폰_없는_예약은_null_S_1() throws Exception {
+        long requested = insert("INSERT INTO reservation (reservation_no, store_id, customer_id, start_at, party_size, status, requested_at)"
+                + " VALUES ('RES00003', " + storeA + ", " + customer + ", '2026-11-29 09:00:00', 2, 'requested', '2026-11-27 00:00:00')");
+        jdbc.update("INSERT INTO coupon (customer_id, coupon_policy_id, target_store_id, downloaded_at, expires_at, status, reservation_id)"
+                + " VALUES (?, ?, ?, NOW(6), NOW(6) + INTERVAL 7 DAY, 'applied', ?)", customer, policy, storeA, requested);
+        mvc.perform(post("/api/v1/owner/reservations/" + requested + "/confirm").with(TestCsrf.csrf(mvc)).with(user("ownerA")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("confirmed"))
+                .andExpect(jsonPath("$.coupon.status").value("applied"))
+                .andExpect(jsonPath("$.coupon.usedAt").value(Matchers.nullValue()));
+
+        long canceled = insert("INSERT INTO reservation (reservation_no, store_id, customer_id, start_at, party_size, status, requested_at)"
+                + " VALUES ('RES00004', " + storeA + ", " + customer + ", '2026-11-28 10:00:00', 2, 'confirmed', '2026-11-26 00:00:00')");
+        jdbc.update("INSERT INTO coupon (customer_id, coupon_policy_id, target_store_id, downloaded_at, expires_at, status, reservation_id)"
+                + " VALUES (?, ?, ?, NOW(6), NOW(6) + INTERVAL 7 DAY, 'apply_canceled', ?)", customer, policy, storeA, canceled);
+        long noCoupon = insert("INSERT INTO reservation (reservation_no, store_id, customer_id, start_at, party_size, status, requested_at)"
+                + " VALUES ('RES00005', " + storeA + ", " + customer + ", '2026-11-28 11:00:00', 2, 'confirmed', '2026-11-26 00:00:00')");
+        for (long id : new long[] {canceled, noCoupon}) {
+            mvc.perform(get("/api/v1/owner/reservations/" + id).with(user("ownerA")))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.coupon").value(Matchers.nullValue()));
+        }
+    }
+
+    /** 목록(그 날짜 첫 예약)과 상세의 쿠폰 상태 · 사용 시각이 같다. */
+    private void assertCoupon(String status, String usedAt) throws Exception {
+        org.hamcrest.Matcher<Object> usedAtMatcher = usedAt == null ? Matchers.nullValue() : Matchers.equalTo(usedAt);
+        mvc.perform(get("/api/v1/owner/reservations").param("date", "2026-11-28").with(user("ownerA")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].coupon.status").value(status))
+                .andExpect(jsonPath("$.items[0].coupon.usedAt", usedAtMatcher));
+        mvc.perform(get("/api/v1/owner/reservations/" + reservation).with(user("ownerA")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.coupon.status").value(status))
+                .andExpect(jsonPath("$.coupon.usedAt", usedAtMatcher));
     }
 
     private long insert(String sql) {

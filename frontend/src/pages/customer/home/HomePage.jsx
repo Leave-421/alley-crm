@@ -2,19 +2,9 @@ import { Link } from 'react-router';
 import buttonStyles from '@/components/Button/Button.module.css';
 import { ALLEY_LABELS } from '@/map/storeCatalog.js';
 import { useStores } from '@/map/useStores.js';
-import neighborhoodPhoto from './assets/neighborhood.webp';
+import { ALLEY_PINS, NEIGHBORHOOD_PHOTO as neighborhoodPhoto } from './neighborhood.js';
 import TodayCourses from './TodayCourses.jsx';
 import styles from './HomePage.module.css';
-
-/**
- * 동네 그림 위 골목 이름표 자리(그림 폭 · 높이 대비 %). 확정 목업 GuestHome의 값 그대로 —
- * 캠퍼스 뒤가 뒷길, 앞을 가로지르는 길이 중앙, 정문에서 아래로 뻗은 길이 정문 앞 골목이다.
- */
-const ALLEY_PINS = Object.freeze([
-  { alley: 'back_street', left: 62, top: 13 },
-  { alley: 'center', left: 14, top: 52.7 },
-  { alley: 'front_gate', left: 49.4, top: 80 },
-]);
 
 // 바로 가기(G-14 「이동」): 내 예약 → G-04, 내 쿠폰 → G-10 쿠폰함
 const SHORTCUTS = Object.freeze([

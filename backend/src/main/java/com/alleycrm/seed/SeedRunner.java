@@ -107,7 +107,7 @@ class SeedRunner implements ApplicationRunner {
                 course.visitors(), course.exposures(), course.proposals(), course.courseReservations(),
                 course.referralFees(), course.totalFee(), course.confirmedSettlements());
         DemoCouponSeeder.Result coupon = result.demoCoupons();
-        log.info("[seed] 쿠폰 행사 {}개, 쿠폰 {}장 {}, 중복 차단 노출 {}건", coupon.events(), coupon.coupons(), coupon.byCase(),
+        log.info("[seed] 쿠폰 행사 {}개, 쿠폰 {}장 {}(출처 없음), 반복 발급 제한 노출 {}건", coupon.events(), coupon.coupons(), coupon.byCase(),
                 coupon.blockedRevisits());
         DemoUpcomingSeeder.Result upcoming = result.demoUpcoming();
         log.info("[seed] 다가올 예약 {}건(신청 {} · 확정 {}, 변경 신청 {} · 지연 입력 {}), 방문 신고 {}건(사장님 알림 {}건)",

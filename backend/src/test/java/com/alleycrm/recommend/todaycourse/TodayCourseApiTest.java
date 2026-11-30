@@ -129,6 +129,22 @@ class TodayCourseApiTest {
     }
 
     @Test
+    void 탈퇴_신청_중인_가게가_든_동선은_빠지고_승인으로_돌아오면_다시_나온다() throws Exception {
+        route(7, a, b, c);
+        route(5, f, a, c);
+        jdbc.update("UPDATE store SET join_status = 'withdraw_requested' WHERE id = ?", b);
+
+        todayCourses(region)
+                .andExpect(jsonPath("$.items.length()").value(1))
+                .andExpect(jsonPath("$.items[0].stores[*].id").value(Matchers.contains(id(f), id(a), id(c))));
+
+        jdbc.update("UPDATE store SET join_status = 'approved' WHERE id = ?", b);
+        todayCourses(region)
+                .andExpect(jsonPath("$.items.length()").value(2))
+                .andExpect(jsonPath("$.items[0].stores[*].id").value(Matchers.contains(id(a), id(b), id(c))));
+    }
+
+    @Test
     void 다른_칸의_동선만_있으면_없다_FR_CRS_11_4() throws Exception {
         route(8, a, b, c);
         clock.setTo(Instant.parse("2026-11-30T09:30:00Z")); // 월요일 18:30 KST — 평일 저녁

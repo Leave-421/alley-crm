@@ -48,7 +48,7 @@ class CouponOfferController {
         return service.offer(Long.parseLong(storeId), memberAccountId);
     }
 
-    /** 회원 손님만. 비로그인 401, 사장님 · 상인회 403. */
+    /** 회원 손님만. 비로그인 401, 사장님 · 상인회 403. {@code storeId}가 없거나 숫자 ID가 아니면 400. */
     @PostMapping("/api/v1/coupons")
     @ResponseStatus(HttpStatus.CREATED)
     CouponResponse download(@AuthenticationPrincipal AccountPrincipal me,
@@ -57,20 +57,9 @@ class CouponOfferController {
             throw new ApiException(ErrorCode.UNAUTHORIZED);
         }
         me.requireRole(AccountRole.CUSTOMER);
-        if (body == null || (body.storeId() == null && body.exposureId() == null)) {
+        if (body == null || body.storeId() == null || !body.storeId().matches(ID_PATTERN)) {
             throw new ApiException(ErrorCode.INVALID);
         }
-        return service.download(me.id(), optionalId(body.storeId()), optionalId(body.exposureId()));
-    }
-
-    /** 보내지 않았으면 null, 보냈는데 숫자 ID가 아니면 400. */
-    private static Long optionalId(String value) {
-        if (value == null) {
-            return null;
-        }
-        if (!value.matches(ID_PATTERN)) {
-            throw new ApiException(ErrorCode.INVALID);
-        }
-        return Long.parseLong(value);
+        return service.download(me.id(), Long.parseLong(body.storeId()));
     }
 }

@@ -10,7 +10,6 @@ import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.TimeZone;
-import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -41,7 +40,6 @@ class CouponTimeZoneTest {
     TimeZone original;
     long store;
     long customer;
-    long exposure;
     CouponPolicy event;
 
     @BeforeEach
@@ -53,10 +51,6 @@ class CouponTimeZoneTest {
         store = insert("INSERT INTO store (region_id, name, category, alley, join_status) VALUES ("
                 + region + ", 'B', 'cafe', 'center', 'approved')");
         customer = insert("INSERT INTO customer (type) VALUES ('member')");
-        long visitor = insert("INSERT INTO visitor (anon_id) VALUES ('" + UUID.randomUUID() + "')");
-        exposure = insert("INSERT INTO recommendation_exposure (visitor_id, display_id, base_store_id, "
-                + "recommended_store_id, `rank`, page, badge, shown_at) VALUES (" + visitor + ", '" + UUID.randomUUID()
-                + "', " + store + ", " + store + ", 1, 0, 'visit_data', UTC_TIMESTAMP(6))");
         event = events.saveAndFlush(CouponPolicy.confirm(store, new CouponEventTerms(
                 BenefitType.FIXED_DISCOUNT, 3000, null, null, null, null, 7, null, 10), at("2026-12-01T09:00:00Z")));
     }
@@ -69,7 +63,7 @@ class CouponTimeZoneTest {
     @Test
     void JPA로_저장한_시각은_DB에_UTC_그대로_들어간다() {
         Instant downloadedAt = at("2026-12-01T09:00:00Z");
-        Coupon saved = coupons.saveAndFlush(Coupon.download(customer, event, store, exposure, downloadedAt));
+        Coupon saved = coupons.saveAndFlush(Coupon.download(customer, event, downloadedAt));
 
         assertThat(jdbc.queryForObject("SELECT downloaded_at FROM coupon WHERE id = ?", LocalDateTime.class, saved.getId()))
                 .isEqualTo(LocalDateTime.of(2026, 12, 1, 9, 0));
@@ -96,7 +90,7 @@ class CouponTimeZoneTest {
 
     @Test
     void 기한_판단은_시간대와_상관없이_UTC_시각으로_한다() {
-        Coupon coupon = coupons.saveAndFlush(Coupon.download(customer, event, store, exposure, at("2026-12-01T09:00:00Z")));
+        Coupon coupon = coupons.saveAndFlush(Coupon.download(customer, event, at("2026-12-01T09:00:00Z")));
         Instant expiresAt = coupon.getExpiresAt();
 
         assertThat(coupon.isUsableAt(expiresAt.minus(1, ChronoUnit.MINUTES))).isTrue();

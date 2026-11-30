@@ -9,6 +9,8 @@ import com.alleycrm.setting.SettingKey;
 import com.alleycrm.setting.SettingService;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.time.YearMonth;
 import java.time.format.DateTimeParseException;
 import java.util.HashMap;
@@ -59,6 +61,22 @@ public class SuccessMetricsService {
             GROUP BY grp
             """;
 
+    /**
+     * 예약 · 방문 · 취소(사유별). 취소율 분모는 결과가 정해진 예약(방문 + 취소)이고, 신청 · 확정 중인 예약은 예약 수에만 든다.
+     * 묶음(%s), 가게 조건, 예약 시작 시각 범위 [from, to)는 쓰는 쪽이 정한다(C18 권역 · C19 가게 · 사장님 분석).
+     */
+    private static final String RESERVATIONS = """
+            SELECT %s AS grp, COUNT(*) AS total, COUNT(DISTINCT r.customer_id) AS people,
+                   SUM(r.status = 'visited') AS visited, SUM(r.status = 'canceled') AS canceled,
+                   SUM(r.status = 'canceled' AND r.cancel_reason = 'customer_canceled') AS customer_canceled,
+                   SUM(r.status = 'canceled' AND r.cancel_reason = 'store_rejected') AS store_rejected,
+                   SUM(r.status = 'canceled' AND r.cancel_reason = 'auto_canceled') AS auto_canceled
+            FROM reservation r JOIN store s ON s.id = r.store_id
+            WHERE s.region_id = ? AND (? IS NULL OR s.id = ?)
+              AND (? IS NULL OR r.start_at >= ?) AND (? IS NULL OR r.start_at < ?)
+            GROUP BY grp
+            """;
+
     /** 그 달 수수료 합계 + 상인회가 '맞음'으로 기록한 금액 신고의 수수료 차액(월 정산 화면과 같은 기준) */
     private static final String FEE_TOTAL = """
             SELECT COALESCE(SUM(f.fee_amount), 0)
@@ -98,8 +116,36 @@ public class SuccessMetricsService {
         }, regionId);
 
         Long feeTotal = jdbc.queryForObject(FEE_TOTAL, Long.class, regionId, ym.toString());
+        Reservations cancellation = reservations("0", regionId, null, null, null, true).getOrDefault("0", Reservations.EMPTY);
         return new Metrics(acceptance, new RevisitSummary(revisitDays, region.getOrDefault("0", Rate.EMPTY), stores),
-                new FeeTotal(ym.toString(), feeTotal));
+                new FeeTotal(ym.toString(), feeTotal), cancellation);
+    }
+
+    /**
+     * 묶음 → 예약 · 방문 · 취소. storeId가 있으면 그 가게만, from · to(UTC, [from, to))가 있으면 예약 시작 시각으로 거른다.
+     * mask면 묶음의 고유 손님이 1 ~ 4명일 때 숨긴다(상인회 화면).
+     */
+    Map<String, Reservations> reservations(String group, long regionId, Long storeId, Instant from, Instant to,
+            boolean mask) {
+        LocalDateTime f = from == null ? null : LocalDateTime.ofInstant(from, ZoneOffset.UTC);
+        LocalDateTime t = to == null ? null : LocalDateTime.ofInstant(to, ZoneOffset.UTC);
+        Map<String, Reservations> out = new HashMap<>();
+        jdbc.query(RESERVATIONS.formatted(group), rs -> {
+            if (mask && MinimumGroup.mask(rs.getLong("total"), rs.getLong("people")).belowMinimum()) {
+                out.put(rs.getString("grp"), Reservations.HIDDEN);
+                return;
+            }
+            long canceled = rs.getLong("canceled");
+            long decided = rs.getLong("visited") + canceled;
+            CancelCounts counts = new CancelCounts(rs.getLong("customer_canceled"), rs.getLong("store_rejected"),
+                    rs.getLong("auto_canceled"));
+            out.put(rs.getString("grp"), new Reservations(rs.getLong("total"), rs.getLong("visited"), canceled,
+                    rate(canceled, decided),
+                    new CancelRates(rate(counts.customerCanceled(), decided), rate(counts.storeRejected(), decided),
+                            rate(counts.autoCanceled(), decided)),
+                    counts, false));
+        }, regionId, storeId, storeId, f, f, t, t);
+        return out;
     }
 
     /** 가게 ID → 그 가게 예약에 표시된 제안의 수락률(가게 성과 비교 C19) */
@@ -170,6 +216,28 @@ public class SuccessMetricsService {
     public record FeeTotal(String month, long amount) {
     }
 
-    public record Metrics(Acceptance acceptance, RevisitSummary revisit, FeeTotal referralFee) {
+    /** @param cancellation 권역 전체 예약 · 취소(전체 기간, A-01) */
+    public record Metrics(Acceptance acceptance, RevisitSummary revisit, FeeTotal referralFee, Reservations cancellation) {
+    }
+
+    /** 사유별 취소율. 분모는 전체 취소율과 같다 */
+    public record CancelRates(Double customerCanceled, Double storeRejected, Double autoCanceled) {
+    }
+
+    /** 사유별 취소 건수 */
+    public record CancelCounts(Long customerCanceled, Long storeRejected, Long autoCanceled) {
+    }
+
+    /**
+     * 예약 · 방문 · 취소(C18 권역 · C19 가게 · 사장님 분석이 같은 모양). 숨기면(belowMinimum) 숫자는 모두 null.
+     *
+     * @param total 모든 상태의 예약 수
+     * @param cancelRate 취소 ÷ (방문 + 취소). 분모가 0이면 null
+     */
+    public record Reservations(Long total, Long visited, Long canceled, Double cancelRate, CancelRates cancelRateByReason,
+            CancelCounts canceledByReason, boolean belowMinimum) {
+        static final Reservations EMPTY = new Reservations(0L, 0L, 0L, null, new CancelRates(null, null, null),
+                new CancelCounts(0L, 0L, 0L), false);
+        static final Reservations HIDDEN = new Reservations(null, null, null, null, null, null, true);
     }
 }
