@@ -22,7 +22,7 @@ function seedMyReports(accountId) {
 // CONTRACTS_API.md 「1」 방문 신고의 상인회 · 사장님 쪽 목. C24 계약 확정안(#334 댓글, 11-30) 모양:
 // 상태 received → owner_check_requested → (불인정) done · (인정) action_pending → (상인회 대리 처리, D25) done.
 // claimedAmount 없음. ownerEvidence · acceptedAmount(인정만) · actionCompletedAt · monthConfirmed(그 달 정산 확정 → 읽기 전용).
-// 정정 · 늦은 방문 처리는 상인회만 한다(C24 ①, D25 경로 — 계약 전이라 목에 없다). 손님 이름 · 연락처 · 손님 ID는 응답에 없다.
+// 정정 · 늦은 방문 처리는 상인회만 한다(C24 ①, D25 대리 처리 POST …/action). 손님 이름 · 연락처 · 손님 ID는 응답에 없다.
 // 메모리에만 있어서 새로고침하면 처음으로 돌아간다.
 
 const base = { ownerReply: null, ownerEvidence: null, ownerRepliedAt: null, acceptedAmount: null, handledAt: null, actionCompletedAt: null, monthConfirmed: false };
@@ -34,7 +34,13 @@ let reports = [
   { ...base, id: '4', type: 'not_processed', status: 'action_pending', result: 'valid', storeId: '3', storeName: '든든한 백반', reservationId: 'r-110', reservationNo: 'K7Q2M9XT', startAt: '2026-11-12T10:30:00Z', month: '2026-11', visitAmount: null, ownerReply: '그날 방문하셨는데 처리를 놓쳤어요.', ownerRepliedAt: '2026-11-14T02:00:00Z', acceptedAmount: 18000, createdAt: '2026-11-13T01:00:00Z', handledAt: '2026-11-15T01:00:00Z' },
   { ...base, id: '5', type: 'amount', status: 'done', result: 'valid', storeId: '3', storeName: '든든한 백반', reservationId: 'r-099', reservationNo: 'K7Q2M9XU', startAt: '2026-11-05T09:00:00Z', month: '2026-11', visitAmount: 34000, ownerReply: '할인 전 금액을 잘못 넣었어요.', ownerRepliedAt: '2026-11-07T02:00:00Z', acceptedAmount: 34000, createdAt: '2026-11-06T01:00:00Z', handledAt: '2026-11-08T01:00:00Z', actionCompletedAt: '2026-11-08T03:00:00Z' },
 ];
+reports.push({ ...base, id: '6', type: 'amount', status: 'action_pending', result: 'valid', storeId: '8', storeName: '구름 디저트', reservationId: 'r-121', reservationNo: 'K7Q2M9XW', startAt: '2026-11-18T08:00:00Z', month: '2026-11', visitAmount: 52000, ownerReply: '세트 할인을 빼먹었어요.', ownerRepliedAt: '2026-11-20T02:00:00Z', acceptedAmount: 12000, createdAt: '2026-11-19T01:00:00Z', handledAt: '2026-11-21T01:00:00Z' });
 const STATUSES = ['received', 'owner_check_requested', 'action_pending', 'done'];
+
+// 대리 처리 목(D25): 소개로 온 예약인지 · 기금 부족을 보여 줄 예약. 수수료율은 목 기본값 4%
+const REFERRAL_FEE_RATE = 0.04;
+const FROM_RECOMMENDATION = new Set(['r-104', 'r-110', 'r-121']);
+const SHORT_FUND = new Set(['r-121']);
 
 function rejectNonAssociation() {
   return rejectAnonymous() ?? (getMockAccount().role === 'association' ? null : errorResponse(403, 'forbidden_role', '상인회만 볼 수 있어요.'));
@@ -153,5 +159,24 @@ export const visitReportHandlers = [
     if (body.result === 'invalid') return HttpResponse.json(update(found.id, { status: 'done', result: 'invalid', handledAt: now }));
     const sameAmount = found.type === 'amount' && body.acceptedAmount === found.visitAmount;
     return HttpResponse.json(update(found.id, { status: sameAmount ? 'done' : 'action_pending', result: 'valid', acceptedAmount: body.acceptedAmount, handledAt: now, actionCompletedAt: sameAmount ? now : null }));
+  }),
+
+  // POST …/{reportId}/action — 인정된 신고 대리 처리(D25). 본문 없음, 인정 금액으로 금액 정정 · 늦은 방문 처리 → done
+  http.post('/api/v1/association/visit-reports/:reportId/action', (info) => {
+    const blocked = rejectInvalidCsrf(info) ?? rejectNonAssociation();
+    if (blocked) return blocked;
+    const found = reports.find((report) => report.id === info.params.reportId);
+    if (!found) return errorResponse(404, 'not_found', '신고를 찾을 수 없어요.');
+    if (found.status !== 'action_pending' || found.monthConfirmed) return errorResponse(409, 'conflict', '처리를 기다리는 인정된 신고가 아니에요.');
+    const before = found.type === 'amount' ? found.visitAmount : null;
+    const after = found.acceptedAmount;
+    const fee = (amount) => (FROM_RECOMMENDATION.has(found.reservationId) ? Math.floor(amount * REFERRAL_FEE_RATE) : 0);
+    const feeDifference = found.type === 'amount' ? fee(after) - fee(before) : 0;
+    if (SHORT_FUND.has(found.reservationId) && feeDifference < 0) {
+      return errorResponse(409, 'insufficient_balance', '공동 기금이 모자라 줄어든 수수료를 가게에 돌려줄 수 없어요.');
+    }
+    const now = new Date().toISOString();
+    update(found.id, { status: 'done', actionCompletedAt: now, visitAmount: found.type === 'amount' ? after : found.visitAmount });
+    return HttpResponse.json({ reportId: found.id, reservationId: found.reservationId, type: found.type, status: 'done', beforeAmount: before, afterAmount: after, feeDifference, settlementMonth: found.month, actionCompletedAt: now });
   }),
 ];

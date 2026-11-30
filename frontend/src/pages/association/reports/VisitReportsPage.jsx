@@ -4,6 +4,7 @@ import { ApiError } from '@/api/client.js';
 import {
   ACCEPTED_AMOUNT_MAX,
   getAssociationVisitReports,
+  processVisitReportAction,
   recordVisitReportResult,
   requestOwnerCheck,
   VISIT_REPORT_RESULT_LABELS,
@@ -13,7 +14,7 @@ import {
 import Badge from '@/components/Badge/Badge.jsx';
 import Button from '@/components/Button/Button.jsx';
 import TextField from '@/components/TextField/TextField.jsx';
-import { formatDateTime, formatMonth, formatWon } from '@/pages/owner/settlement/settlementFormat.js';
+import { formatDateTime, formatMonth, formatSignedWon, formatWon } from '@/pages/owner/settlement/settlementFormat.js';
 import styles from '@/pages/association/coupons/AssociationCoupons.module.css';
 
 const PAGE_SIZE = 20;
@@ -31,7 +32,8 @@ const FILTERS = [
  * 신고 건마다 예약 정보만 보여 준다. 손님 이름 · 연락처는 응답에도 없다(FR-STL-08 #5).
  * B30(C24 계약 확정안, #334 댓글 11-30): 판정은 인정(인정 금액 필수) · 불인정. 인정되면 action_pending(정정 · 늦은 방문 처리 대기)이고,
  * 금액 신고를 지금 방문 금액 그대로 인정하면 바로 처리 완료. 그 달 정산이 확정되면(monthConfirmed) 읽기 전용.
- * 인정된 신고의 대리 처리(정정 · 늦은 방문 처리) 버튼은 D25(#335) 계약이 나오면 action_pending 카드에 더한다.
+ * 인정 · 처리 대기(action_pending) 신고는 상인회가 대리 처리한다(D25 POST …/action, 인정 금액으로 금액 정정 · 늦은 방문 처리).
+ * 신고 없음 · 불인정 예약에는 처리 버튼이 없다(카드 자체가 action_pending일 때만). 실패(기금 부족 등)는 카드에 남기고 다시 처리할 수 있다.
  */
 export default function VisitReportsPage() {
   const [filter, setFilter] = useState(null);
@@ -247,12 +249,7 @@ function ReportCard({ report, onChanged }) {
         )}
       </dl>
 
-      {report.status === 'action_pending' && (
-        <p className={styles.warning}>
-          인정 금액 {formatWon(report.acceptedAmount ?? 0)}으로 {actionDone} 끝나야 처리 완료돼요. 그 전에는 {formatMonth(report.month)} 정산을 확정할 수 없어요.
-          {report.type === 'not_processed' && ' 늦은 방문 처리 때 적용 취소됐던 쿠폰은 다시 예약에 적용돼요.'}
-        </p>
-      )}
+      {report.status === 'action_pending' && !readOnly && <ActionPanel report={report} label={label} action={action} actionDone={actionDone} onChanged={onChanged} />}
       {report.status === 'done' && report.result === 'valid' && (
         <p className={styles.hint}>
           {action}까지 끝났어요{report.actionCompletedAt ? `(${formatDateTime(report.actionCompletedAt)})` : ''}. {formatMonth(report.month)} 정산에 반영돼요.
@@ -314,5 +311,79 @@ function ReportCard({ report, onChanged }) {
           </div>
         ))}
     </article>
+  );
+}
+
+/**
+ * 인정된 신고 대리 처리(D25): 확인 단계 → 처리. 성공하면 처리 결과(바뀐 금액 · 수수료 차액 · 정산 달)를 알리고 목록을 다시 읽는다.
+ * 실패는 카드에 남긴다: 기금 부족(insufficient_balance)은 아무것도 반영되지 않아 그대로 다시 처리할 수 있고,
+ * 이미 처리됐거나 상태가 바뀐 경우(conflict · not_found)는 목록을 다시 읽는다. 연타로 두 번 보내지 않는다.
+ */
+function ActionPanel({ report, label, action, actionDone, onChanged }) {
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState(null);
+  const amount = formatWon(report.acceptedAmount ?? 0);
+
+  async function run() {
+    if (busy) return;
+    setBusy(true);
+    setFailure(null);
+    try {
+      const result = await processVisitReportAction(report.id);
+      const change =
+        result.type === 'amount'
+          ? result.beforeAmount === result.afterAmount
+            ? `금액 ${formatWon(result.afterAmount)} 그대로(정정 없음)`
+            : `금액 ${formatWon(result.beforeAmount)} → ${formatWon(result.afterAmount)}`
+          : `방문 금액 ${formatWon(result.afterAmount)}으로 늦은 방문 처리`;
+      const fee = result.feeDifference === 0 ? '수수료 차액 없음' : `수수료 차액 ${formatSignedWon(result.feeDifference)}`;
+      onChanged(`${label} 신고 처리를 마쳤어요 · ${change} · ${fee} · ${formatMonth(result.settlementMonth)} 정산에 반영돼요.`);
+    } catch (caught) {
+      if (caught instanceof ApiError && caught.code === 'insufficient_balance') {
+        setFailure(`처리하지 못했어요. ${caught.message} 아무것도 바뀌지 않았고, 기금을 채운 뒤 다시 처리할 수 있어요.`);
+      } else if (caught instanceof ApiError && (caught.code === 'conflict' || caught.code === 'not_found')) {
+        onChanged(`${label} 신고는 이미 처리됐거나 바뀌었어요(${caught.message}). 목록을 다시 불러왔어요.`);
+        return;
+      } else {
+        setFailure(`처리하지 못했어요. ${caught instanceof ApiError ? caught.message : '잠시 뒤 다시 시도해 주세요.'}`);
+      }
+      setConfirming(false);
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className={styles.confirmBox}>
+      <p className={styles.warning}>
+        인정 금액 {amount}으로 {actionDone} 끝나야 처리 완료돼요. 그 전에는 {formatMonth(report.month)} 정산을 확정할 수 없어요.
+        {report.type === 'not_processed' && ' 늦은 방문 처리 때 적용 취소됐던 쿠폰은 다시 예약에 적용돼요.'}
+      </p>
+      {failure && (
+        <p className={styles.error} role="alert">
+          {failure}
+        </p>
+      )}
+      {confirming ? (
+        <>
+          <p>
+            {report.type === 'amount'
+              ? `방문 금액을 ${formatWon(report.visitAmount ?? 0)}에서 ${amount}으로 정정할까요? 원래 기록은 두고 정정 기록과 수수료 차액이 ${formatMonth(report.month)} 정산에 더해져요.`
+              : `자동 취소된 예약을 방문 금액 ${amount}으로 늦은 방문 처리할까요? ${formatMonth(report.month)} 정산에 들어가요.`}{' '}
+            되돌릴 수 없어요.
+          </p>
+          <div className={styles.actions}>
+            <Button variant="secondary" onClick={() => setConfirming(false)} disabled={busy}>
+              돌아가기
+            </Button>
+            <Button onClick={run} disabled={busy}>
+              {busy ? '처리 중' : `${action} 하기`}
+            </Button>
+          </div>
+        </>
+      ) : (
+        <Button onClick={() => setConfirming(true)}>{failure ? `${action} 다시 하기` : `${action} 하기`}</Button>
+      )}
+    </div>
   );
 }

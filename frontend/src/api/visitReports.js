@@ -63,6 +63,16 @@ export function recordVisitReportResult(reportId, result, acceptedAmount) {
 /** 인정 금액 범위(C24) */
 export const ACCEPTED_AMOUNT_MAX = 10_000_000;
 
+/**
+ * 인정된 신고 대리 처리(D25, 상인회): action_pending인 신고를 판정 때 남긴 인정 금액으로 처리한다. 본문 없음.
+ * 금액 신고 → 금액 정정(같은 금액이면 정정 없이 완료), 미처리 신고 → 늦은 방문 처리. 성공하면 신고가 done.
+ * 실패: conflict(조치 대기가 아님 · 예약 상태가 맞지 않음 · 그 달 정산 확정됨), insufficient_balance(기금 부족 — 아무것도 반영되지 않고 action_pending에 남아 다시 처리 가능).
+ * @returns {Promise<{ reportId, reservationId, type, status, beforeAmount: number | null, afterAmount: number, feeDifference: number, settlementMonth: string, actionCompletedAt: string }>}
+ */
+export function processVisitReportAction(reportId) {
+  return api.post(`/api/v1/association/visit-reports/${encodeURIComponent(reportId)}/action`);
+}
+
 // ── 사장님 쪽(B29 → B30): 확인 요청 받은 신고 · 답변과 근거(C24). 정정 · 늦은 방문 처리는 이제 상인회만 한다(C24 ①, D25) ──
 
 /** 내 가게 신고(사장님). 확인 요청을 받은 신고(확인 요청 · 인정 처리 대기 · 처리 완료)만, 최근 것부터, 공통 페이지 */
