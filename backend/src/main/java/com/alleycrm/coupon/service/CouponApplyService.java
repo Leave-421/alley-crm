@@ -150,11 +150,13 @@ public class CouponApplyService {
         return coupon.getTargetStoreId() != null && coupon.getTargetStoreId() == storeId;
     }
 
+    /** 혜택은 행사 값, 상태 · 사용 시각은 저장된 쿠폰 값 그대로(가게 쿠폰 · 상인회 쿠폰 같은 모양, 3.6 S-1). */
     private AppliedCoupon toApplied(Coupon coupon) {
         if (coupon.getIssuerKind() == CouponIssuer.ASSOCIATION) {
             AssociationCouponEvent event = associationEventOf(coupon);
             return new AppliedCoupon(String.valueOf(coupon.getId()), event.getBenefitType().code(),
-                    event.getDiscountAmount(), event.getDiscountPercent(), event.getMaxDiscountAmount(), null);
+                    event.getDiscountAmount(), event.getDiscountPercent(), event.getMaxDiscountAmount(), null,
+                    coupon.getStatus().code(), coupon.getUsedAt());
         }
         CouponPolicy event = events.findById(coupon.getCouponPolicyId())
                 .orElseThrow(() -> new IllegalStateException("쿠폰의 행사가 없다: " + coupon.getCouponPolicyId()));
@@ -164,7 +166,9 @@ public class CouponApplyService {
                 event.getDiscountAmount(),
                 event.getDiscountPercent(),
                 event.getMaxDiscountAmount(),
-                event.getServiceName());
+                event.getServiceName(),
+                coupon.getStatus().code(),
+                coupon.getUsedAt());
     }
 
     private AssociationCouponEvent associationEventOf(Coupon coupon) {

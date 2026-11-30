@@ -34,6 +34,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * 쿠폰 상세 · 다운로드 API(CONTRACTS_API 3.4, FR-CPN-03 · 04 · 10). 계정은 DB에 넣고 실제 로그인 흐름으로 세션을 받는다.
+ * 다운로드는 대상 가게 {@code storeId}로만 받고 추천 출처를 남기지 않는다(E23 #361).
  * 쿠폰 상세를 로그인 없이 여는 보안 설정은 C(3.4 K-1) 뒤라, 여기서는 로그인한 요청으로 확인한다.
  * 동시 요청 검증은 E9(#106).
  */
@@ -160,11 +161,10 @@ class CouponOfferApiTest {
     // ---- 다운로드 ----
 
     @Test
-    void 다운로드하면_201이고_출처와_만료_시각을_저장한다_FR_CPN_10_1() throws Exception {
-        long exposure = exposure(visitorId, storeA, storeB);
+    void 다운로드하면_201이고_만료_시각을_저장하며_추천_출처는_비운다_FR_CPN_10_E23() throws Exception {
         LocalDateTime before = now();
 
-        mvc.perform(download(exposure).session(member))
+        mvc.perform(download(storeB).session(member))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.couponId").isString())
                 .andExpect(jsonPath("$.eventId").value(String.valueOf(eventB)))
@@ -180,8 +180,8 @@ class CouponOfferApiTest {
         Map<String, Object> saved = jdbc.queryForMap("SELECT * FROM coupon WHERE customer_id = ?", customerId);
         assertThat(saved.get("coupon_policy_id")).isEqualTo(eventB);
         assertThat(saved.get("target_store_id")).isEqualTo(storeB);
-        assertThat(saved.get("source_base_store_id")).isEqualTo(storeA);
-        assertThat(saved.get("source_exposure_id")).isEqualTo(exposure);
+        assertThat(saved.get("source_base_store_id")).isNull();
+        assertThat(saved.get("source_exposure_id")).isNull();
         assertThat(saved.get("status")).isEqualTo("downloaded");
         LocalDateTime downloadedAt = jdbc.queryForObject(
                 "SELECT downloaded_at FROM coupon WHERE customer_id = ?", LocalDateTime.class, customerId);
@@ -194,11 +194,11 @@ class CouponOfferApiTest {
 
     @Test
     void 받은_뒤_다시_받으면_409이고_상세는_30일_대기와_다음_가능일을_준다_FR_CPN_04_1() throws Exception {
-        mvc.perform(download(exposure(visitorId, storeA, storeB)).session(member)).andExpect(status().isCreated());
+        mvc.perform(download(storeB).session(member)).andExpect(status().isCreated());
         LocalDateTime downloadedAt = jdbc.queryForObject(
                 "SELECT downloaded_at FROM coupon WHERE customer_id = ?", LocalDateTime.class, customerId);
 
-        mvc.perform(download(exposure(visitorId, storeA, storeB)).session(member))
+        mvc.perform(download(storeB).session(member))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.error.code").value("conflict"));
         // 거절 때 발급 수가 되돌아가는지는 테스트 트랜잭션 없이 CouponDownloadCommitTest가 본다
@@ -217,20 +217,21 @@ class CouponOfferApiTest {
     }
 
     @Test
-    void 다른_기준_가게에서_추천받아도_같은_행사면_제한을_공유하고_출처는_그대로_FR_CPN_04_2_FR_CPN_10_2() throws Exception {
-        mvc.perform(download(exposure(visitorId, storeA, storeB)).session(member)).andExpect(status().isCreated());
+    void 추천_카드에서_노출과_함께_보내도_같은_행사면_제한을_공유하고_출처는_비어_있다_FR_CPN_04_2() throws Exception {
+        mvc.perform(downloadFrom(storeB, exposure(visitorId, storeA, storeB)).session(member)).andExpect(status().isCreated());
 
-        mvc.perform(download(exposure(visitorId, storeC, storeB)).session(member))
+        mvc.perform(downloadFrom(storeB, exposure(visitorId, storeC, storeB)).session(member))
                 .andExpect(status().isConflict());
-        assertThat(jdbc.queryForObject("SELECT source_base_store_id FROM coupon WHERE customer_id = ?",
-                Long.class, customerId)).isEqualTo(storeA);
+        assertThat(couponCount()).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM coupon WHERE customer_id = ? AND (source_base_store_id IS NOT NULL "
+                + "OR source_exposure_id IS NOT NULL)", Integer.class, customerId)).isZero();
     }
 
     @Test
     void 받은_지_31일이어도_미사용_적용_쿠폰이_있으면_409_FR_CPN_04_3() throws Exception {
         pastCoupon(eventB, storeB, now().minusDays(31), "applied");
 
-        mvc.perform(download(exposure(visitorId, storeA, storeB)).session(member))
+        mvc.perform(download(storeB).session(member))
                 .andExpect(status().isConflict());
         assertThat(couponCount()).isEqualTo(1);
         mvc.perform(get("/api/v1/coupon-offers/" + storeB).session(member))
@@ -242,7 +243,7 @@ class CouponOfferApiTest {
     void 받은_지_31일이고_만료됐으면_다시_받는다_FR_CPN_04_4() throws Exception {
         pastCoupon(eventB, storeB, now().minusDays(31), "expired");
 
-        mvc.perform(download(exposure(visitorId, storeA, storeB)).session(member))
+        mvc.perform(download(storeB).session(member))
                 .andExpect(status().isCreated());
     }
 
@@ -251,13 +252,12 @@ class CouponOfferApiTest {
         pastCoupon(eventB, storeB, now().minusDays(10), "downloaded");
         jdbc.update("UPDATE store SET business_status = 'paused', business_status_changed_at = ? WHERE id = ?",
                 now().minusDays(3), storeB);
-        long exposure = exposure(visitorId, storeA, storeB);
 
-        mvc.perform(download(exposure).session(member)).andExpect(status().isConflict());
+        mvc.perform(download(storeB).session(member)).andExpect(status().isConflict());
 
         jdbc.update("UPDATE store SET business_status = 'open', business_status_changed_at = ? WHERE id = ?",
                 now().minusDays(1), storeB);
-        mvc.perform(download(exposure).session(member)).andExpect(status().isCreated());
+        mvc.perform(download(storeB).session(member)).andExpect(status().isCreated());
     }
 
     @Test
@@ -267,7 +267,7 @@ class CouponOfferApiTest {
         jdbc.update("UPDATE coupon_policy SET stopped_at = UTC_TIMESTAMP(6) WHERE id = ?", eventB);
         long newEvent = fixedEvent(storeB, 10, 0, 7);
 
-        mvc.perform(download(exposure(visitorId, storeA, storeB)).session(member))
+        mvc.perform(download(storeB).session(member))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.eventId").value(String.valueOf(newEvent)));
         mvc.perform(get("/api/v1/coupon-offers/" + storeB).session(member))
@@ -278,58 +278,49 @@ class CouponOfferApiTest {
     void 같은_행사_쿠폰이_만료돼도_30일_안이면_409_FR_CPN_04_7() throws Exception {
         pastCoupon(eventB, storeB, now().minusDays(10), "expired");
 
-        mvc.perform(download(exposure(visitorId, storeA, storeB)).session(member))
+        mvc.perform(download(storeB).session(member))
                 .andExpect(status().isConflict());
     }
 
     @Test
     void 행사가_없거나_중단됐거나_다_나갔거나_가게가_영업_중이_아니면_409() throws Exception {
-        long exposureToA = exposure(visitorId, storeB, storeA);
-        mvc.perform(download(exposureToA).session(member)).andExpect(status().isConflict());
+        mvc.perform(download(storeA).session(member)).andExpect(status().isConflict());
 
         long soldOut = fixedEvent(storeC, 1, 1, 7);
-        mvc.perform(download(exposure(visitorId, storeA, storeC)).session(member)).andExpect(status().isConflict());
+        mvc.perform(download(storeC).session(member)).andExpect(status().isConflict());
         assertThat(issuedCount(soldOut)).isEqualTo(1);
 
         jdbc.update("UPDATE store SET business_status = 'closed' WHERE id = ?", storeB);
-        mvc.perform(download(exposure(visitorId, storeA, storeB)).session(member)).andExpect(status().isConflict());
+        mvc.perform(download(storeB).session(member)).andExpect(status().isConflict());
         jdbc.update("UPDATE store SET business_status = 'open' WHERE id = ?", storeB);
 
         jdbc.update("UPDATE coupon_policy SET stopped_at = UTC_TIMESTAMP(6) WHERE id = ?", eventB);
-        mvc.perform(download(exposure(visitorId, storeA, storeB)).session(member)).andExpect(status().isConflict());
+        mvc.perform(download(storeB).session(member)).andExpect(status().isConflict());
         assertThat(couponCount()).isZero();
     }
 
     @Test
-    void 이_회원에_이어진_방문자의_노출은_다른_브라우저에서도_받는다() throws Exception {
+    void 예전_요청처럼_노출_ID만_보내면_내_노출이어도_400이고_발급하지_않는다_E23() throws Exception {
         long linked = insert("INSERT INTO visitor (anon_id, customer_id, linked_at) VALUES ('"
                 + UUID.randomUUID() + "', " + customerId + ", UTC_TIMESTAMP(6))");
-
-        mvc.perform(post("/api/v1/coupons").session(member).with(csrf())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"exposureId\":\"" + exposure(linked, storeA, storeB) + "\"}"))
-                .andExpect(status().isCreated());
-    }
-
-    @Test
-    void 다른_사람의_노출이나_없는_노출이면_404이고_발급_수가_그대로() throws Exception {
         long strangerVisitor = insert("INSERT INTO visitor (anon_id) VALUES ('" + UUID.randomUUID() + "')");
-        long strangers = exposure(strangerVisitor, storeA, storeB);
 
-        for (long exposure : new long[] {strangers, 999999999L}) {
-            mvc.perform(download(exposure).session(member))
-                    .andExpect(status().isNotFound())
-                    .andExpect(jsonPath("$.error.code").value("not_found"));
+        for (long exposure : new long[] {exposure(visitorId, storeA, storeB), exposure(linked, storeA, storeB),
+                exposure(strangerVisitor, storeA, storeB), 999999999L}) {
+            mvc.perform(post("/api/v1/coupons").session(member).with(csrf(browser))
+                            .contentType(MediaType.APPLICATION_JSON).content("{\"exposureId\":\"" + exposure + "\"}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.error.code").value("invalid"));
         }
         assertThat(issuedCount(eventB)).isZero();
+        assertThat(couponCount()).isZero();
     }
 
     @Test
     void 대상_가게가_손님에게_보이지_않으면_404() throws Exception {
-        long exposure = exposure(visitorId, storeA, storeB);
         jdbc.update("UPDATE store SET join_status = 'withdrawn' WHERE id = ?", storeB);
 
-        mvc.perform(download(exposure).session(member)).andExpect(status().isNotFound());
+        mvc.perform(download(storeB).session(member)).andExpect(status().isNotFound());
     }
 
     @Test
@@ -344,16 +335,15 @@ class CouponOfferApiTest {
 
     @Test
     void 로그인하지_않으면_401_FR_CPN_03_1() throws Exception {
-        mvc.perform(download(exposure(visitorId, storeA, storeB)))
+        mvc.perform(download(storeB))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.error.code").value("unauthorized"));
     }
 
     @Test
     void 사장님과_상인회는_다운로드할_수_없다_403() throws Exception {
-        long exposure = exposure(visitorId, storeA, storeB);
         for (MockHttpSession session : new MockHttpSession[] {owner, association}) {
-            mvc.perform(download(exposure).session(session))
+            mvc.perform(download(storeB).session(session))
                     .andExpect(status().isForbidden())
                     .andExpect(jsonPath("$.error.code").value("forbidden_role"));
         }
@@ -396,10 +386,10 @@ class CouponOfferApiTest {
     }
 
     @Test
-    void 일반_발급과_추천_경유는_같은_행사_제한을_함께_쓴다_FR_CPN_03_4() throws Exception {
+    void 일반_가게_화면과_추천_카드는_같은_행사_제한을_함께_쓴다_FR_CPN_03_4() throws Exception {
         mvc.perform(downloadFrom(storeB, null).session(member)).andExpect(status().isCreated());
 
-        mvc.perform(download(exposure(visitorId, storeA, storeB)).session(member))
+        mvc.perform(downloadFrom(storeB, exposure(visitorId, storeA, storeB)).session(member))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.error.code").value("conflict"));
         mvc.perform(downloadFrom(storeB, null).session(member)).andExpect(status().isConflict());
@@ -409,18 +399,32 @@ class CouponOfferApiTest {
     }
 
     @Test
-    void 가게_ID와_노출을_함께_보내면_추천_출처를_기록한다() throws Exception {
+    void 가게_ID와_맞는_내_노출을_함께_보내도_노출은_읽지_않고_출처_없이_발급한다_E23() throws Exception {
         long exposure = exposure(visitorId, storeA, storeB);
+        int exposuresBefore = exposureCount();
 
-        mvc.perform(downloadFrom(storeB, exposure).session(member)).andExpect(status().isCreated());
+        mvc.perform(downloadFrom(storeB, exposure).session(member))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.storeId").value(String.valueOf(storeB)));
 
         Map<String, Object> saved = jdbc.queryForMap("SELECT * FROM coupon WHERE customer_id = ?", customerId);
-        assertThat(saved.get("source_base_store_id")).isEqualTo(storeA);
-        assertThat(saved.get("source_exposure_id")).isEqualTo(exposure);
+        assertThat(saved.get("source_base_store_id")).isNull();
+        assertThat(saved.get("source_exposure_id")).isNull();
+        assertThat(exposureCount()).isEqualTo(exposuresBefore);
     }
 
     @Test
-    void 가게_ID가_맞으면_노출이_다른_가게거나_남의_것이거나_없어도_출처_없이_발급한다_FR_CPN_03_5() throws Exception {
+    void 함께_온_노출_ID는_형식이_틀려도_읽지_않는다_E23() throws Exception {
+        for (String exposureId : new String[] {"\"x\"", "\"0\"", "null", "12", "{}"}) {
+            jdbc.update("DELETE FROM coupon WHERE customer_id = ?", customerId);
+            mvc.perform(post("/api/v1/coupons").session(member).with(csrf(browser)).contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"storeId\":\"" + storeB + "\",\"exposureId\":" + exposureId + "}"))
+                    .andExpect(status().isCreated());
+        }
+    }
+
+    @Test
+    void 가게_ID가_맞으면_노출이_다른_가게거나_남의_것이거나_없어도_출처_없이_발급한다() throws Exception {
         long strangerVisitor = insert("INSERT INTO visitor (anon_id) VALUES ('" + UUID.randomUUID() + "')");
         long eventC = fixedEvent(storeC, 10, 0, 7);
         long eventA = fixedEvent(storeA, 10, 0, 7);
@@ -481,9 +485,9 @@ class CouponOfferApiTest {
     }
 
     @Test
-    void 가게_ID와_노출이_모두_없거나_숫자가_아니면_400_invalid() throws Exception {
+    void 가게_ID가_없거나_숫자_ID가_아니면_400_invalid() throws Exception {
         for (String body : new String[] {"{}", "{\"exposureId\":\"abc\"}", "{\"exposureId\":\"0\"}", "",
-                "{\"storeId\":\"abc\"}", "{\"storeId\":\"0\"}", "{\"storeId\":\"" + storeB + "\",\"exposureId\":\"x\"}"}) {
+                "{\"storeId\":\"abc\"}", "{\"storeId\":\"0\"}", "{\"storeId\":null}", "{\"storeId\":\"\"}"}) {
             mvc.perform(post("/api/v1/coupons").session(member).with(csrf(browser))
                             .contentType(MediaType.APPLICATION_JSON).content(body))
                     .andExpect(status().isBadRequest())
@@ -495,14 +499,14 @@ class CouponOfferApiTest {
     void CSRF_토큰이_없으면_403_csrf_invalid() throws Exception {
         mvc.perform(post("/api/v1/coupons").session(member).cookie(browser)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"exposureId\":\"" + exposure(visitorId, storeA, storeB) + "\"}"))
+                        .content("{\"storeId\":\"" + storeB + "\"}"))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.error.code").value("csrf_invalid"));
     }
 
     // ---- 준비 ----
 
-    /** 이 브라우저(방문자 쿠키)에서 가게 ID와 (있으면) 노출 ID로 다운로드. 세션은 부르는 쪽이 붙인다. */
+    /** 이 브라우저(방문자 쿠키)에서 가게 ID와 (있으면, 예전 추천 카드처럼) 노출 ID로 다운로드. 세션은 부르는 쪽이 붙인다. */
     private MockHttpServletRequestBuilder downloadFrom(long storeId, Long exposureId) throws Exception {
         String body = exposureId == null
                 ? "{\"storeId\":\"" + storeId + "\"}"
@@ -520,11 +524,9 @@ class CouponOfferApiTest {
         return jdbc.queryForObject("SELECT COUNT(*) FROM recommendation_exposure", Integer.class);
     }
 
-    /** 이 브라우저(방문자 쿠키)에서 노출 ID로 다운로드(11-29 이전 요청 모양). 세션은 부르는 쪽이 붙인다. */
-    private MockHttpServletRequestBuilder download(long exposureId) throws Exception {
-        return post("/api/v1/coupons").with(csrf(browser))
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"exposureId\":\"" + exposureId + "\"}");
+    /** 이 브라우저(방문자 쿠키)에서 가게 ID로 다운로드. 세션은 부르는 쪽이 붙인다. */
+    private MockHttpServletRequestBuilder download(long storeId) throws Exception {
+        return downloadFrom(storeId, null);
     }
 
     private long store(String name, String joinStatus) {

@@ -58,6 +58,9 @@ class AssociationCouponApplyApiTest {
     JdbcTemplate jdbc;
 
     @Autowired
+    jakarta.persistence.EntityManager entityManager;
+
+    @Autowired
     ObjectMapper json;
 
     @Autowired
@@ -137,6 +140,8 @@ class AssociationCouponApplyApiTest {
                 .andExpect(jsonPath("$.coupon.couponId").value(id(associationCoupon)))
                 .andExpect(jsonPath("$.coupon.benefitType").value("fixed_discount"))
                 .andExpect(jsonPath("$.coupon.discountAmount").value(5000))
+                .andExpect(jsonPath("$.coupon.status").value("applied"))
+                .andExpect(jsonPath("$.coupon.usedAt").value(org.hamcrest.Matchers.nullValue()))
                 .andReturn().getResponse().getContentAsString()).get("id").asString();
 
         assertThat(statusOf(associationCoupon)).isEqualTo("applied");
@@ -144,6 +149,17 @@ class AssociationCouponApplyApiTest {
         AppliedCoupon applied = applyService.appliedCouponFor(Long.parseLong(reservationId));
         assertThat(applied.couponId()).isEqualTo(id(associationCoupon));
         assertThat(applied.serviceName()).isNull();
+        assertThat(applied.status()).isEqualTo("applied");
+        assertThat(applied.usedAt()).isNull();
+        // 상인회 쿠폰도 가게 쿠폰과 같게, 저장된 사용 완료 상태 · 시각을 그대로 준다(3.6 S-1)
+        java.time.Instant usedAt = java.time.Instant.parse("2026-11-28T10:30:00Z");
+        jdbc.update("UPDATE coupon SET status = 'used', used_at = ? WHERE id = ?",
+                java.time.LocalDateTime.ofInstant(usedAt, java.time.ZoneOffset.UTC), Long.parseLong(id(associationCoupon)));
+        entityManager.clear(); // 같은 테스트 트랜잭션에서 SQL로 바꾼 값을 다시 읽는다
+        AppliedCoupon used = applyService.appliedCouponFor(Long.parseLong(reservationId));
+        assertThat(used.status()).isEqualTo("used");
+        assertThat(used.usedAt()).isEqualTo(usedAt);
+        assertThat(used.discountAmount()).isEqualTo(5000);
     }
 
     @Test

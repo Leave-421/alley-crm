@@ -13,6 +13,7 @@ import com.alleycrm.common.TestCsrf;
 import com.alleycrm.setting.SettingKey;
 import com.alleycrm.setting.SettingService;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import org.hamcrest.Matchers;
@@ -152,6 +153,29 @@ class CourseProposalApiTest {
     }
 
     @Test
+    void 정식_제안도_방문_기반을_먼저_유형_안_순위로_묶는다_E22() throws Exception {
+        long noodle = store("골목 국수", "restaurant", 80);
+        for (int i = 0; i < 10; i++) { // 손님 10명이 같은 날 기준 가게 → 달빛 포차: 달빛 포차만 방문 데이터 기반
+            long customer = insert("INSERT INTO customer (type) VALUES ('member')");
+            reservation(customer, base, LocalDateTime.of(2026, 10, 2, 3, 0), "visited");
+            reservation(customer, pub, LocalDateTime.of(2026, 10, 2, 5, 0), "visited");
+        }
+
+        proposals(member, baseReservation, 0)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.pageCount").value(2))
+                .andExpect(jsonPath("$.items[*].badge").value(Matchers.contains("visit_data", "local_popular", "local_popular")))
+                .andExpect(jsonPath("$.items[0].store.id").value(String.valueOf(pub)))
+                .andExpect(jsonPath("$.items[*].rank").value(Matchers.contains(1, 1, 2)));
+        List<String> cycle = new ArrayList<>(storeIds(proposals(member, baseReservation, 0)));
+        cycle.addAll(storeIds(proposals(member, baseReservation, 1)
+                .andExpect(jsonPath("$.items[*].badge").value(Matchers.contains("local_popular")))
+                .andExpect(jsonPath("$.items[*].rank").value(Matchers.contains(3)))));
+        assertThat(cycle).doesNotHaveDuplicates().containsExactlyInAnyOrder(String.valueOf(dessert), String.valueOf(pub),
+                String.valueOf(bookstore), String.valueOf(noodle));
+    }
+
+    @Test
     void 남의_예약이나_없는_예약은_404_값이_틀리면_400() throws Exception {
         long other = insert("INSERT INTO customer (type) VALUES ('member')");
         long othersReservation = reservation(other, base, BASE_START_UTC, "confirmed");
@@ -221,6 +245,27 @@ class CourseProposalApiTest {
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.error.code").value("csrf_invalid"));
         assertThat(count(baseReservation)).isZero();
+    }
+
+    @Test
+    void 탈퇴_신청_중인_가게는_새_제안에서_빠지고_이미_남은_제안은_그대로다() throws Exception {
+        record(member, baseReservation, List.of(pub)).andExpect(status().isOk()); // 신청 전 제안
+
+        jdbc.update("UPDATE store SET join_status = 'withdraw_requested' WHERE id = ?", pub);
+
+        assertThat(storeIds(proposals(member, baseReservation, 0).andExpect(status().isOk())))
+                .containsExactlyInAnyOrder(String.valueOf(dessert), String.valueOf(bookstore));
+        record(member, baseReservation, List.of(dessert, pub)).andExpect(status().isConflict());
+        assertThat(count(baseReservation)).isEqualTo(1); // 과거 제안(수락률 분모)은 지우지 않는다
+    }
+
+    @Test
+    void 기준_예약의_가게가_탈퇴_신청_중이어도_다른_가게를_제안한다() throws Exception {
+        jdbc.update("UPDATE store SET join_status = 'withdraw_requested' WHERE id = ?", base);
+
+        assertThat(storeIds(proposals(member, baseReservation, 0).andExpect(status().isOk())))
+                .containsExactlyInAnyOrder(String.valueOf(dessert), String.valueOf(pub), String.valueOf(bookstore));
+        record(member, baseReservation, List.of(dessert)).andExpect(status().isOk());
     }
 
     // ---- 준비 ----

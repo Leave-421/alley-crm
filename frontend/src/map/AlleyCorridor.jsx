@@ -59,9 +59,20 @@ export default function AlleyCorridor({
   sceneHeight,
   onDepthChange,
   onSelectStore,
+  spotlightIds = null,
+  filterCategories = [],
 }) {
   const scrollerRef = useRef(null);
   const zoom = selectedStoreId != null;
+  // Spotlight(FR-MAP-05): 밝힐 가게 밖(가게 없는 건물 포함)은 위치 · 클릭은 그대로 두고 밝기 · 채도만 낮춘다
+  const dimmed = (storeId) => spotlightIds !== null && !spotlightIds.includes(storeId);
+  // 업종 필터(FR-MAP-04): 고르지 않은 업종(가게 없는 건물 포함)은 채도만 낮춘다. Spotlight 중에는 Spotlight가 우선
+  const filteredOut = (store) => spotlightIds === null && filterCategories.length > 0 && !filterCategories.includes(store?.category);
+  const facadeClass = (store, base) => {
+    if (dimmed(store?.id)) return `${base} ${styles.dimmed}`;
+    if (filteredOut(store)) return `${base} ${styles.filteredOut}`;
+    return base;
+  };
   const worldScale = Math.max(1, sceneHeight / MOCKUP_SCENE_HEIGHT);
   const canvasWidth = sceneWidth / worldScale;
   // 장면이 목업보다 낮으면 캔버스를 위로 삐져나오게 두지 않고(브라우저가 3D를 지평선에서 잘라 그림),
@@ -250,7 +261,7 @@ export default function AlleyCorridor({
             {layers.facades.map((facade) => (
               <div
                 key={facade.key}
-                className={styles.facade}
+                className={facadeClass(facade.store, styles.facade)}
                 style={{ transform: facade.transform, display: facade.visible ? 'block' : 'none' }}
               >
                 <BuildingFace building={buildingOf(facade)} name={nameOf(facade)} width={FACADE_WIDTH} className={styles.facadeBody} />
@@ -271,7 +282,7 @@ export default function AlleyCorridor({
             {layers.signs.map((sign) => (
               <div
                 key={`sign-${sign.store.id}`}
-                className={styles.sign}
+                className={facadeClass(sign.store, styles.sign)}
                 style={{ transform: sign.transform, display: sign.visible ? 'block' : 'none' }}
               >
                 <span aria-hidden="true" className={styles.bracket} style={{ left: sign.side === 'L' ? -10 : 88, top: 9 }} />

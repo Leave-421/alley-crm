@@ -1,11 +1,10 @@
 package com.alleycrm.analytics;
 
-import static com.alleycrm.analytics.SuccessMetricsService.rate;
-
 import com.alleycrm.account.AccountPrincipal;
 import com.alleycrm.account.AccountRole;
 import com.alleycrm.analytics.SuccessMetricsService.Acceptance;
 import com.alleycrm.analytics.SuccessMetricsService.Rate;
+import com.alleycrm.analytics.SuccessMetricsService.Reservations;
 import com.alleycrm.setting.SettingKey;
 import com.alleycrm.setting.SettingService;
 import java.util.HashMap;
@@ -21,18 +20,6 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Service
 public class StorePerformanceService {
-
-    /** 취소율 분모는 결과가 정해진 예약(방문 + 취소). 신청 · 확정 중인 예약은 예약 수에만 든다 */
-    private static final String RESERVATIONS = """
-            SELECT r.store_id, COUNT(*) AS total, COUNT(DISTINCT r.customer_id) AS people,
-                   SUM(r.status = 'visited') AS visited, SUM(r.status = 'canceled') AS canceled,
-                   SUM(r.status = 'canceled' AND r.cancel_reason = 'customer_canceled') AS customer_canceled,
-                   SUM(r.status = 'canceled' AND r.cancel_reason = 'store_rejected') AS store_rejected,
-                   SUM(r.status = 'canceled' AND r.cancel_reason = 'auto_canceled') AS auto_canceled
-            FROM reservation r JOIN store s ON s.id = r.store_id
-            WHERE s.region_id = ?
-            GROUP BY r.store_id
-            """;
 
     /** 확정된 소개(referral_fee 한 행 = 예약 한 건). 낸 수수료는 받은 가게 기준, 금액 신고 정정 차액 포함 */
     private static final String REFERRALS = """
@@ -63,18 +50,7 @@ public class StorePerformanceService {
         long regionId = me.regionId();
         int revisitDays = settings.getInt(regionId, SettingKey.REVISIT_DAYS);
 
-        Map<String, Reservations> reservations = new HashMap<>();
-        jdbc.query(RESERVATIONS, rs -> {
-            long decided = rs.getLong("visited") + rs.getLong("canceled");
-            reservations.put(rs.getString("store_id"), MinimumGroup.mask(rs.getLong("total"), rs.getLong("people")).belowMinimum()
-                    ? Reservations.HIDDEN
-                    : new Reservations(rs.getLong("total"), rs.getLong("visited"), rs.getLong("canceled"),
-                            rate(rs.getLong("canceled"), decided),
-                            new CancelRates(rate(rs.getLong("customer_canceled"), decided),
-                                    rate(rs.getLong("store_rejected"), decided),
-                                    rate(rs.getLong("auto_canceled"), decided)),
-                            false));
-        }, regionId);
+        Map<String, Reservations> reservations = metrics.reservations("r.store_id", regionId, null, null, null, true);
         Map<String, Sent> sent = new HashMap<>();
         jdbc.query(REFERRALS.formatted("sender_store_id"), rs -> {
             MinimumGroup.Masked m = MinimumGroup.mask(rs.getLong("cnt"), rs.getLong("people"));
@@ -101,20 +77,6 @@ public class StorePerformanceService {
                     acceptance.getOrDefault(id, Acceptance.EMPTY));
         }, regionId);
         return new Performance(revisitDays, stores);
-    }
-
-    /** 사유별 취소율. 분모는 전체 취소율과 같다 */
-    public record CancelRates(Double customerCanceled, Double storeRejected, Double autoCanceled) {
-    }
-
-    /**
-     * @param total 모든 상태의 예약 수
-     * @param cancelRate 취소 ÷ (방문 + 취소). 분모가 0이면 null
-     */
-    public record Reservations(Long total, Long visited, Long canceled, Double cancelRate, CancelRates cancelRateByReason,
-            boolean belowMinimum) {
-        static final Reservations EMPTY = new Reservations(0L, 0L, 0L, null, new CancelRates(null, null, null), false);
-        static final Reservations HIDDEN = new Reservations(null, null, null, null, null, true);
     }
 
     /** @param count 이 가게 예약에서 만든 제안으로 확정된 소개 수 */

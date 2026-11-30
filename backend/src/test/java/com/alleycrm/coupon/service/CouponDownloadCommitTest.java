@@ -84,13 +84,12 @@ class CouponDownloadCommitTest {
 
     @Test
     void 받으면_커밋되고_다시_받으면_409이며_발급_수가_되돌아간다() {
-        service.download(account, null, exposure());
+        service.download(account, targetStore);
 
         assertThat(issuedCount()).isEqualTo(1);
         assertThat(couponCount()).isEqualTo(1);
 
-        long again = exposure();
-        assertThatThrownBy(() -> service.download(account, null, again))
+        assertThatThrownBy(() -> service.download(account, targetStore))
                 .isInstanceOfSatisfying(ApiException.class, e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.CONFLICT));
         assertThat(issuedCount()).isEqualTo(1);
         assertThat(couponCount()).isEqualTo(1);
@@ -99,15 +98,9 @@ class CouponDownloadCommitTest {
     @Test
     void 예약_화면의_사용_가능한_쿠폰은_읽기_전용_트랜잭션에서_잠그지_않고_읽는다() {
         // 테스트 트랜잭션 없이 부른다. 읽기 전용 트랜잭션에서 SELECT ... FOR UPDATE를 내면 500이었다(#261 회귀)
-        service.download(account, null, exposure());
+        service.download(account, targetStore);
 
         assertThat(applyService.usable(account, targetStore).items()).hasSize(1);
-    }
-
-    private long exposure() {
-        return insert("INSERT INTO recommendation_exposure (visitor_id, display_id, base_store_id, recommended_store_id, "
-                + "`rank`, page, badge, shown_at) VALUES (" + visitor + ", '" + UUID.randomUUID() + "', " + baseStore
-                + ", " + targetStore + ", 1, 0, 'visit_data', UTC_TIMESTAMP(6))");
     }
 
     private int issuedCount() {

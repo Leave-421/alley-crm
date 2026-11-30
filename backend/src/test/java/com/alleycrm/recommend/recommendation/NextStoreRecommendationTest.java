@@ -115,6 +115,35 @@ class NextStoreRecommendationTest {
     }
 
     @Test
+    void 남은_후보가_탈퇴_신청_중인_가게뿐이면_이벤트를_내지_않는다() {
+        long region = region();
+        long base = store(region, "기준 카페", "cafe");
+        long leaving = store(region, "탈퇴 신청 디저트", "dessert");
+        jdbc.update("UPDATE store SET join_status = 'withdraw_requested' WHERE id = ?", leaving);
+        long customer = insert("INSERT INTO customer (type) VALUES ('member')");
+        long reservation = reservation(base, customer);
+
+        listener.onRequested(new ReservationRequestedEvent(reservation, base, customer));
+
+        assertThat(events.stream(NextStoreRecommendedEvent.class)).isEmpty();
+    }
+
+    @Test
+    void 예약한_가게가_탈퇴_신청_중이어도_다른_후보가_있으면_이벤트를_낸다() {
+        long region = region();
+        long base = store(region, "기준 카페", "cafe");
+        store(region, "구름 디저트", "dessert");
+        jdbc.update("UPDATE store SET join_status = 'withdraw_requested' WHERE id = ?", base);
+        long customer = insert("INSERT INTO customer (type) VALUES ('member')");
+        long reservation = reservation(base, customer); // 신청 전에 받은 기존 예약
+
+        listener.onRequested(new ReservationRequestedEvent(reservation, base, customer));
+
+        assertThat(events.stream(NextStoreRecommendedEvent.class))
+                .containsExactly(new NextStoreRecommendedEvent(reservation, base, customer));
+    }
+
+    @Test
     void 계산할_수_없어도_예외를_밖으로_내지_않는다() {
         assertThatCode(() -> listener.onRequested(new ReservationRequestedEvent(999_999_999L, 1L, 1L)))
                 .doesNotThrowAnyException();

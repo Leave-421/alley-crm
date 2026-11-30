@@ -63,7 +63,7 @@ public class AssociationCouponEventService {
         AssociationCouponTerms terms = AssociationCouponTermsValidator.toTerms(request, now);
         if (terms.eligibleStoreScope() == EligibleStoreScope.SELECTED
                 && reader.approvedStoresInRegion(regionId, terms.storeIds()).size() != terms.storeIds().size()) {
-            throw new ApiException(ErrorCode.INVALID, "이 권역의 참여 가게만 고를 수 있습니다.");
+            throw new ApiException(ErrorCode.INVALID, "이 권역의 승인된 가게만 고를 수 있습니다(탈퇴 신청 중인 가게 제외).");
         }
         AssociationCouponEvent saved = events.saveAndFlush(AssociationCouponEvent.confirm(regionId, terms, now));
         long budget = budgets.reserve(saved.getId());

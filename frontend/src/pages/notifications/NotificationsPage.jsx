@@ -4,6 +4,7 @@ import { ApiError } from '@/api/client.js';
 import { getNotifications, markNotificationRead } from '@/api/notifications.js';
 import { useSession } from '@/auth/session.js';
 import { useStores } from '@/map/useStores.js';
+import AssociationCouponOffer from './AssociationCouponOffer.jsx';
 import { BADGE_TONES, describeNotification, formatNotificationTime } from './notificationText.js';
 import styles from './NotificationsPage.module.css';
 
@@ -67,7 +68,7 @@ export default function NotificationsPage({ guest = false }) {
   if (state.status === 'error' && state.error instanceof ApiError && state.error.status === 401) {
     return (
       <main className={styles.page}>
-        <section className={styles.card}>
+        <section className={`${styles.card} ${styles.box}`}>
           <p className={styles.title}>로그인하면 알림을 볼 수 있어요.</p>
           <p className={styles.cap}>
             <Link to="/login">로그인</Link> · 비회원 예약은 <Link to="/guest-reservation">비회원 예약 조회</Link>에서 확인해요.
@@ -109,6 +110,18 @@ export default function NotificationsPage({ guest = false }) {
               <div className={`${styles.cap} ${styles.time}`}>{formatNotificationTime(notification.createdAt)}</div>
             </>
           );
+          // 상인회 쿠폰 행사(회원): 알림 안에 행사 카드와 '받기'를 붙인다 — 버튼을 품어야 해서 링크 · 버튼 대신 상자
+          const offerEventId = !guest && notification.type === 'association_coupon_opened' ? notification.payload?.associationCouponEventId : null;
+          if (offerEventId) {
+            return (
+              <li key={notification.id}>
+                <div className={`${styles.card} ${styles.item} ${styles.itemStatic}`}>
+                  {body}
+                  <AssociationCouponOffer eventId={offerEventId} onClaimed={() => open(notification)} />
+                </div>
+              </li>
+            );
+          }
           return (
             <li key={notification.id}>
               {text.to ? (
