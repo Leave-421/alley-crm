@@ -4,6 +4,7 @@ import Badge from '@/components/Badge/Badge.jsx';
 import Button from '@/components/Button/Button.jsx';
 import { formatDayLabel, toDateKey } from '@/pages/owner/reservations/reservationFormat.js';
 import styles from '@/pages/association/coupons/AssociationCoupons.module.css';
+import CustomerTabs from './CustomerTabs.jsx';
 
 const PAGE_SIZE = 20;
 const FILTERS = [{ value: null, label: '전체' }, ...CUSTOMER_GRADES.map((grade) => ({ value: grade, label: CUSTOMER_GRADE_LABELS[grade] }))];
@@ -13,7 +14,7 @@ const GRADE_TONE = { new: 'requested', regular: 'confirmed', loyal: 'visited', a
  * O-04 고객 목록(B11). 기준: 07-screens O-04, FR-CUS-04 · 05 · 07, CONTRACTS_API.md C10.
  * 우리 가게 손님만, 등급 4단계(신규 · 일반 · 단골 · 이탈 위험) 필터. 등급은 서버가 우리 가게 방문 처리 횟수로 계산한다.
  * 다른 가게 정보는 '추천으로 왔는지'만 보여 준다(recommendedVisitCount). 이름은 가린 이름, 전화번호 · 다른 가게 방문은 없다.
- * 고객 카드(O-05, B12) · 세그먼트 분석(O-06, B13)으로 가는 길은 그 화면을 만들 때 더한다.
+ * 세그먼트 분석(O-06, B13)은 같은 화면의 탭이다. 고객 카드(O-05, B12)로 가는 길은 그 화면을 만들 때 더한다.
  */
 export default function CustomersPage() {
   const [grade, setGrade] = useState(null);
@@ -59,6 +60,7 @@ export default function CustomersPage() {
         <h1 className={styles.title}>고객 목록</h1>
         <p className={styles.lead}>우리 가게에 예약한 손님이에요. 등급은 우리 가게 방문 횟수로 정해지고, 다른 가게 방문은 보이지 않아요.</p>
       </header>
+      <CustomerTabs />
 
       <div className={styles.choices} role="group" aria-label="손님 등급">
         {FILTERS.map((item) => (

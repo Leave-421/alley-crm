@@ -1,0 +1,25 @@
+/* 고객 탭 안의 화면 탭(고객 목록 · 세그먼트 분석). 색만으로 나누지 않게 켜진 탭은 굵은 밑줄도 둔다(NFR-11) */
+.tabs {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid var(--color-gray-300);
+  margin-bottom: 16px;
+}
+
+.tab {
+  padding: 10px 14px;
+  color: var(--color-ink-500);
+  text-decoration: none;
+  border-bottom: 3px solid transparent;
+  margin-bottom: -1px;
+}
+
+.tab:hover {
+  color: var(--color-ink-900);
+}
+
+.active {
+  color: var(--color-ink-900);
+  font-weight: 700;
+  border-bottom-color: currentColor;
+}
