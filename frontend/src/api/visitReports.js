@@ -23,7 +23,11 @@ export function reportVisit(reservationId, type) {
   return api.post(`/api/v1/reservations/${encodeURIComponent(reservationId)}/visit-reports`, { type });
 }
 
-/** 내 신고(회원). 내 예약에서 reservationId로 맞춰 신고 여부 · 결과를 보인다. 최근 것부터 */
+/**
+ * 내 신고(회원). 내 예약에서 reservationId로 맞춰 신고 여부 · 결과를 보인다. 최근 것부터.
+ * C24: status received → owner_check_requested → action_pending(인정 · 조치 대기) → done(불인정은 바로 done),
+ * acceptedAmount(인정된 신고만, 아니면 null), monthConfirmed(그 달 정산 확정 → 읽기 전용). claimedAmount는 없다.
+ */
 export function getMyVisitReports() {
   return api.get('/api/v1/visit-reports/mine');
 }
@@ -33,6 +37,7 @@ export function myVisitReportStatusText(report) {
   if (report.status === 'done' && report.result === 'invalid') return '처리 완료 · 확인 결과 기록과 같았어요';
   if (report.status === 'done' && report.result === 'valid') return '처리 완료 · 신고가 인정돼 반영됐어요';
   if (report.status === 'received') return '접수 · 상인회가 확인할 거예요';
+  if (report.result === 'valid') return '처리 중 · 신고가 인정돼 반영을 기다리고 있어요'; // action_pending
   return '처리 중 · 상인회가 확인하고 있어요';
 }
 

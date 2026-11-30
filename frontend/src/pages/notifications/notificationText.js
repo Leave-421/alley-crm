@@ -66,6 +66,19 @@ function customerText(type, payload, stores) {
       return { badge: '상인회 쿠폰', tone: BADGE_TONES.COUPON, title: '상인회 쿠폰 행사가 열렸어요.', caption: '선착순이에요. 다 나가면 마감돼요.', to: null };
     case 'visit_amount_recorded':
       return visitAmountText(payload);
+    case 'visit_report_updated': {
+      // C24: 판정 · 조치 완료 때. 누르면 내 예약(G-04)의 그 예약으로
+      let title = '신고 처리 상태가 바뀌었어요.';
+      if (payload?.status === 'action_pending') title = '신고가 인정됐어요. 반영을 기다리고 있어요.';
+      else if (payload?.status === 'done' && payload?.result === 'valid') title = '신고가 인정돼 반영됐어요.';
+      else if (payload?.status === 'done' && payload?.result === 'invalid') title = '신고를 확인했어요. 기록과 같았어요.';
+      return {
+        badge: '신고',
+        title,
+        caption: '내 예약에서 처리 상태를 볼 수 있어요.',
+        to: payload?.reservationId ? `/reservations?focus=${encodeURIComponent(payload.reservationId)}` : '/reservations',
+      };
+    }
     default:
       return null;
   }

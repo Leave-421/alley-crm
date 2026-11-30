@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { Link } from 'react-router';
+import { useEffect, useRef, useState } from 'react';
+import { Link, useSearchParams } from 'react-router';
 import { ApiError } from '@/api/client.js';
 import { RECOMMENDATION_BADGE_LABELS } from '@/api/recommendations.js';
 import { CANCEL_REASON_LABELS, RESERVATION_STATUS_LABELS, cancelReservation, getMyReservations } from '@/api/reservations.js';
@@ -31,7 +31,8 @@ const isUpcoming = (reservation, nowMs) => isActive(reservation) && Date.parse(r
 export default function MyReservationsPage() {
   const { status, role } = useSession();
   const isMember = status === SESSION_STATUS.AUTHENTICATED && role === 'customer';
-  const [tab, setTab] = useState('upcoming');
+  const [chosenTab, setTab] = useState(null); // 손님이 고른 탭. 고르기 전에는 알림에서 연 예약(?focus=)이 있는 탭
+  const focusId = useSearchParams()[0].get('focus');
   const [mine, setMine] = useState(null); // { data } | { error }
   const [nowMs] = useState(() => Date.now());
   const [reloadCount, setReloadCount] = useState(0);
@@ -78,6 +79,8 @@ export default function MyReservationsPage() {
   // 묶음에 앞으로 갈 예약이 하나라도 있으면 '예정'(기준 예약이 취소돼도 다음 코스가 남아 있으면 예정에 보인다)
   const upcoming = groups.filter((group) => group.reservations.some((r) => isUpcoming(r, nowMs)));
   const past = groups.filter((group) => !upcoming.includes(group)).reverse(); // 지난 예약은 최근 것부터
+  const focusInPast = Boolean(focusId) && past.some((group) => group.reservations.some((r) => r.id === focusId));
+  const tab = chosenTab ?? (focusInPast ? 'past' : 'upcoming');
   const shown = tab === 'upcoming' ? upcoming : past;
 
   return (
@@ -122,6 +125,7 @@ export default function MyReservationsPage() {
           onChanged={reload}
           reports={reports}
           onReported={(report) => setReports((prev) => [report, ...prev])}
+          focusId={focusId}
         />
       ))}
     </main>
@@ -129,7 +133,7 @@ export default function MyReservationsPage() {
 }
 
 /** 한 묶음: 날짜 머리 + (코스면 '방문 코스 N곳') + 시간순 예약 */
-function ReservationGroup({ group, nowMs, onChanged, reports, onReported }) {
+function ReservationGroup({ group, nowMs, onChanged, reports, onReported, focusId }) {
   const first = group.reservations[0];
   const isCourse = Boolean(group.courseRootId);
   const root = isCourse ? group.reservations.find((r) => r.id === group.courseRootId) : null;
@@ -151,6 +155,7 @@ function ReservationGroup({ group, nowMs, onChanged, reports, onReported }) {
             onChanged={onChanged}
             reports={reports}
             onReported={onReported}
+            focused={reservation.id === focusId}
           />
           {reservation.id === group.courseRootId && rootCanceled && group.reservations.length > 1 && (
             <p className={styles.note}>{reservation.storeName} 예약이 취소돼도 다음 코스 예약은 그대로예요.</p>
@@ -172,7 +177,12 @@ function statusText(reservation, isRoot) {
 }
 
 /** 예약 한 건: 시각 · 가게 · 업종 · 인원 · 상태, 그리고 그 가게 다음에 많이 찾은 곳 */
-function ReservationCard({ reservation, isRoot, hasNextCourse, nowMs, onChanged, reports, onReported }) {
+function ReservationCard({ reservation, isRoot, hasNextCourse, nowMs, onChanged, reports, onReported, focused }) {
+  const cardRef = useRef(null);
+  // 알림에서 연 예약(?focus=)으로 한 번 스크롤
+  useEffect(() => {
+    if (focused) cardRef.current?.scrollIntoView({ block: 'center' });
+  }, [focused]);
   const { stores } = useStores(); // 업종 표시용(가게 이름은 응답의 storeName)
   const store = stores.find((item) => item.id === reservation.storeId);
   const upcoming = isUpcoming(reservation, nowMs);
@@ -180,7 +190,7 @@ function ReservationCard({ reservation, isRoot, hasNextCourse, nowMs, onChanged,
     .filter(Boolean)
     .join(' ');
   return (
-    <article className={styles.card}>
+    <article ref={cardRef} className={focused ? `${styles.card} ${styles.focused}` : styles.card}>
       <div className={styles.row}>
         <div className={`${styles.time} ${styles.num}`}>{formatSlotTime(reservation.startAt)}</div>
         <div className={styles.main}>

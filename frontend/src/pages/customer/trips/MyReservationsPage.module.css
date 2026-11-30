@@ -379,3 +379,15 @@
   font-weight: var(--weight-bold);
   cursor: pointer;
 }
+
+.reportLocked {
+  margin-top: 2px;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-regular);
+}
+
+/* 알림에서 연 예약(?focus=) */
+.focused {
+  box-shadow: 0 0 0 2px #9c4a6b, var(--shadow-card);
+}
