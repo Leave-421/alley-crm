@@ -5,13 +5,15 @@ import { getStoreJoins, STORE_ALLEY_LABELS, STORE_CATEGORY_LABELS, withdrawStore
 import Badge from '@/components/Badge/Badge.jsx';
 import Button from '@/components/Button/Button.jsx';
 import styles from '@/pages/association/coupons/AssociationCoupons.module.css';
+import { formatDayLabel, toDateKey } from '@/pages/owner/reservations/reservationFormat.js';
+import WithdrawalFees from '@/pages/owner/withdrawal/WithdrawalFees.jsx';
 
 const PAGE_SIZE = 20;
 
 /**
  * A-09 탈퇴 처리(B21). 기준: 07-screens A-09, FR-STO-03, FR-CPN-04 · 07, CONTRACTS_API.md C7.
  * 사장님이 신청한 탈퇴(withdraw_requested)를 처리한다. 확정하지 않은 정산 달이 있으면 서버가 409로 거절하고, 그 사유를 보여 준다.
- * 미정산 달별 금액 · 신청일은 지금 계약(StoreJoin · C7)에 없어 보여 주지 않는다(후속: API 요청).
+ * 신청마다 신청일(StoreJoin.withdrawRequestedAt)과 달별 소개 수수료 · 확정 여부(C7 후속 #380)를 보여 준다.
  */
 export default function StoreWithdrawalsPage() {
   const [reloadCount, setReloadCount] = useState(0);
@@ -41,7 +43,8 @@ export default function StoreWithdrawalsPage() {
       </header>
 
       <p className={styles.warning}>
-        확정하지 않은 정산 달이 있는 가게는 탈퇴 처리할 수 없어요. <Link to="/association/settlement">정산 확정하러 가기 ›</Link>
+        탈퇴는 ① 신청 · 확정된 예약이 남아 있지 않고 ② 그 가게 예약이 있는 모든 달의 정산이 확정돼야 처리할 수 있어요. 마지막 예약 달은 다음 달 8일부터 확정할 수 있어서,
+        신청 뒤 처리까지 최대 5 ~ 6주 걸릴 수 있어요. <Link to="/association/settlement">정산 확정하러 가기 ›</Link>
       </p>
 
       {notice && (
@@ -118,7 +121,16 @@ function WithdrawalCard({ join, onDone }) {
             {STORE_CATEGORY_LABELS[join.category] ?? join.category} · {STORE_ALLEY_LABELS[join.alley] ?? join.alley}
           </dd>
         </div>
+        <div>
+          <dt>신청일</dt>
+          {/* withdrawRequestedAt(#380): 칸이 생기기 전(#373) 신청은 null이라 날짜 없이 */}
+          <dd>{join.withdrawRequestedAt ? formatDayLabel(toDateKey(join.withdrawRequestedAt)) : '기록 없음'}</dd>
+        </div>
       </dl>
+      <div>
+        <h4 className={styles.label}>달별 소개 수수료</h4>
+        <WithdrawalFees storeId={join.storeId} showAll />
+      </div>
       {error && (
         <p className={styles.error} role="alert">
           {error}

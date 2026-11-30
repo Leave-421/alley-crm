@@ -3,7 +3,7 @@ import { Link } from 'react-router';
 import buttonStyles from '@/components/Button/Button.module.css';
 import { RECOMMENDATION_BADGE_LABELS } from '@/api/recommendations.js';
 import { ALLEY_LABELS, CATEGORY_LABELS } from '@/map/storeCatalog.js';
-import { loadRecommendationCards, nextCourseLink } from './recommendationCards.js';
+import { groupRecommendationCards, loadRecommendationCards, nextCourseLink } from './recommendationCards.js';
 import { formatDateKey, formatSlotTime, serviceDateKey } from './reserveTime.js';
 import styles from './ReservePage.module.css';
 
@@ -82,14 +82,20 @@ export default function ReserveDone({ store, alley, reservation, isMember, isCou
 
         <section aria-labelledby="next-course">
           <h2 id="next-course" className={styles.sectionTitle}>
-            {isCourse ? '이어서 볼 곳 3곳' : '다음 코스 추천 3곳'}
+            {/* 개수는 실제로 보여주는 카드 수 */}
+            {isCourse ? `이어서 볼 곳 ${items.length || 3}곳` : `다음 코스 추천 ${items.length || 3}곳`}
           </h2>
           {!recommendation && <p className={styles.notice}>추천을 불러오는 중이에요…</p>}
           {recommendation?.error && <p className={styles.notice}>추천을 불러오지 못했어요.</p>}
           {recommendation?.data && items.length === 0 && <p className={styles.notice}>지금은 추천할 가게가 없어요.</p>}
-          {items.map((card) => (
+          {/* 유형별 그룹(방문 데이터 기반 → 지역 인기), 통합 순위 숫자 없음(11-29 정책 2) */}
+          {groupRecommendationCards(items).map((group) => (
+            <div key={group.badge}>
+              <h3 className={styles.recGroupTitle}>
+                {group.title} <span className={styles.num}>{group.items.length}곳</span>
+              </h3>
+          {group.items.map((card) => (
             <article key={card.store.id} className={`${styles.card} ${styles.recCard}`}>
-              <span className={styles.recRank}>{card.rank}</span>
               <div className={styles.recBody}>
                 <div className={styles.recName}>
                   {card.store.name} <span className={styles.cap}>{CATEGORY_LABELS[card.store.category] ?? card.store.category}</span>
@@ -111,6 +117,8 @@ export default function ReserveDone({ store, alley, reservation, isMember, isCou
                 </div>
               </div>
             </article>
+          ))}
+            </div>
           ))}
           {items.some((card) => card.badge === 'local_popular') && (
             <p className={styles.cap}>

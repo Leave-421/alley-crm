@@ -1,0 +1,95 @@
+/* 업종 빠른 칩: '골목 둘러보기' 칩과 같은 자리(가게를 열기 전에만) */
+.chips {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  top: 100px;
+  z-index: 13;
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.chips::-webkit-scrollbar {
+  display: none;
+}
+
+.plain {
+  background: #fff;
+}
+
+/* 필터 시트(가게 시트와 같은 바닥 자리, 둘은 함께 열리지 않는다) */
+.sheet {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 20;
+  padding: 18px 16px 20px;
+  border-radius: 28px 28px 0 0;
+  background: #fff;
+  box-shadow: 0 -8px 24px rgba(19, 10, 13, 0.18);
+}
+
+.head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 17px;
+}
+
+.cap {
+  color: var(--color-text-muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 14px;
+  background: #fbf7f9;
+  box-shadow: inset 0 0 0 1px #d3c1cb;
+  color: #3f242a;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.optionOn {
+  background: linear-gradient(180deg, #5e3b4e, #3f242a);
+  box-shadow: none;
+  color: #fbf5fa;
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+  opacity: 0.8;
+}
+
+.close {
+  width: 100%;
+  min-height: 48px;
+  margin-top: 14px;
+  border: 0;
+  border-radius: 16px;
+  background: linear-gradient(180deg, #5e3b4e 0%, #3f242a 100%);
+  color: #fbf5fa;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}

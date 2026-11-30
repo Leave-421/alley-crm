@@ -383,7 +383,60 @@ class CouponStatusApiTest {
         assertThat(applyService.appliedCouponFor(reservation).usedAt()).isNull();
     }
 
+    // ---- 추천 출처가 남아 있는 예전 쿠폰(E23 #361) ----
+
+    @Test
+    void 출처_값이_있는_예전_쿠폰도_적용_방문_할인_사용_확인_만료_적용_취소가_그대로이고_출처는_바뀌지_않는다_E23() throws Exception {
+        long exposure = legacyExposure();
+        // 적용 → 방문 할인 → 사용 확인
+        long visited = reservation(store, "confirmed");
+        long used = withSource(coupon(fixedEvent, store, NOW_UTC.minusDays(1), "downloaded", null), exposure);
+        applyService.checkForRequest(customer, used, store, NOW);
+        applyService.applyToReservation(customer, used, visited);
+        reservationStates.visit(store, visited, 30000);
+        mvc.perform(post("/api/v1/owner/reservations/" + visited + "/coupon-use").session(owner)
+                        .with(TestCsrf.csrf(mvc)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("used"))
+                .andExpect(jsonPath("$.discountAmount").value(5000));
+        // 기한 만료
+        long expired = withSource(coupon(fixedEvent, store, NOW_UTC.minusDays(8), "downloaded", null), exposure);
+        expiryService.expireDue();
+        // 방문 전 예약 취소 → 적용 취소
+        long canceledReservation = reservation(store, "confirmed");
+        long applyCanceled = withSource(coupon(fixedEvent, store, NOW_UTC.minusDays(1), "applied", canceledReservation),
+                exposure);
+        applyService.cancelForReservation(canceledReservation);
+        // 가게 운영 중단 → 미사용 쿠폰 적용 취소
+        long downloaded = withSource(coupon(fixedEvent, store, NOW_UTC.minusDays(1), "downloaded", null), exposure);
+        statusService.cancelUnusedForStore(store);
+
+        assertThat(statusOf(used)).isEqualTo("used");
+        assertThat(statusOf(expired)).isEqualTo("expired");
+        assertThat(statusOf(applyCanceled)).isEqualTo("apply_canceled");
+        assertThat(statusOf(downloaded)).isEqualTo("apply_canceled");
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM coupon
+                WHERE id IN (?, ?, ?, ?) AND source_base_store_id = ? AND source_exposure_id = ?
+                """, Integer.class, used, expired, applyCanceled, downloaded, otherStore, exposure)).isEqualTo(4);
+    }
+
     // ---- 준비 ----
+
+    /** E23 전처럼 다른 가게(otherStore) 기준 추천에서 이 가게를 보여준 노출. */
+    private long legacyExposure() {
+        long visitor = insert("INSERT INTO visitor (anon_id) VALUES ('" + UUID.randomUUID() + "')");
+        return insert("INSERT INTO recommendation_exposure (visitor_id, display_id, base_store_id, recommended_store_id, "
+                + "`rank`, page, badge, shown_at) VALUES (" + visitor + ", '" + UUID.randomUUID() + "', " + otherStore
+                + ", " + store + ", 1, 0, 'visit_data', UTC_TIMESTAMP(6))");
+    }
+
+    /** E23 전에 받은 쿠폰처럼 추천 출처 칸을 채운다. */
+    private long withSource(long coupon, long exposure) {
+        jdbc.update("UPDATE coupon SET source_base_store_id = ?, source_exposure_id = ? WHERE id = ?", otherStore,
+                exposure, coupon);
+        return coupon;
+    }
 
     private List<CouponStatusChangedEvent> statusEvents() {
         return recorded.stream(CouponStatusChangedEvent.class).toList();
