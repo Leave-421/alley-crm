@@ -20,6 +20,7 @@ import { notificationHandlers } from './notification.js'; // 1의 알림함(C14)
 import { guestHandlers } from './guest.js'; // 1의 비회원 예약 조회(C13)
 import { analyticsHandlers } from './analytics.js'; // 1의 상인회 방문 흐름(C20)
 import { storePerformanceHandlers } from './storePerformance.js'; // 1의 상인회 가게 성과 비교(C19)
+import { extraMetricsHandlers } from './extraMetrics.js'; // 1의 추가 지표 · 쿠폰 지표(C21)
 
 // 목 핸들러는 CONTRACTS_API.md 절(담당)별 파일로 나눈다. 이 파일은 합치기만 한다.
 // account.js = 1의 계정(C2), store.js = 1의 가게 가입 · 목록 · 위치(C5 · C6).
@@ -47,4 +48,5 @@ export const handlers = [
   ...guestHandlers,
   ...analyticsHandlers,
   ...storePerformanceHandlers,
+  ...extraMetricsHandlers,
 ];
