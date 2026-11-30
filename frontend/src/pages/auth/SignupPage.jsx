@@ -68,7 +68,7 @@ export default function SignupPage() {
             가입했어요
           </h1>
           <p className={styles.lead}>
-            {done.loginId} 아이디로 로그인하면 추천 쿠폰을 받고 예약 내역을 한곳에서 볼 수 있어요.
+            {done.loginId} 아이디로 로그인하면 가게 쿠폰을 받고 예약 내역을 한곳에서 볼 수 있어요.
           </p>
           <div className={styles.actions}>
             <Link to="/login" className={styles.linkButton}>
@@ -85,7 +85,7 @@ export default function SignupPage() {
     <main className={styles.page}>
       <header className={styles.intro}>
         <h1 className={styles.title}>회원가입</h1>
-        <p className={styles.lead}>회원이 되면 추천 쿠폰을 받고, 예약 내역을 한곳에서 볼 수 있어요.</p>
+        <p className={styles.lead}>회원이 되면 가게 쿠폰을 받고, 예약 내역을 한곳에서 볼 수 있어요.</p>
       </header>
 
       <form className={styles.card} onSubmit={submit} noValidate aria-labelledby={`${id}-title`}>

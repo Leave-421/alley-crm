@@ -34,7 +34,7 @@ export default function CouponSettingsPage() {
   }
 
   function handleCreated(event) {
-    setNotice('쿠폰 행사를 확정했어요. 추천 카드에 ‘예약 혜택’이 표시돼요.');
+    setNotice('쿠폰 행사를 확정했어요. 추천 카드에 ‘예약 혜택’이 표시되고, 가게 화면에서도 받을 수 있어요.');
     setState((previous) => ({ ...previous, current: event }));
   }
 
@@ -53,7 +53,7 @@ export default function CouponSettingsPage() {
     <main className={styles.page}>
       <header className={styles.intro}>
         <h1 className={styles.title}>다음 방문을 만드는 혜택</h1>
-        <p className={styles.lead}>추천 카드에서 손님이 받아 가는 우리 가게 쿠폰이에요. 진행 중인 행사는 하나만 둘 수 있어요.</p>
+        <p className={styles.lead}>로그인한 회원이 우리 가게 화면이나 추천 카드에서 받아 가는 쿠폰이에요. 진행 중인 행사는 하나만 둘 수 있어요.</p>
       </header>
 
       {notice && (
