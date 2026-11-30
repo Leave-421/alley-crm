@@ -27,8 +27,10 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.Deque;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -37,6 +39,8 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import com.alleycrm.recommend.NextStoreRecommendedEvent;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -69,11 +73,20 @@ public class RecommendationService {
         }
     }
 
-    /** 순위까지 매긴 후보 한 곳(전체 순위). */
+    private static final Logger log = LoggerFactory.getLogger(RecommendationService.class);
+
+    /**
+     * recommend_count 허용 범위(#332 E22). 노출 · 제안 기록 요청의 storeIds가 1 ~ 3개라 한 묶음도 1 ~ 3곳이다. 범위 밖이면 기본값으로 묶는다.
+     */
+    static final int MIN_RECOMMEND_COUNT = 1;
+    static final int MAX_RECOMMEND_COUNT = 3;
+
+    /** 순위까지 매긴 후보 한 곳. {@code rank}는 유형(배지) 안 순위(1부터)이고, 통합 순위는 쓰지 않는다(정책 결정 2). */
     record Ranked(int rank, StoreInfo store, RecommendationBadge badge, ReasonType reasonType, String reasonText,
             boolean couponBenefit) {
     }
 
+    /** {@code all}은 최종 점수 순(동점은 가게 ID 순)으로 두 유형을 함께 담는다. */
     record Ranking(Instant baseTime, String baseTimeSource, StoreInfo base, List<Ranked> all) {
     }
 
@@ -133,19 +146,82 @@ public class RecommendationService {
         }
     }
 
-    /** 한 묶음: 설정값 recommend_count씩, page를 pageCount로 나눈 나머지(FR-CRS-06). 묶음에 지역 인기 가게가 있으면 공공데이터 출처. */
+    /**
+     * 한 묶음: 설정값 recommend_count곳씩({@link #bundles}), page를 pageCount로 나눈 나머지(FR-CRS-06). 묶음에 지역 인기 가게가 있으면
+     * 공공데이터 출처. 지도 추천과 정식 코스 제안이 같이 쓴다.
+     */
     record Page(int page, int pageCount, List<Card> cards, PublicData publicData) {
     }
 
     Page page(Ranking ranking, int page) {
-        int size = settings.getInt(regionOf(ranking.base().id()), SettingKey.RECOMMEND_COUNT);
-        int pageCount = (ranking.all().size() + size - 1) / size;
+        List<List<Ranked>> bundles = bundles(ranking.all(), recommendCount(regionOf(ranking.base().id())));
+        int pageCount = bundles.size();
         int actualPage = pageCount == 0 ? 0 : page % pageCount;
-        List<Ranked> slice = ranking.all().stream().skip((long) actualPage * size).limit(size).toList();
+        List<Ranked> slice = pageCount == 0 ? List.of() : bundles.get(actualPage);
         PublicData publicData = slice.stream().anyMatch(r -> r.badge() == RecommendationBadge.LOCAL_POPULAR)
                 ? repository.publicData().map(d -> new PublicData(d.source(), d.period())).orElse(null)
                 : null;
         return new Page(actualPage, pageCount, slice.stream().map(RecommendationService::card).toList(), publicData);
+    }
+
+    /** 권역의 recommend_count. 1 ~ 3이 아니면 기본값(3)을 쓰고 경고를 남긴다(설정 값은 바꾸지 않는다). */
+    int recommendCount(long regionId) {
+        int value = settings.getInt(regionId, SettingKey.RECOMMEND_COUNT);
+        if (value >= MIN_RECOMMEND_COUNT && value <= MAX_RECOMMEND_COUNT) {
+            return value;
+        }
+        int fallback = Integer.parseInt(SettingKey.RECOMMEND_COUNT.defaultValue());
+        log.warn("권역 {}의 recommend_count {}는 허용 범위({} ~ {}) 밖이라 기본값 {}으로 묶는다", regionId, value,
+                MIN_RECOMMEND_COUNT, MAX_RECOMMEND_COUNT, fallback);
+        return fallback;
+    }
+
+    /**
+     * 한 묶음에서 방문 데이터 기반(`visit_data`)에 먼저 주는 자리(2026-11-29 정책 결정 2, #332 E22): 지역 인기 가게 1곳 자리를 남기고
+     * 나머지. 3곳이면 2, 2곳이면 1, 1곳이면 1(방문 데이터 기반 우선, 없으면 지역 인기 가게).
+     */
+    static int visitDataSlots(int size) {
+        return Math.max(1, size - 1);
+    }
+
+    /**
+     * 유형별 묶음(2026-11-29 정책 결정 2, #332 E22). 점수 순서 그대로 방문 데이터 기반 · 지역 인기 가게 대기열을 나누고, 묶음마다
+     * <ol>
+     * <li>방문 데이터 기반에서 최대 {@link #visitDataSlots}곳</li>
+     * <li>나머지 자리를 지역 인기 가게로</li>
+     * <li>지역 인기 가게가 모자라면 남은 방문 데이터 기반으로</li>
+     * </ol>
+     * 채운다(방문 데이터 기반이 모자라면 2에서 지역 인기 가게가 그 자리를 채운다). 묶음 안은 방문 데이터 기반 그룹이 먼저이고, 그룹 안은
+     * 점수 순이다. 두 대기열이 모두 비면 한 바퀴가 끝난다. 그래서 한 바퀴 안에 같은 가게가 두 번 나오지 않고 모든 후보가 한 번씩
+     * 나오며, 묶음 수는 (후보 수 ÷ size)의 올림이다.
+     */
+    static List<List<Ranked>> bundles(List<Ranked> all, int size) {
+        if (size < 1) {
+            throw new IllegalArgumentException("묶음 크기는 1 이상이어야 합니다: " + size);
+        }
+        Deque<Ranked> visitData = new ArrayDeque<>();
+        Deque<Ranked> localPopular = new ArrayDeque<>();
+        for (Ranked r : all) {
+            (r.badge() == RecommendationBadge.VISIT_DATA ? visitData : localPopular).add(r);
+        }
+        List<List<Ranked>> bundles = new ArrayList<>();
+        while (!visitData.isEmpty() || !localPopular.isEmpty()) {
+            List<Ranked> visits = take(visitData, visitDataSlots(size));
+            List<Ranked> populars = take(localPopular, size - visits.size());
+            visits.addAll(take(visitData, size - visits.size() - populars.size()));
+            List<Ranked> bundle = new ArrayList<>(visits);
+            bundle.addAll(populars);
+            bundles.add(List.copyOf(bundle));
+        }
+        return bundles;
+    }
+
+    private static List<Ranked> take(Deque<Ranked> queue, int count) {
+        List<Ranked> taken = new ArrayList<>();
+        while (taken.size() < count && !queue.isEmpty()) {
+            taken.add(queue.poll());
+        }
+        return taken;
     }
 
     /**
@@ -173,7 +249,7 @@ public class RecommendationService {
                 .toList());
     }
 
-    /** 전체 순위: 최종 점수 내림차순, 동점은 가게 ID 오름차순(3.1 「구현 기준」). 쿠폰 행사는 순위에 쓰지 않는다(FR-CPN-02). */
+    /** 점수 순서: 최종 점수 내림차순, 동점은 가게 ID 오름차순(3.1 「구현 기준」). 쿠폰 행사는 순위에 쓰지 않는다(FR-CPN-02). */
     Ranking rank(StoreInfo base, Requester requester) {
         Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
         if (requester.memberCustomerId() != null || requester.guestPhone() != null) {
@@ -186,7 +262,7 @@ public class RecommendationService {
         return rankAt(base, requester, now, BASE_TIME_NOW);
     }
 
-    /** 정해진 기준 시각으로 매긴 전체 순위. 회원이면 같은 날 예약 제외 · 성별 · 연령대를 쓴다. */
+    /** 정해진 기준 시각으로 매긴 점수 순서와 유형 안 순위. 회원이면 같은 날 예약 제외 · 성별 · 연령대를 쓴다. */
     Ranking rankAt(StoreInfo base, Requester requester, Instant baseTime, String source) {
         CandidateRequester candidateRequester = CandidateRequester.UNIDENTIFIED;
         Profile profile = Profile.UNKNOWN;
@@ -211,11 +287,13 @@ public class RecommendationService {
         Map<Long, StoreInfo> stores = repository.findStores(ids);
         Set<Long> withCoupon = repository.storesWithCouponBenefit(ids);
         List<Ranked> all = new ArrayList<>();
-        for (int i = 0; i < scored.size(); i++) {
-            RecommendScore s = scored.get(i);
+        int visitDataRank = 0;
+        int localPopularRank = 0;
+        for (RecommendScore s : scored) {
             RecommendationBadge badge = s.visitDataBased() ? RecommendationBadge.VISIT_DATA : RecommendationBadge.LOCAL_POPULAR;
             ReasonType reason = RecommendationReason.typeOf(s.visitDataBased(), s.defaultTerms());
-            all.add(new Ranked(i + 1, stores.get(s.storeId()), badge, reason,
+            int rank = s.visitDataBased() ? ++visitDataRank : ++localPopularRank;
+            all.add(new Ranked(rank, stores.get(s.storeId()), badge, reason,
                     RecommendationReason.textOf(reason, base.category()), withCoupon.contains(s.storeId())));
         }
         return new Ranking(baseTime, source, base, all);

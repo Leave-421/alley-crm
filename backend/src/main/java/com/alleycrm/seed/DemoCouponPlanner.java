@@ -21,9 +21,12 @@ import java.util.stream.Collectors;
 /**
  * 가상 데이터 2의 쿠폰 시연 사례(E17 #279, 06-data 「가상 데이터 생성」, NFR-08 #5). DB 없이 계획만 만든다. 같은 seed면 같은 결과다.
  *
- * <p>가게 쿠폰 행사 4개(정액 · 정률 · 서비스 제공 · 중단한 행사)에 대해, 지도 추천 노출을 출처로 받은 쿠폰이
- * 다운로드 → 적용 → 사용 완료 / 기한 만료 / 적용 취소로 이어진 기록과, 30일 제한 때문에 다른 기준 가게에서 같은 가게를 다시 봐도
- * 받지 않은 노출을 만든다. 소개 예약에는 쿠폰을 붙이지 않는다(E17b 수수료 기록과 맞춤).
+ * <p>가게 쿠폰 행사 4개(정액 · 정률 · 서비스 제공 · 중단한 행사)에 대해, 지도 추천 카드에서 그 가게를 본 뒤 받은 쿠폰이
+ * 다운로드 → 적용 → 사용 완료 / 기한 만료 / 적용 취소로 이어진 기록과, 받은 뒤 30일 안에 같은 가게를 추천에서 다시 봐도
+ * 같은 행사라 다시 받지 않은 노출(반복 발급 제한)을 만든다. 소개 예약에는 쿠폰을 붙이지 않는다(E17b 수수료 기록과 맞춤).
+ *
+ * <p>쿠폰에는 추천 출처를 남기지 않는다(E23 #361). 받기 전에 본 노출은 탐색 기록으로 그대로 넣는다 — 지도 추천을 보고 쿠폰을 받아
+ * 예약한 흐름이라 '추천 후 예약 전환'(FR-ANL-08) 데이터이기도 하다.
  */
 public final class DemoCouponPlanner {
 
@@ -37,7 +40,7 @@ public final class DemoCouponPlanner {
     static final int UNUSED_DOWNLOADS_PER_EVENT = 12;
     /** 손님이 취소한 그 가게 회원 예약 중 적용됐던 쿠폰이 있던 비율(적용 취소 사례). */
     static final double CANCELED_WITH_COUPON_RATE = 0.5;
-    /** 받은 뒤 30일 안에 다른 기준 가게에서 같은 가게를 다시 본 노출(중복 차단 사례) 수. */
+    /** 받은 뒤 30일 안에 같은 가게를 다른 기준 가게의 추천에서 다시 봤지만 같은 행사라 다시 받지 않은 노출(반복 발급 제한 사례) 수. */
     static final int BLOCKED_REVISITS = 10;
 
     /** 가게 쿠폰 행사(3.2). 쓰지 않는 칸은 null. */
@@ -62,21 +65,22 @@ public final class DemoCouponPlanner {
         }
     }
 
-    /** 쿠폰을 받게 한(또는 받지 않은) 지도 추천 노출. {@code key}로 쿠폰이 출처를 가리킨다. */
-    public record SourceExposure(String key, int visitorIndex, String displayId, String baseStoreCode,
+    /** 쿠폰을 받기 전(또는 받은 뒤 다시) 그 가게를 본 지도 추천 노출. 쿠폰의 출처로 저장하지 않는다(E23). {@code key}는 계획 안 연결용. */
+    public record SeenExposure(String key, int visitorIndex, String displayId, String baseStoreCode,
             String recommendedStoreCode, int rank, Instant shownAt) {
     }
 
     /** 시연 사례 이름(테스트 · 로그용). */
     public enum Case { USED, APPLIED, APPLY_CANCELED, EXPIRED, DOWNLOADED }
 
-    public record Coupon(String eventKey, int customerIndex, String storeCode, String baseStoreCode, String exposureKey,
+    /** {@code seenBaseStoreCode} · {@code seenExposureKey}: 받기 전에 본 노출(계획 안 연결용, DB의 출처 칸에는 넣지 않음). */
+    public record Coupon(String eventKey, int customerIndex, String storeCode, String seenBaseStoreCode, String seenExposureKey,
             Instant downloadedAt, Instant expiresAt, String status, String reservationNo, Integer discountApplied,
             Instant usedAt, Case kind) {
     }
 
-    public record Plan(List<Event> events, List<SourceExposure> exposures, List<Coupon> coupons,
-            List<SourceExposure> blockedRevisits) {
+    public record Plan(List<Event> events, List<SeenExposure> exposures, List<Coupon> coupons,
+            List<SeenExposure> blockedRevisits) {
     }
 
     private final List<SeedRegionData.Store> stores;
@@ -124,9 +128,9 @@ public final class DemoCouponPlanner {
         List<Customer> members = base.customers().stream()
                 .filter(c -> "member".equals(c.type()) && visitorOf.containsKey(c.index())).toList();
 
-        List<SourceExposure> exposures = new ArrayList<>();
+        List<SeenExposure> exposures = new ArrayList<>();
         List<Coupon> coupons = new ArrayList<>();
-        List<SourceExposure> blocked = new ArrayList<>();
+        List<SeenExposure> blocked = new ArrayList<>();
         /** (손님, 행사) → 받은 시각들. 30일 제한 검사. */
         Map<String, List<Instant>> downloads = new HashMap<>();
 
@@ -154,18 +158,18 @@ public final class DemoCouponPlanner {
                         || !seenAfter(visitorSince.get(r.customerIndex()), downloadedAt)) {
                     continue;
                 }
-                SourceExposure source = exposure(exposures, visitorOf.get(r.customerIndex()), event, downloadedAt);
+                SeenExposure seen = exposure(exposures, visitorOf.get(r.customerIndex()), event, downloadedAt);
                 Instant expiresAt = downloadedAt.plus(Duration.ofDays(event.validDays()));
                 if (visited) {
                     boolean used = random.nextDouble() < CONFIRM_USE_RATE;
-                    coupons.add(new Coupon(event.key(), r.customerIndex(), event.storeCode(), source.baseStoreCode(),
-                            source.key(), downloadedAt, expiresAt, used ? "used" : "applied", r.reservationNo(),
+                    coupons.add(new Coupon(event.key(), r.customerIndex(), event.storeCode(), seen.baseStoreCode(),
+                            seen.key(), downloadedAt, expiresAt, used ? "used" : "applied", r.reservationNo(),
                             event.discountFor(r.visitAmount()),
                             used ? r.visitedAt().plus(between(1, 30), ChronoUnit.MINUTES) : null,
                             used ? Case.USED : Case.APPLIED));
                 } else {
-                    coupons.add(new Coupon(event.key(), r.customerIndex(), event.storeCode(), source.baseStoreCode(),
-                            source.key(), downloadedAt, expiresAt, "apply_canceled", r.reservationNo(), null, null,
+                    coupons.add(new Coupon(event.key(), r.customerIndex(), event.storeCode(), seen.baseStoreCode(),
+                            seen.key(), downloadedAt, expiresAt, "apply_canceled", r.reservationNo(), null, null,
                             Case.APPLY_CANCELED));
                 }
                 downloads.computeIfAbsent(r.customerIndex() + "/" + event.key(), k -> new ArrayList<>()).add(downloadedAt);
@@ -180,17 +184,17 @@ public final class DemoCouponPlanner {
                         || !seenAfter(visitorSince.get(member.index()), downloadedAt)) {
                     continue;
                 }
-                SourceExposure source = exposure(exposures, visitorOf.get(member.index()), event, downloadedAt);
+                SeenExposure seen = exposure(exposures, visitorOf.get(member.index()), event, downloadedAt);
                 Instant expiresAt = downloadedAt.plus(Duration.ofDays(event.validDays()));
                 boolean expired = !expiresAt.isAfter(dataEnd);
-                coupons.add(new Coupon(event.key(), member.index(), event.storeCode(), source.baseStoreCode(),
-                        source.key(), downloadedAt, expiresAt, expired ? "expired" : "downloaded", null, null, null,
+                coupons.add(new Coupon(event.key(), member.index(), event.storeCode(), seen.baseStoreCode(),
+                        seen.key(), downloadedAt, expiresAt, expired ? "expired" : "downloaded", null, null, null,
                         expired ? Case.EXPIRED : Case.DOWNLOADED));
                 downloads.computeIfAbsent(member.index() + "/" + event.key(), k -> new ArrayList<>()).add(downloadedAt);
                 issued++;
             }
         }
-        // 받은 뒤 30일 안에 다른 기준 가게에서 같은 가게를 다시 봄 → 30일 제한(행사 단위)이라 받지 않음(FR-CPN-04)
+        // 받은 뒤 30일 안에 같은 가게를 다른 기준 가게의 추천에서 다시 봄 → 어느 화면이든 30일 제한(행사 단위)이라 받지 않음(FR-CPN-04)
         List<Coupon> candidates = new ArrayList<>(coupons);
         for (int i = 0; i < BLOCKED_REVISITS && !candidates.isEmpty(); i++) {
             Coupon c = candidates.remove(random.nextInt(candidates.size()));
@@ -198,14 +202,14 @@ public final class DemoCouponPlanner {
             if (shownAt.isAfter(dataEnd)) {
                 continue;
             }
-            String otherBase = otherStore(c.storeCode(), c.baseStoreCode());
-            blocked.add(new SourceExposure("B" + blocked.size(), visitorOf.get(c.customerIndex()), uuid(), otherBase,
+            String otherBase = otherStore(c.storeCode(), c.seenBaseStoreCode());
+            blocked.add(new SeenExposure("B" + blocked.size(), visitorOf.get(c.customerIndex()), uuid(), otherBase,
                     c.storeCode(), 1 + random.nextInt(3), shownAt));
         }
         return new Plan(events, exposures, coupons, blocked);
     }
 
-    /** 출처 노출(다운로드 30분 전까지)이 그 방문자가 생긴 뒤인지. */
+    /** 받기 전에 본 노출(다운로드 30분 전까지)이 그 방문자가 생긴 뒤인지. */
     private static boolean seenAfter(Instant visitorCreatedAt, Instant downloadedAt) {
         return downloadedAt.minus(Duration.ofMinutes(31)).isAfter(visitorCreatedAt);
     }
@@ -216,9 +220,9 @@ public final class DemoCouponPlanner {
                 .noneMatch(d -> Duration.between(d, at).abs().compareTo(REDOWNLOAD_WAIT) < 0);
     }
 
-    /** 다운로드 몇 분 전에 그 가게를 추천 카드로 본 노출(쿠폰 출처, FR-CPN-10). 기준 가게는 행사 가게가 아닌 곳. */
-    private SourceExposure exposure(List<SourceExposure> exposures, int visitor, Event event, Instant downloadedAt) {
-        SourceExposure e = new SourceExposure("E" + exposures.size(), visitor, uuid(), otherStore(event.storeCode(), null),
+    /** 다운로드 몇 분 전에 그 가게를 추천 카드로 본 노출(탐색 기록, 쿠폰 출처로는 쓰지 않음). 기준 가게는 행사 가게가 아닌 곳. */
+    private SeenExposure exposure(List<SeenExposure> exposures, int visitor, Event event, Instant downloadedAt) {
+        SeenExposure e = new SeenExposure("E" + exposures.size(), visitor, uuid(), otherStore(event.storeCode(), null),
                 event.storeCode(), 1 + random.nextInt(3), downloadedAt.minus(between(1, 30), ChronoUnit.MINUTES));
         exposures.add(e);
         return e;

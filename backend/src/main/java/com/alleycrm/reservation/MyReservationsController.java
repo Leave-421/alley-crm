@@ -1,5 +1,7 @@
 package com.alleycrm.reservation;
 
+import com.alleycrm.coupon.dto.VisitCouponDiscount;
+import com.alleycrm.coupon.service.CouponVisitService;
 import static com.alleycrm.common.time.ServiceTime.instant;
 
 import com.alleycrm.coupon.service.CouponApplyService;
@@ -27,13 +29,13 @@ class MyReservationsController {
 
     private final JdbcTemplate jdbc;
     private final CouponApplyService couponApply;
-    private final com.alleycrm.coupon.service.CouponVisitService couponVisit;
+    private final CouponVisitService couponVisit;
     private final ReservationStateService states;
     private final Clock clock;
     private final MemberCustomerResolver members;
 
     MyReservationsController(JdbcTemplate jdbc, CouponApplyService couponApply, ReservationStateService states, Clock clock,
-            com.alleycrm.coupon.service.CouponVisitService couponVisit, MemberCustomerResolver members) {
+            CouponVisitService couponVisit, MemberCustomerResolver members) {
         this.members = members;
         this.couponVisit = couponVisit;
         this.jdbc = jdbc;
@@ -65,7 +67,7 @@ class MyReservationsController {
             Integer visitAmount = (Integer) rs.getObject("visit_amount");
             // 방문 처리된 예약: 방문 금액 알림(D21)과 같은 값(FR-STL-07 #1)
             Integer couponDiscount = visitAmount == null ? null : couponVisit.discountFor(id, visitAmount)
-                    .map(com.alleycrm.coupon.dto.VisitCouponDiscount::discountAmount).orElse(0);
+                    .map(VisitCouponDiscount::discountAmount).orElse(0);
             return new MyReservation(
                     String.valueOf(id),
                     rs.getString("reservation_no"),

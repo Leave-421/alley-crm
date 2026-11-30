@@ -5,7 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.alleycrm.seed.DemoCouponPlanner.Case;
 import com.alleycrm.seed.DemoCouponPlanner.Coupon;
 import com.alleycrm.seed.DemoCouponPlanner.Event;
-import com.alleycrm.seed.DemoCouponPlanner.SourceExposure;
+import com.alleycrm.seed.DemoCouponPlanner.SeenExposure;
 import com.alleycrm.seed.DemoReservationPlanner.Reservation;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -42,7 +42,7 @@ class DemoCouponPlannerTest {
         assertThat(PLAN.events()).anySatisfy(e -> assertThat(e.stoppedAt()).isNotNull()); // 중단한 행사(FR-CPN-11)
         // 다운로드 · 기한 만료 · 적용 · 사용 완료 · 적용 취소
         assertThat(PLAN.coupons()).extracting(Coupon::kind).contains(Case.values());
-        // 다른 기준 가게에서 중복 차단(30일 제한)
+        // 받는 화면 · 추천 경유와 상관없이 같은 회원 · 같은 가게 · 같은 행사의 반복 발급 제한(30일)
         assertThat(PLAN.blockedRevisits()).isNotEmpty();
     }
 
@@ -107,14 +107,14 @@ class DemoCouponPlannerTest {
     }
 
     @Test
-    void 쿠폰은_추천_카드를_본_뒤에_받았고_중복_차단_노출은_받은_뒤_30일_안_다른_기준_가게() {
-        Map<String, SourceExposure> sources = PLAN.exposures().stream()
-                .collect(Collectors.toMap(SourceExposure::key, Function.identity()));
+    void 쿠폰은_추천_카드를_본_뒤에_받았고_반복_발급_제한_노출은_받은_뒤_30일_안에_같은_가게를_다시_본_것() {
+        Map<String, SeenExposure> seen = PLAN.exposures().stream()
+                .collect(Collectors.toMap(SeenExposure::key, Function.identity()));
         assertThat(PLAN.coupons()).allSatisfy(c -> {
-            SourceExposure e = sources.get(c.exposureKey());
+            SeenExposure e = seen.get(c.seenExposureKey());
             assertThat(e.shownAt()).isBefore(c.downloadedAt());
             assertThat(e.recommendedStoreCode()).isEqualTo(c.storeCode());
-            assertThat(e.baseStoreCode()).isEqualTo(c.baseStoreCode()).isNotEqualTo(c.storeCode());
+            assertThat(e.baseStoreCode()).isEqualTo(c.seenBaseStoreCode()).isNotEqualTo(c.storeCode());
         });
         Map<Integer, Integer> customerOfVisitor = EXPLORATION.visitors().stream()
                 .filter(v -> v.customerIndex() != null)
@@ -122,8 +122,11 @@ class DemoCouponPlannerTest {
         assertThat(PLAN.blockedRevisits()).allSatisfy(b -> assertThat(PLAN.coupons()).anySatisfy(c -> {
             assertThat(c.customerIndex()).isEqualTo(customerOfVisitor.get(b.visitorIndex()));
             assertThat(c.storeCode()).isEqualTo(b.recommendedStoreCode());
-            assertThat(b.baseStoreCode()).isNotEqualTo(c.baseStoreCode());
             assertThat(Duration.between(c.downloadedAt(), b.shownAt())).isPositive().isLessThan(DemoCouponPlanner.REDOWNLOAD_WAIT);
+            // 그 사이 같은 회원 · 같은 행사 쿠폰이 다시 나가지 않았다(반복 발급 제한)
+            assertThat(PLAN.coupons()).noneMatch(other -> other != c && other.customerIndex() == c.customerIndex()
+                    && other.eventKey().equals(c.eventKey()) && other.downloadedAt().isAfter(c.downloadedAt())
+                    && !other.downloadedAt().isAfter(b.shownAt()));
         }));
     }
 }

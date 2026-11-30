@@ -1,0 +1,140 @@
+/* 확정 목업 GuestNav: 지도 카드(사진 · 출발 · 도착 표시 · 도보 줄), 지도 앱 두 버튼, 시연 미리보기, 내 예약으로 돌아가기 */
+.page {
+  max-width: 560px;
+}
+
+.card {
+  padding: 14px;
+  border: 1px solid var(--color-surface-border);
+  border-radius: 24px;
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+}
+
+.map {
+  position: relative;
+  aspect-ratio: 1024 / 506;
+  overflow: hidden;
+  border-radius: 18px;
+  background: #e1d4db;
+}
+
+.mapImage {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.line {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.line line {
+  stroke: #3f242a;
+  stroke-width: 2.5;
+  stroke-dasharray: 6 5;
+  vector-effect: non-scaling-stroke;
+}
+
+.dot {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  margin: -7px 0 0 -7px;
+  border-radius: 50%;
+  background: #3f242a;
+  box-shadow: 0 0 0 3px #fff, 0 2px 6px rgba(19, 10, 13, 0.45);
+}
+
+.label {
+  position: absolute;
+  height: 24px;
+  padding: 0 10px;
+  transform: translate(12px, -50%);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: inset 0 0 0 1px #cdbbc5, 0 2px 8px rgba(19, 10, 13, 0.25);
+  color: #130a0d;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 24px;
+  white-space: nowrap;
+}
+
+.walk {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 14px 4px 4px;
+}
+
+.walkIcon {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  background: #f2dce5;
+  color: #7a3a58;
+}
+
+.walkTitle {
+  font-size: 18px;
+  font-weight: 800;
+}
+
+.cap {
+  color: #574050;
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.title {
+  margin: 18px 0 8px;
+  font-size: 18px;
+  font-weight: 800;
+  line-height: 26px;
+}
+
+.apps {
+  display: flex;
+  gap: 10px;
+}
+
+.app {
+  flex: 1;
+  text-decoration: none;
+}
+
+.preview {
+  margin-top: 12px;
+  padding: 16px;
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.7);
+  box-shadow: 0 12px 32px rgba(150, 120, 137, 0.06);
+}
+
+.previewBadge {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: #eee0ec;
+  color: #4a2347;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.previewTitle {
+  margin-top: 8px;
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 22px;
+}

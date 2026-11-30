@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { getSuccessMetrics, getVisitFlows } from '@/api/analytics.js';
 import Button from '@/components/Button/Button.jsx';
+import ExtraMetricsPanel from '@/pages/analytics/ExtraMetricsPanel.jsx';
+import metrics from '@/pages/analytics/metrics.module.css';
 import { useStores } from '@/map/useStores.js';
 import { addMonths, formatMonth, formatWon } from '@/pages/owner/settlement/settlementFormat.js';
 import styles from '@/pages/association/coupons/AssociationCoupons.module.css';
@@ -23,9 +25,13 @@ export default function DashboardPage() {
       <header className={styles.intro}>
         <h1 className={styles.title}>대시보드</h1>
         <p className={styles.lead}>우리 골목의 코스 제안 수락률 · 재방문율 · 소개 수수료와 인기 연결을 봐요. 5명 미만 묶음은 숫자를 숨겨요.</p>
+        {/* A-06 데스크톱 대시보드(B23) 진입 */}
+        <Link to="/association/desktop">넓은 화면으로 한눈에 보기(데스크톱) ›</Link>
       </header>
       <SuccessMetrics />
       <TopLinks />
+      {/* A-01 여유: 추가 지표(FR-ANL-08) · 쿠폰 지표(FR-ANL-09)(B22) */}
+      <ExtraMetricsPanel scope="association" parts={['activity', 'moves', 'hourly', 'coupons']} />
     </main>
   );
 }
@@ -78,7 +84,7 @@ function SuccessMetrics() {
           {acceptance.rate == null ? (
             <p className={styles.hint}>아직 표시된 정식 코스 제안이 없어 수락률을 보여 주지 않아요.</p>
           ) : (
-            <dl className={styles.facts}>
+            <dl className={`${styles.facts} ${metrics.wide}`}>
               <div>
                 <dt>수락률</dt>
                 <dd>{formatRate(acceptance.rate)}</dd>
@@ -139,7 +145,7 @@ function SuccessMetrics() {
               ›
             </Button>
           </div>
-          <dl className={styles.facts}>
+          <dl className={`${styles.facts} ${metrics.wide}`}>
             <div>
               <dt>{formatMonth(feeMonth)} 소개 수수료</dt>
               <dd>{formatWon(referralFee.amount)}</dd>

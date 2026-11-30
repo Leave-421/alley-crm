@@ -42,7 +42,7 @@ class VisitDiscountTest {
         CouponPolicy threeDays = CouponPolicy.confirm(1L, new CouponEventTerms(
                 BenefitType.FIXED_DISCOUNT, 3000, null, null, null, null, 3, null, 10), NOW);
 
-        Coupon coupon = Coupon.download(9L, threeDays, 2L, 3L, NOW);
+        Coupon coupon = Coupon.download(9L, threeDays, NOW);
 
         assertThat(coupon.getExpiresAt()).isEqualTo(NOW.plus(72, ChronoUnit.HOURS));
         assertThat(coupon.getIssuerKind()).isEqualTo(CouponIssuer.STORE);

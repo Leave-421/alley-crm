@@ -70,6 +70,7 @@ export default function SettlementPage() {
       <nav className={styles.links} aria-label="소개 · 정산 바로가기">
         <Link to="/owner">오늘 예약 보기 ›</Link>
         <Link to="/owner/settlement/fees">건별 수수료 내역 ›</Link>
+        <Link to="/owner/settlement/withdrawal">가게 탈퇴 신청 ›</Link>
       </nav>
     </main>
   );

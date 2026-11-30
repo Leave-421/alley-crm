@@ -1,6 +1,23 @@
 import { http, HttpResponse } from 'msw/http';
 import { errorResponse, rejectAnonymous, rejectInvalidCsrf } from '../responses.js';
 import { getMockAccount } from '../session.js';
+import { findMockCustomerReservation } from './reservation.js';
+
+// 회원이 낸 신고 [{ accountId, report: MyVisitReport }]. 11-29: 손님은 금액을 적지 않는다(claimedAmount 없음, #334)
+// C24: acceptedAmount(인정된 신고만) · monthConfirmed(그 달 정산 확정 → 읽기 전용)
+let myReports = [];
+const seededAccounts = new Set();
+
+/** 시연용: 자동 취소 예약(m-{계정}-32, reservation.js 시드)의 미처리 신고가 인정돼 늦은 방문 처리를 기다리는 상태 */
+function seedMyReports(accountId) {
+  if (seededAccounts.has(accountId)) return;
+  seededAccounts.add(accountId);
+  const report = {
+    id: `mr-seed-${accountId}`, reservationId: `m-${accountId}-32`, type: 'not_processed', status: 'action_pending', result: 'valid',
+    acceptedAmount: 18000, monthConfirmed: false, createdAt: new Date(Date.now() - 3 * 86_400_000).toISOString(), handledAt: new Date(Date.now() - 86_400_000).toISOString(),
+  };
+  myReports = [...myReports, { accountId, report }];
+}
 
 // CONTRACTS_API.md 「1」의 방문 신고(C23) 상인회 쪽 목: 목록 · 사장님 확인 요청 · 결과 기록.
 // 손님 이름 · 연락처 · 손님 ID는 응답에 없다. 메모리에만 있어서 새로고침하면 처음으로 돌아간다.
@@ -42,7 +59,42 @@ const validReportsOf = (reservationId, type) => reports.filter((report) => repor
 
 const isAmount = (value) => Number.isInteger(value) && value >= 0 && value <= 10_000_000;
 
+/** 회원 손님만(비회원 · 사장님 · 상인회는 403) */
+function rejectNonMember() {
+  return rejectAnonymous() ?? (getMockAccount().role === 'customer' ? null : errorResponse(403, 'forbidden_role', '회원만 신고할 수 있어요.'));
+}
+
 export const visitReportHandlers = [
+  // POST /api/v1/reservations/{reservationId}/visit-reports (C23) — 회원 자기 예약. 금액 신고는 방문, 미처리 신고는 자동 취소만, 종류마다 1건
+  http.post('/api/v1/reservations/:reservationId/visit-reports', async (info) => {
+    const blocked = rejectInvalidCsrf(info) ?? rejectNonMember();
+    if (blocked) return blocked;
+    const body = await info.request.json().catch(() => null);
+    if (!['amount', 'not_processed'].includes(body?.type)) return errorResponse(400, 'invalid', '신고 종류를 확인해 주세요.');
+    const account = getMockAccount();
+    seedMyReports(account.id);
+    const reservation = findMockCustomerReservation(info.params.reservationId);
+    if (!reservation || reservation.accountId !== account.id) return errorResponse(404, 'not_found', '예약을 찾을 수 없어요.');
+    const fits = body.type === 'amount' ? reservation.status === 'visited' : reservation.status === 'canceled' && reservation.cancelReason === 'auto_canceled';
+    const duplicate = myReports.some((row) => row.accountId === account.id && row.report.reservationId === reservation.id && row.report.type === body.type);
+    if (!fits || duplicate) return errorResponse(409, 'conflict', '이 예약은 신고할 수 없어요.');
+    const report = {
+      id: `mr-${myReports.length + 1}`, reservationId: reservation.id, type: body.type, status: 'received', result: null,
+      acceptedAmount: null, monthConfirmed: false, createdAt: new Date().toISOString(), handledAt: null,
+    };
+    myReports = [{ accountId: account.id, report }, ...myReports];
+    return HttpResponse.json(report, { status: 201 });
+  }),
+
+  // GET /api/v1/visit-reports/mine (C23) — 회원, 최근 것부터. 사장님 답변은 넣지 않는다
+  http.get('/api/v1/visit-reports/mine', () => {
+    const blocked = rejectNonMember();
+    if (blocked) return blocked;
+    const accountId = getMockAccount().id;
+    seedMyReports(accountId);
+    return HttpResponse.json({ items: myReports.filter((row) => row.accountId === accountId).map((row) => row.report) });
+  }),
+
   // GET /api/v1/owner/visit-reports — 내 가게 신고 중 확인 요청을 받은 것(확인 요청 · 처리 완료), 최근 것부터
   http.get('/api/v1/owner/visit-reports', ({ request }) => {
     const blocked = rejectNonOwner();

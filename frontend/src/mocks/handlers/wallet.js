@@ -1,6 +1,10 @@
 import { http, HttpResponse } from 'msw/http';
 import { errorResponse, rejectAnonymous, rejectInvalidCsrf } from '../responses.js';
 import { getMockAccount } from '../session.js';
+import { MOCK_STORES } from '@/map/storeCatalog.js';
+
+/** 공동 기금 거래에 붙는 수수료 낸 가게(#357) — 이름은 목 가게 목록 그대로 */
+const paidBy = (storeId) => ({ storeId, storeName: MOCK_STORES.find((store) => store.id === storeId).name });
 
 // CONTRACTS_API.md 「2」의 가상 잔액 · 거래 내역(D9) · 가상 충전(D10) · 사장님 소개 수수료 내역 · 소개 실적(D16) 목.
 // 지갑은 로그인 계정으로 정한다(회원 · 가게 · 기금). 메모리에만 있어서 새로고침하면 처음으로 돌아간다.
@@ -22,9 +26,9 @@ const wallets = {
   fund: {
     balance: 64200,
     transactions: [
-      { id: 'f3', type: 'fund_deposited', amount: 1680, reservationId: 'r-103', createdAt: '2026-11-24T11:20:00Z' },
-      { id: 'f2', type: 'fund_deposited', amount: 1520, reservationId: 'r-102', createdAt: '2026-11-18T10:05:00Z' },
-      { id: 'f1', type: 'fund_deposited', amount: 1000, reservationId: 'r-091', createdAt: '2026-10-20T09:00:00Z' },
+      { id: 'f3', type: 'fund_deposited', amount: 1680, reservationId: 'r-103', ...paidBy('3'), createdAt: '2026-11-24T11:20:00Z' },
+      { id: 'f2', type: 'fund_deposited', amount: 1520, reservationId: 'r-102', ...paidBy('7'), createdAt: '2026-11-18T10:05:00Z' },
+      { id: 'f1', type: 'fund_deposited', amount: 1000, reservationId: 'r-091', ...paidBy('3'), createdAt: '2026-10-20T09:00:00Z' },
       // 이전 달들에 모인 소개 수수료(목: 상인회 쿠폰 예산을 잡아 볼 수 있게)
       { id: 'f0', type: 'fund_deposited', amount: 60000, reservationId: null, createdAt: '2026-09-30T09:00:00Z' },
     ],

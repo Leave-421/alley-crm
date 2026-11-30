@@ -1,3 +1,4 @@
+import { queueBrowsingRecord } from '@/api/browsing.js';
 import { api } from '@/api/client.js';
 
 // 다음 방문 추천 — CONTRACTS_API.md 「3.1 다음 방문 추천」(E7).
@@ -22,7 +23,7 @@ export function getRecommendations(baseStoreId, page = 0) {
  * @returns {Promise<{ items: { storeId: string, exposureId: string }[] }>}
  */
 export function recordRecommendationExposures({ displayId, baseStoreId, page, storeIds }) {
-  return api.post('/api/v1/recommendation-exposures', { displayId, baseStoreId, page, storeIds });
+  return queueBrowsingRecord(() => api.post('/api/v1/recommendation-exposures', { displayId, baseStoreId, page, storeIds }));
 }
 
 /**
@@ -40,4 +41,12 @@ export function getCourseProposals(baseReservationId, page = 0) {
  */
 export function recordCourseProposals(baseReservationId, storeIds) {
   return api.post('/api/v1/course-proposals', { baseReservationId, storeIds });
+}
+
+/**
+ * 추천 거절 · 리롤 기록(3.11, E8). 누구나. 사유는 받지 않는다(FR-CRS-06). 순위에는 쓰이지 않는다.
+ * type 'reject'는 숨긴 카드의 노출, 'reroll'은 넘긴 묶음의 노출들(1 ~ 3개).
+ */
+export function sendRecommendationFeedback(type, exposureIds) {
+  return queueBrowsingRecord(() => api.post('/api/v1/recommendation-feedback', { type, exposureIds }));
 }

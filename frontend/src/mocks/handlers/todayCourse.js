@@ -39,6 +39,16 @@ export const todayCourseHandlers = [
     return HttpResponse.json({ ...currentCell(), items }, { headers: { 'Cache-Control': 'no-store' } });
   }),
 
+  // POST /api/v1/store-clicks (3.3) — 누구나, 지도에서 가게를 눌러 확대할 때, 204
+  http.post('/api/v1/store-clicks', async (info) => {
+    const csrf = rejectInvalidCsrf(info);
+    if (csrf) return csrf;
+    const body = await info.request.json().catch(() => null);
+    if (typeof body?.storeId !== 'string' || !/^\d+$/.test(body.storeId)) return errorResponse(400, 'invalid', '가게를 확인해 주세요.');
+    if (!MOCK_STORES.some((store) => store.id === body.storeId)) return errorResponse(404, 'not_found', '가게를 찾을 수 없어요.');
+    return new HttpResponse(null, { status: 204 });
+  }),
+
   // POST /api/v1/course-previews (3.3) — 누구나, 노출 · 클릭 기록, 204
   http.post('/api/v1/course-previews', async (info) => {
     const csrf = rejectInvalidCsrf(info);

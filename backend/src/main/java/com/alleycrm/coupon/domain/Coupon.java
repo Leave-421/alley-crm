@@ -41,6 +41,10 @@ public class Coupon {
     @Column(name = "target_store_id", updatable = false)
     private Long targetStoreId;
 
+    /**
+     * 추천 출처(기준 가게 · 노출). E23(#361)부터 새 쿠폰은 채우지 않고 비운다. 그 전에 받은 쿠폰의 값은 지우지 않고 그대로 둔다
+     * (칸 · 외래 키 유지, 06-data COUPON). 읽는 코드는 없다.
+     */
     @Column(name = "source_base_store_id", updatable = false)
     private Long sourceBaseStoreId;
 
@@ -85,17 +89,14 @@ public class Coupon {
 
     /**
      * 다운로드(FR-CPN-03 · 05 · 10). 만료 시각 = 다운로드 시각 + 행사의 쿠폰 기간 × 24시간.
-     * 추천 출처(기준 가게 · 노출)는 추천 카드를 거쳐 받았을 때만 채우고, 일반 발급이면 둘 다 null이다(11-29).
+     * 추천 출처(기준 가게 · 노출)는 남기지 않는다(E23 #361).
      */
-    public static Coupon download(long customerId, CouponPolicy event, Long sourceBaseStoreId, Long sourceExposureId,
-            Instant now) {
+    public static Coupon download(long customerId, CouponPolicy event, Instant now) {
         Coupon coupon = new Coupon();
         coupon.customerId = customerId;
         coupon.issuerKind = CouponIssuer.STORE;
         coupon.couponPolicyId = event.getId();
         coupon.targetStoreId = event.getStoreId();
-        coupon.sourceBaseStoreId = sourceBaseStoreId;
-        coupon.sourceExposureId = sourceExposureId;
         coupon.downloadedAt = now;
         coupon.expiresAt = now.plus(Duration.ofHours(24L * event.getValidDays()));
         coupon.status = CouponStatus.DOWNLOADED;
@@ -139,14 +140,6 @@ public class Coupon {
 
     public Long getTargetStoreId() {
         return targetStoreId;
-    }
-
-    public Long getSourceBaseStoreId() {
-        return sourceBaseStoreId;
-    }
-
-    public Long getSourceExposureId() {
-        return sourceExposureId;
     }
 
     public Instant getDownloadedAt() {

@@ -48,12 +48,11 @@ class AssociationSettlementController {
                 SELECT s.id, s.name, COUNT(*) AS cnt, SUM(f.fee_amount) AS fee, ROUND(AVG(f.fee_base)) AS avg_base,
                        SUM(f.coupon_cost) AS coupon_cost, COALESCE(SUM(d.diff), 0) AS fee_difference
                 FROM referral_fee f JOIN store s ON s.id = f.receiving_store_id
-                LEFT JOIN (SELECT reservation_id, SUM(fee_difference) AS diff FROM visit_amount_correction
-                           GROUP BY reservation_id) d ON d.reservation_id = f.reservation_id
+                LEFT JOIN %s d ON d.reservation_id = f.reservation_id
                 WHERE s.region_id = ? AND f.settlement_month = ?
                 GROUP BY s.id, s.name
                 ORDER BY s.name, s.id
-                """, (rs, i) -> new StoreRow(
+                """.formatted(FeeDifference.BY_RESERVATION), (rs, i) -> new StoreRow(
                 String.valueOf(rs.getLong("id")),
                 rs.getString("name"),
                 rs.getInt("cnt"),
