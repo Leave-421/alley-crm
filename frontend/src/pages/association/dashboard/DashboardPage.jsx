@@ -3,6 +3,7 @@ import { Link } from 'react-router';
 import { getSuccessMetrics, getVisitFlows } from '@/api/analytics.js';
 import Button from '@/components/Button/Button.jsx';
 import ExtraMetricsPanel from '@/pages/analytics/ExtraMetricsPanel.jsx';
+import metrics from '@/pages/analytics/metrics.module.css';
 import { useStores } from '@/map/useStores.js';
 import { addMonths, formatMonth, formatWon } from '@/pages/owner/settlement/settlementFormat.js';
 import styles from '@/pages/association/coupons/AssociationCoupons.module.css';
@@ -83,7 +84,7 @@ function SuccessMetrics() {
           {acceptance.rate == null ? (
             <p className={styles.hint}>아직 표시된 정식 코스 제안이 없어 수락률을 보여 주지 않아요.</p>
           ) : (
-            <dl className={styles.facts}>
+            <dl className={`${styles.facts} ${metrics.wide}`}>
               <div>
                 <dt>수락률</dt>
                 <dd>{formatRate(acceptance.rate)}</dd>
@@ -144,7 +145,7 @@ function SuccessMetrics() {
               ›
             </Button>
           </div>
-          <dl className={styles.facts}>
+          <dl className={`${styles.facts} ${metrics.wide}`}>
             <div>
               <dt>{formatMonth(feeMonth)} 소개 수수료</dt>
               <dd>{formatWon(referralFee.amount)}</dd>

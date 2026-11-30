@@ -1,0 +1,19 @@
+/* 지표 묶음 공용(B22 추가 지표 · A-01 성공 지표). 이름이 긴 지표(예: '적용 예약의 방문 완료율')도 폰 폭(390px)에서 끊기지 않게 이름 칸을 가장 긴 이름에 맞춘다 */
+dl.wide {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 6px var(--space-3);
+}
+
+dl.wide div {
+  display: contents;
+}
+
+/* 순위 목록(시간대별 · 업종별 이동): 브라우저 기본 위아래 여백 없이 카드 간격만 */
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding-left: var(--space-5);
+}
