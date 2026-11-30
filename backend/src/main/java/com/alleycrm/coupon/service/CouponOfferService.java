@@ -62,7 +62,7 @@ public class CouponOfferService {
         Long customerId = memberAccountId == null ? null : customers.identifyMember(memberAccountId);
 
         DownloadLimit.Result result;
-        if (event == null || !event.isBenefitAvailable() || !store.isOpen()) {
+        if (event == null || !event.isBenefitAvailable() || !store.acceptsNewDownloads()) {
             result = new DownloadLimit.Result(DownloadStatus.UNAVAILABLE, null);
         } else if (customerId == null) {
             result = new DownloadLimit.Result(DownloadStatus.LOGIN_REQUIRED, null);
@@ -99,7 +99,7 @@ public class CouponOfferService {
         long targetStoreId = source == null ? storeId : source.recommendedStoreId();
         TargetStore store = limits.findVisibleStore(targetStoreId)
                 .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
-        if (!store.isOpen()) {
+        if (!store.acceptsNewDownloads()) { // 휴업 · 운영 중단 · 탈퇴 신청 중
             throw notIssuable();
         }
         CouponPolicy event = events.findByStoreIdAndStoppedAtIsNull(store.id()).orElseThrow(CouponOfferService::notIssuable);

@@ -223,6 +223,27 @@ class CourseProposalApiTest {
         assertThat(count(baseReservation)).isZero();
     }
 
+    @Test
+    void 탈퇴_신청_중인_가게는_새_제안에서_빠지고_이미_남은_제안은_그대로다() throws Exception {
+        record(member, baseReservation, List.of(pub)).andExpect(status().isOk()); // 신청 전 제안
+
+        jdbc.update("UPDATE store SET join_status = 'withdraw_requested' WHERE id = ?", pub);
+
+        assertThat(storeIds(proposals(member, baseReservation, 0).andExpect(status().isOk())))
+                .containsExactlyInAnyOrder(String.valueOf(dessert), String.valueOf(bookstore));
+        record(member, baseReservation, List.of(dessert, pub)).andExpect(status().isConflict());
+        assertThat(count(baseReservation)).isEqualTo(1); // 과거 제안(수락률 분모)은 지우지 않는다
+    }
+
+    @Test
+    void 기준_예약의_가게가_탈퇴_신청_중이어도_다른_가게를_제안한다() throws Exception {
+        jdbc.update("UPDATE store SET join_status = 'withdraw_requested' WHERE id = ?", base);
+
+        assertThat(storeIds(proposals(member, baseReservation, 0).andExpect(status().isOk())))
+                .containsExactlyInAnyOrder(String.valueOf(dessert), String.valueOf(pub), String.valueOf(bookstore));
+        record(member, baseReservation, List.of(dessert)).andExpect(status().isOk());
+    }
+
     // ---- 준비 ----
 
     private ResultActions proposals(MockHttpSession session, long reservationId, int page) throws Exception {

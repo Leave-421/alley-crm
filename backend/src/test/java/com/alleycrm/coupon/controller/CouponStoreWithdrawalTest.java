@@ -1,6 +1,7 @@
 package com.alleycrm.coupon.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -9,10 +10,13 @@ import com.alleycrm.TestcontainersConfiguration;
 import com.alleycrm.account.AccountService;
 import com.alleycrm.common.TestCsrf;
 import com.alleycrm.common.time.AppClock;
+import com.alleycrm.reservation.ReservationStateService;
+import jakarta.persistence.EntityManager;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.UUID;
+import org.hamcrest.Matchers;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -31,6 +35,7 @@ import org.springframework.transaction.annotation.Transactional;
  * 가게 탈퇴 → 그 가게 미사용 가게 쿠폰 적용 취소(FR-CPN-07 #4, E14 #45, CONTRACTS_API 3.6). 탈퇴는 C7의 실제 경로
  * (사장님 신청 {@code POST /api/v1/owner/store/withdrawal} → 상인회 처리 {@code POST /api/v1/store-joins/{id}/withdraw},
  * {@code StoreJoinService.withdraw})로 부르고, 미정산 확인 같은 선행 조건을 건너뛰지 않는다.
+ * 탈퇴 신청 중에는 새 가게 쿠폰 발급만 막고 받은 · 적용된 쿠폰은 그대로 둔다(D25 협의, CONTRACTS_API 3.4).
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -54,6 +59,12 @@ class CouponStoreWithdrawalTest {
 
     @Autowired
     AppClock clock;
+
+    @Autowired
+    ReservationStateService reservationStates;
+
+    @Autowired
+    EntityManager entityManager;
 
     long region;
     long store;
@@ -114,15 +125,120 @@ class CouponStoreWithdrawalTest {
         assertThat(statusOf(downloaded)).isEqualTo("downloaded");
         assertThat(statusOf(applied)).isEqualTo("applied");
 
-        requestWithdrawal().andExpect(status().isOk()); // 신청만으로는 처리 전까지 그대로 운영된다(FR-STO-03 #3)
+        requestWithdrawal().andExpect(status().isOk()); // 신청만으로는 받은 쿠폰을 취소하지 않는다(최종 탈퇴 때만, FR-STO-03 #3)
         assertThat(statusOf(downloaded)).isEqualTo("downloaded");
         assertThat(statusOf(applied)).isEqualTo("applied");
     }
 
+    @Test
+    void 탈퇴_신청_중이면_쿠폰_상세는_unavailable이고_내_쿠폰은_보이며_새_발급은_409이고_발급_수는_그대로() throws Exception {
+        Member holder = member();
+        long held = coupon(holder.customerId(), event, store, "downloaded", null);
+        Member fresh = member();
+        offer(fresh, store).andExpect(jsonPath("$.downloadStatus").value("available")); // 신청 전
+
+        requestWithdrawal().andExpect(status().isOk());
+
+        offer(fresh, store)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.event.eventId").value(String.valueOf(event)))
+                .andExpect(jsonPath("$.downloadStatus").value("unavailable"));
+        offer(holder, store)
+                .andExpect(jsonPath("$.downloadStatus").value("unavailable"))
+                .andExpect(jsonPath("$.myCoupons[*].couponId").value(Matchers.contains(String.valueOf(held))));
+        download(fresh, store)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("conflict"));
+        assertThat(issuedCount(event)).isZero();
+        assertThat(couponCount(fresh.customerId())).isZero();
+        assertThat(statusOf(held)).isEqualTo("downloaded");
+
+        // 정상 운영 가게의 발급은 그대로
+        download(fresh, otherStore).andExpect(status().isCreated());
+        assertThat(issuedCount(otherEvent)).isEqualTo(1);
+    }
+
+    @Test
+    void 가입_상태가_승인으로_돌아오면_새_발급이_다시_된다() throws Exception {
+        Member member = member();
+        requestWithdrawal().andExpect(status().isOk());
+        download(member, store).andExpect(status().isConflict());
+
+        jdbc.update("UPDATE store SET join_status = 'approved' WHERE id = ?", store); // 철회 API는 없다. 상태만으로 판단
+
+        offer(member, store).andExpect(jsonPath("$.downloadStatus").value("available"));
+        download(member, store).andExpect(status().isCreated());
+        assertThat(issuedCount(event)).isEqualTo(1);
+    }
+
+    @Test
+    void 탈퇴_신청_전에_적용된_쿠폰은_신청_뒤에도_방문_할인과_사용_확인이_된다() throws Exception {
+        long reservation = reservation(store, "confirmed");
+        long applied = coupon(event, store, "applied", reservation);
+        requestWithdrawal().andExpect(status().isOk());
+
+        mvc.perform(post("/api/v1/owner/reservations/" + reservation + "/visit").session(owner).with(TestCsrf.csrf(mvc))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"visitAmount\": 30000}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.couponDiscountAmount").value(3000));
+        mvc.perform(post("/api/v1/owner/reservations/" + reservation + "/coupon-use").session(owner)
+                        .with(TestCsrf.csrf(mvc)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("used"));
+        assertThat(statusOf(applied)).isEqualTo("used");
+    }
+
+    @Test
+    void 탈퇴_신청_뒤_기존_예약이_취소되면_그_예약의_쿠폰만_지금_규칙대로_적용_취소된다() throws Exception {
+        long requested = reservation(store, "requested");
+        long applied = coupon(event, store, "applied", requested);
+        long downloaded = coupon(event, store, "downloaded", null);
+        requestWithdrawal().andExpect(status().isOk());
+
+        reservationStates.reject(store, requested); // 사장님 거절 → 취소(3.5 「예약 취소 → 적용 취소」)
+
+        assertThat(statusOf(applied)).isEqualTo("apply_canceled");
+        assertThat(statusOf(downloaded)).isEqualTo("downloaded");
+    }
+
     // ---- 준비 ----
 
+    private record Member(long customerId, MockHttpSession session) {
+    }
+
+    /** 로그인한 회원(회원가입이 손님 정보를 만든다). */
+    private Member member() throws Exception {
+        String loginId = "cm" + System.nanoTime();
+        long accountId = accounts.signupCustomer(loginId, PASSWORD, "회원", null, null).id();
+        long customerId = jdbc.queryForObject("SELECT id FROM customer WHERE account_id = ?", Long.class, accountId);
+        return new Member(customerId, login(loginId));
+    }
+
+    private ResultActions offer(Member member, long storeId) throws Exception {
+        return mvc.perform(get("/api/v1/coupon-offers/" + storeId).session(member.session()));
+    }
+
+    private ResultActions download(Member member, long storeId) throws Exception {
+        return mvc.perform(post("/api/v1/coupons").session(member.session()).with(TestCsrf.csrf(mvc))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"storeId\":\"" + storeId + "\"}"));
+    }
+
+    private int issuedCount(long eventId) {
+        return jdbc.queryForObject("SELECT issued_count FROM coupon_policy WHERE id = ?", Integer.class, eventId);
+    }
+
+    private int couponCount(long customerId) {
+        return jdbc.queryForObject("SELECT COUNT(*) FROM coupon WHERE customer_id = ?", Integer.class, customerId);
+    }
+
+    /**
+     * 사장님 탈퇴 신청. 테스트 트랜잭션 안이라 커밋 대신 flush해서, 네이티브 SQL로 읽는 쿠폰 발급 판단이 바뀐 가입 상태를
+     * 보게 한다(실제로는 신청이 커밋된 뒤의 요청이다).
+     */
     private ResultActions requestWithdrawal() throws Exception {
-        return mvc.perform(post("/api/v1/owner/store/withdrawal").session(owner).with(TestCsrf.csrf(mvc)));
+        ResultActions result = mvc.perform(post("/api/v1/owner/store/withdrawal").session(owner).with(TestCsrf.csrf(mvc)));
+        entityManager.flush();
+        return result;
     }
 
     private ResultActions withdraw() throws Exception {
@@ -153,6 +269,10 @@ class CouponStoreWithdrawalTest {
 
     /** 하루 전에 받은 쿠폰(만료 시각은 다운로드 + 7 × 24시간). */
     private long coupon(long eventId, long storeId, String status, Long reservationId) {
+        return coupon(customer, eventId, storeId, status, reservationId);
+    }
+
+    private long coupon(long customer, long eventId, long storeId, String status, Long reservationId) {
         LocalDateTime downloadedAt = NOW_UTC.minusDays(1);
         jdbc.update("""
                 INSERT INTO coupon (customer_id, coupon_policy_id, target_store_id, downloaded_at, expires_at, status,

@@ -67,6 +67,20 @@ class CandidateServiceTest {
     }
 
     @Test
+    void 탈퇴_신청_중이거나_탈퇴한_가게는_빠지고_기준_가게의_가입_상태는_보지_않는다() {
+        jdbc.update("UPDATE store SET join_status = 'withdraw_requested' WHERE id = ?", pub);
+        jdbc.update("UPDATE store SET join_status = 'withdrawn' WHERE id = ?", dessert);
+
+        assertThat(service.findCandidates(base, BASE_TIME, CandidateRequester.UNIDENTIFIED)).containsExactly(cafe);
+
+        jdbc.update("UPDATE store SET join_status = 'withdraw_requested' WHERE id = ?", base);
+        assertThat(service.findCandidates(base, BASE_TIME, CandidateRequester.UNIDENTIFIED)).containsExactly(cafe);
+
+        jdbc.update("UPDATE store SET join_status = 'approved' WHERE id = ?", pub); // 승인으로 돌아오면 다시 후보
+        assertThat(service.findCandidates(base, BASE_TIME, CandidateRequester.UNIDENTIFIED)).containsExactly(cafe, pub);
+    }
+
+    @Test
     void 회원이_같은_날_이미_예약한_가게는_빠진다_FR_CRS_01_2() {
         long member = customer("member", null);
         reservation(pub, member, LocalDateTime.of(2026, 12, 4, 3, 0), "requested");

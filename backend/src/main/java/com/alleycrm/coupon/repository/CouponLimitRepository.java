@@ -1,6 +1,7 @@
 package com.alleycrm.coupon.repository;
 
 import com.alleycrm.coupon.domain.CouponStatus;
+import com.alleycrm.store.StoreJoinStatus;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
@@ -13,16 +14,25 @@ import org.springframework.stereotype.Repository;
 /**
  * 쿠폰 발급 제한 판단에 쓰는 읽기(CONTRACTS_API 3.4). 시각은 UTC 값이다.
  *
- * <p>가게 표(C 영역)는 읽기만 한다: 손님에게 보이는지 · 영업 중인지 · 영업 상태가 바뀐 시각(휴업 뒤 제한 해제).
+ * <p>가게 표(C 영역)는 읽기만 한다: 손님에게 보이는지 · 탈퇴 신청 중인지 · 영업 중인지 · 영업 상태가 바뀐 시각(휴업 뒤 제한 해제).
  */
 @Repository
 public class CouponLimitRepository {
 
     /** 발급 제한 판단에 필요한 가게 값. */
-    public record TargetStore(long id, String businessStatus, Instant businessStatusChangedAt) {
+    public record TargetStore(long id, String joinStatus, String businessStatus, Instant businessStatusChangedAt) {
 
         public boolean isOpen() {
             return "open".equals(businessStatus);
+        }
+
+        /**
+         * 새 쿠폰을 내줄 수 있는 가게: 영업 중이고 탈퇴 신청 중이 아님. 탈퇴 신청 중인 가게는 새 예약을 받지 않아(D25 #359)
+         * 새로 받은 쿠폰을 쓸 곳이 없다. 이미 받은 쿠폰은 그대로다(최종 탈퇴 때만 적용 취소). 매번 지금 가입 상태로 판단하므로
+         * 가입 상태가 승인으로 돌아오면 발급도 다시 된다.
+         */
+        public boolean acceptsNewDownloads() {
+            return isOpen() && !StoreJoinStatus.WITHDRAW_REQUESTED.equals(joinStatus);
         }
     }
 
@@ -46,13 +56,16 @@ public class CouponLimitRepository {
         this.jdbc = jdbc;
     }
 
-    /** 손님에게 보이는 가게(승인된 가게)만. 예약 신청(D2) · 탐색 기록(E3)과 같은 기준. */
+    /**
+     * 손님에게 보이는 가게(승인 · 탈퇴 신청 중)만. 예약 신청(D2) · 탐색 기록(E3)과 같은 기준. 탈퇴 신청 중인 가게도
+     * 쿠폰 상세 · 내 쿠폰은 보이고, 새 발급만 {@link TargetStore#acceptsNewDownloads()}로 막는다.
+     */
     public Optional<TargetStore> findVisibleStore(long storeId) {
         List<TargetStore> rows = jdbc.query("""
-                SELECT id, business_status, business_status_changed_at FROM store
+                SELECT id, join_status, business_status, business_status_changed_at FROM store
                 WHERE id = ? AND join_status IN ('approved', 'withdraw_requested')
                 """,
-                (rs, n) -> new TargetStore(rs.getLong("id"), rs.getString("business_status"),
+                (rs, n) -> new TargetStore(rs.getLong("id"), rs.getString("join_status"), rs.getString("business_status"),
                         utc(rs.getObject("business_status_changed_at", LocalDateTime.class))),
                 storeId);
         return rows.stream().findFirst();
