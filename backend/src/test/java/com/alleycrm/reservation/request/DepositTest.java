@@ -147,6 +147,34 @@ class DepositTest {
     }
 
     @Test
+    void 예약_시각에_가게가_휴업이면_자동_취소도_100퍼센트_환불() throws Exception {
+        charge("member1", 50000).andExpect(status().isOk());
+        long r = id(memberRequest(2).andExpect(status().isCreated()));
+        jdbc.update("UPDATE reservation SET status = 'confirmed' WHERE id = ?", r);
+        // 예약 시각 전에 휴업
+        jdbc.update("UPDATE store SET business_status = 'paused', business_status_changed_at = '2026-11-27 00:00:00' WHERE id = ?", storeId);
+
+        clock.setTo(Instant.parse("2026-12-01T01:00:00Z"));
+        assertThat(states.autoCancelDue()).isEqualTo(1);
+
+        assertThat(balanceOf("member1")).isEqualTo(50000);
+        assertThat(count("SELECT COUNT(*) FROM wallet_tx WHERE type = 'deposit_refunded'")).isEqualTo(1);
+    }
+
+    @Test
+    void 예약_시각_뒤에_휴업했으면_자동_취소는_환불하지_않는다() throws Exception {
+        charge("member1", 50000).andExpect(status().isOk());
+        long r = id(memberRequest(2).andExpect(status().isCreated()));
+        jdbc.update("UPDATE reservation SET status = 'confirmed' WHERE id = ?", r);
+        jdbc.update("UPDATE store SET business_status = 'closed', business_status_changed_at = '2026-11-30 00:00:00' WHERE id = ?", storeId);
+
+        clock.setTo(Instant.parse("2026-12-01T01:00:00Z"));
+        assertThat(states.autoCancelDue()).isEqualTo(1);
+
+        assertThat(balanceOf("member1")).isEqualTo(30000);
+    }
+
+    @Test
     void FR_STL_06_2_사장님_가게_가상_충전() throws Exception {
         charge("owner1", 100000)
                 .andExpect(status().isOk())

@@ -1082,7 +1082,7 @@ D2 ~ D18. 예약 신청 · 상태 · 승인 · 취소 · 변경 · 코스 예약
 
 | 받는 쪽 | 받는 방법 | 할 일 |
 | --- | --- | --- |
-| 예약금 환불 (D10 · D6) | `@EventListener` (같은 트랜잭션, 실패하면 상태 변경도 취소) | `store_rejected` → 100% 환불, `auto_canceled` → 환불 없음(05-policy 「예약 상태」). 손님 취소는 D6 |
+| 예약금 환불 (D10 · D6) | `@EventListener` (같은 트랜잭션, 실패하면 상태 변경도 취소) | `store_rejected` → 100% 환불, `auto_canceled` → 환불 없음(05-policy 「예약 상태」), 단 예약 시각에 가게가 휴업 · 운영 중단(`paused` · `closed`, 바뀐 시각이 예약 시각 이전)이면 100% 환불(11-30 결정, #329 ②). 손님 취소는 D6 |
 | 쿠폰 적용 취소 (E) | `@EventListener` | 방문 전 취소면 적용 쿠폰 → `apply_canceled`(30일 제한 유지) |
 | 알림 (C14 · C15) | `@TransactionalEventListener` (커밋 뒤) | 확정 · 거절 · 자동 취소 알림(1절 「알림」 표) |
 
