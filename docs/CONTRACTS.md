@@ -53,13 +53,13 @@ D1(#12)에서 정한 enum 값의 **유일한 목록**이다. DB에는 이 문자
 | 상인회 쿠폰 쓸 수 있는 가게 `associationCouponEvent.eligibleStoreScope` | `all` 모든 참여 가게 · `selected` 상인회가 고른 가게 |
 | 상인회 쿠폰 카드 상태 `associationCouponOffer.status` | `available` 받을 수 있음 · `upcoming` 받는 기간 전 · `received` 이미 받음 · `closed` 마감(다 나감 · 중단 · 받는 기간 끝) (E19, CONTRACTS_API 3.9) |
 | 방문 신고 종류 `visitReport.type` | `amount` 금액이 달라요 · `not_processed` 방문했어요(자동 취소된 예약만) |
-| 방문 신고 상태 `visitReport.status` | `received` 접수 → `owner_check_requested` 사장님 확인 요청 → `done` 처리 완료. **11-29 변경 예정(#334 · #335, 미구현)**: 인정 뒤 정정 · 늦은 방문 처리가 끝날 때까지의 '조치 대기' 상태를 더한다. 값 이름 · 전이는 구현 PR에서 정한다 |
-| 방문 신고 결과 `visitReport.result` | `valid` 맞음 · `invalid` 아님 (`done`일 때만. 허위 신고 페널티 없음). **11-29 변경 예정(#334, 미구현)**: 뜻은 인정 · 불인정. 인정이면 인정 금액이 함께 남고, 인정된 신고는 조치가 끝나야 `done` |
+| 방문 신고 상태 `visitReport.status` | `received` 접수 → `owner_check_requested` 사장님 확인 요청 → (인정) `action_pending` 조치 대기 → `done` 끝. 불인정과 '인정 금액 = 지금 방문 금액'(금액 신고)은 판정으로 바로 `done`. 인정된 신고는 상인회 대리 처리(D25)가 성공해야 `done`(C24, 11-29 · 11-30) |
+| 방문 신고 결과 `visitReport.result` | `valid` 인정 · `invalid` 불인정 (판정 뒤 `action_pending` · `done`일 때만. 인정이면 인정 금액 `acceptedAmount`가 함께 남음. 허위 신고 페널티 없음, C24) |
 | 지갑 주인 `wallet.ownerType` | `customer` 회원 손님 · `store` 가게 · `fund` 상인회 기금 |
 | 거래 종류 `walletTx.type` | `charge` 충전 · `deposit_paid` 예약금 납부 · `deposit_refunded` 예약금 환불 · `referral_fee_charged` 소개 수수료 차감 · `fund_deposited` 기금 입금 · `fund_budget_reserved` 기금 예산 잡기 · `fund_budget_released` 기금 예산 해제(상인회 쿠폰 행사) · `fee_difference_charged` 수수료 차액 차감 · `fee_difference_deposited` 수수료 차액 기금 입금(방문 금액 정정) (11-25 (5)) · `fee_difference_withdrawn` 수수료 차액 기금 출금 · `fee_difference_refunded` 수수료 차액 가게 환급(정정으로 수수료가 줄 때) (11-27 (2)) |
 | 월 정산 상태 `settlement.status` | `aggregated` 집계됨 · `confirmed` 확정 |
 | 알림 받는 쪽 `notification.recipientType` | `account` 계정(회원 · 사장님) · `guest_reservation` 비회원 예약 |
-| 알림 종류 `notification.type` | `reservation_requested` 새 예약 · `reservation_confirmed` 확정 · `reservation_rejected` 거절 · `reservation_canceled` 취소 · `change_requested` 변경 요청 · `change_approved` 변경 승인 · `change_rejected` 변경 거절 · `reminder` 리마인드 · `delay_reported` 지연 입력 · `next_store_recommended` 다음 가게 추천 · `coupon_status` 쿠폰 상태 · `store_join_result` 가게 가입 결과. 종류를 늘리는 것은 C14에서 이 표를 고친다 11-25 (5)로 더함: `visit_amount_recorded` 방문 금액(회원) · `association_coupon_opened` 상인회 쿠폰 행사(회원) · `visit_report_check_requested` 신고 확인 요청(사장님). |
+| 알림 종류 `notification.type` | `reservation_requested` 새 예약 · `reservation_confirmed` 확정 · `reservation_rejected` 거절 · `reservation_canceled` 취소 · `change_requested` 변경 요청 · `change_approved` 변경 승인 · `change_rejected` 변경 거절 · `reminder` 리마인드 · `delay_reported` 지연 입력 · `next_store_recommended` 다음 가게 추천 · `coupon_status` 쿠폰 상태 · `store_join_result` 가게 가입 결과. 종류를 늘리는 것은 C14에서 이 표를 고친다 11-25 (5)로 더함: `visit_amount_recorded` 방문 금액(회원) · `association_coupon_opened` 상인회 쿠폰 행사(회원) · `visit_report_check_requested` 신고 확인 요청(사장님). 11-30 ④로 더함: `visit_report_updated` 내 신고 판정 · 조치 완료(회원, C24). |
 
 - API JSON 필드 이름은 camelCase(`joinStatus`), DB 칸 이름은 snake_case(`join_status`)다. 값은 둘 다 위 문자열 그대로다.
 
