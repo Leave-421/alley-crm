@@ -2,6 +2,7 @@ import { commonHandlers } from './common.js';
 import { accountHandlers } from './account.js';
 import { storeHandlers } from './store.js';
 import { storeJoinHandlers } from './storeJoin.js'; // 1의 권역 조회 · 사장님 쪽 가게 가입(C5)
+import { sharePolicyHandlers } from './sharePolicy.js'; // 1의 정보 공유 설정(C11)
 import { visitReportHandlers } from './visitReport.js'; // 1의 방문 신고(C23) 상인회 쪽
 import { reservationHandlers } from './reservation.js';
 import { ownerNotificationStreamHandlers } from './ownerNotificationStream.js'; // 1의 사장님 실시간 알림(C15, SSE)
@@ -17,7 +18,6 @@ import { reservationSettingsHandlers } from './reservationSettings.js'; // 2의 
 import { notificationHandlers } from './notification.js'; // 1의 알림함(C14)
 import { guestHandlers } from './guest.js'; // 1의 비회원 예약 조회(C13)
 import { analyticsHandlers } from './analytics.js'; // 1의 상인회 방문 흐름(C20)
-import { sharePolicyHandlers } from './sharePolicy.js'; // 1의 정보 공유 설정(C11)
 
 // 목 핸들러는 CONTRACTS_API.md 절(담당)별 파일로 나눈다. 이 파일은 합치기만 한다.
 // account.js = 1의 계정(C2), store.js = 1의 가게 가입 · 목록 · 위치(C5 · C6).
@@ -27,6 +27,7 @@ export const handlers = [
   ...accountHandlers,
   ...storeHandlers,
   ...storeJoinHandlers,
+  ...sharePolicyHandlers,
   ...visitReportHandlers,
   ...reservationHandlers,
   ...ownerNotificationStreamHandlers,
@@ -42,5 +43,4 @@ export const handlers = [
   ...notificationHandlers,
   ...guestHandlers,
   ...analyticsHandlers,
-  ...sharePolicyHandlers,
 ];
