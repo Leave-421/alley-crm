@@ -7,6 +7,24 @@ const hhmm = (iso) => (iso ? TIME.format(new Date(iso)) : '');
 /** 배지 색(목업): 기본 · 쿠폰 · 안내 */
 export const BADGE_TONES = Object.freeze({ DEFAULT: 'default', COUPON: 'coupon', INFO: 'info' });
 
+const won = (amount) => `${(amount ?? 0).toLocaleString('ko-KR')}원`;
+
+/**
+ * 방문 금액 알림(D21, 회원만): 가게 · 방문 일시 · 결제 금액 · 쿠폰 할인 · 할인 후 금액. 수수료는 없다(FR-STL-07).
+ * 누르면 내 예약(G-04)에서 '금액이 달라요'로 신고할 수 있다(FR-STL-08).
+ */
+function visitAmountText(payload) {
+  const store = payload?.storeName ? `${payload.storeName} ` : '';
+  const when = payload?.visitedAt ? `${DATE.format(new Date(payload.visitedAt))} ${hhmm(payload.visitedAt)} 방문 · ` : '';
+  const discount = payload?.couponDiscount ? ` − 쿠폰 할인 ${won(payload.couponDiscount)} = ${won(payload.amountAfterDiscount)}` : '';
+  return {
+    badge: '방문 금액',
+    title: `${store}방문 금액이 기록됐어요.`,
+    caption: `${when}결제 ${won(payload?.visitAmount)}${discount}. 금액이 다르면 내 예약에서 '금액이 달라요'로 알려 주세요.`,
+    to: '/reservations',
+  };
+}
+
 /** 손님(회원 · 비회원) 알림 — G-11 */
 function customerText(type, payload, stores) {
   switch (type) {
@@ -46,7 +64,7 @@ function customerText(type, payload, stores) {
     case 'association_coupon_opened':
       return { badge: '쿠폰', tone: BADGE_TONES.COUPON, title: '상인회 쿠폰 행사가 열렸어요.', to: '/my' };
     case 'visit_amount_recorded':
-      return { badge: '방문 금액', title: '방문 금액이 기록됐어요.', to: '/reservations' };
+      return visitAmountText(payload);
     default:
       return null;
   }
