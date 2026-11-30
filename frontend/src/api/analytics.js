@@ -14,7 +14,8 @@ export function getVisitFlows() {
 /**
  * 상인회 성공 지표(A-01, 자기 권역). 수락률 · 재방문율은 전체 기간, 소개 수수료 총액은 month(YYYY-MM, 없으면 서버 기준 이번 달).
  * revisit은 방문 손님이 1 ~ 4명이면 숫자를 모두 null로 숨기고 belowMinimum true. acceptance.rate는 분모 0이면 null.
- * @returns {Promise<{ acceptance: object, revisit: object, referralFee: { month: string, amount: number } }>}
+ * cancellation(#394): 권역 예약 · 방문 · 취소 · 취소율 · 사유별 비율과 건수(전체 기간, C19 reservations와 같은 모양), 예약한 손님 1 ~ 4명이면 숨김.
+ * @returns {Promise<{ acceptance: object, revisit: object, referralFee: { month: string, amount: number }, cancellation: object }>}
  */
 export function getSuccessMetrics(month) {
   return api.get('/api/v1/association/success-metrics', { query: { month } });

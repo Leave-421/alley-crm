@@ -65,6 +65,13 @@ export const analyticsHandlers = [
       acceptance: { shownProposals: 200, acceptedProposals: 30, rate: 0.15 },
       revisit: { revisitDays: 60, region: revisit(205, 61), stores },
       referralFee: { month, amount: month === '2026-11' ? 34728 : 40776 },
+      // 권역 취소율(#394): 전체 기간, C19 reservations와 같은 모양. 예약한 손님 1 ~ 4명이면 모두 null · belowMinimum
+      cancellation: {
+        total: 812, visited: 640, canceled: 151, cancelRate: 0.1909,
+        cancelRateByReason: { customerCanceled: 0.1188, storeRejected: 0.0455, autoCanceled: 0.0265 },
+        canceledByReason: { customerCanceled: 94, storeRejected: 36, autoCanceled: 21 },
+        belowMinimum: false,
+      },
     });
   }),
 ];
