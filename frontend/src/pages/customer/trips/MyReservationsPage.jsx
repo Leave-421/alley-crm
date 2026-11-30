@@ -6,7 +6,7 @@ import { CANCEL_REASON_LABELS, RESERVATION_STATUS_LABELS, cancelReservation, get
 import { SESSION_STATUS, useSession } from '@/auth/session.js';
 import { ALLEY_LABELS, CATEGORY_LABELS } from '@/map/storeCatalog.js';
 import { useStores } from '@/map/useStores.js';
-import { loadRecommendationCards, nextCourseLink } from '../reserve/recommendationCards.js';
+import { groupRecommendationCards, loadRecommendationCards, nextCourseLink } from '../reserve/recommendationCards.js';
 import { formatDateKey, formatSlotTime, serviceDateKey } from '../reserve/reserveTime.js';
 import ReservationActions from './ReservationActions.jsx';
 import styles from './MyReservationsPage.module.css';
@@ -228,11 +228,15 @@ function NextPlaces({ reservation, storeName, autoLoad, canBookNext }) {
       {!cards && <p className={styles.cap}>불러오는 중이에요…</p>}
       {cards?.error && <p className={styles.cap}>추천을 불러오지 못했어요.</p>}
       {cards?.data && items.length === 0 && <p className={styles.cap}>지금은 추천할 가게가 없어요.</p>}
-      {items.length > 0 && (
+      {/* 유형별 그룹(방문 데이터 기반 → 지역 인기), 통합 순위 숫자 없음(11-29 정책 2) */}
+      {groupRecommendationCards(items).map((group) => (
+        <div key={group.badge}>
+          <div className={styles.nextGroup}>
+            {group.title} <span className={styles.num}>{group.items.length}곳</span>
+          </div>
         <ul className={styles.nextList}>
-          {items.map((card) => (
+          {group.items.map((card) => (
             <li key={card.store.id} className={styles.nextCard}>
-              <span className={styles.rank}>{card.rank}</span>
               <span className={styles.nextBody}>
                 <span className={styles.nextName}>{card.store.name}</span>
                 <span className={styles.cap}>
@@ -253,6 +257,14 @@ function NextPlaces({ reservation, storeName, autoLoad, canBookNext }) {
             </li>
           ))}
         </ul>
+        </div>
+      ))}
+      {/* 지역 인기 가게의 공공데이터 출처 · 기준 기간(NFR-10, E2 #16) — 예약 완료 화면과 같은 문구 */}
+      {items.some((card) => card.badge === 'local_popular') && (
+        <p className={styles.cap}>
+          '지역 인기 가게'는 방문 기록이 부족해 공공데이터로 추천한 가게예요.
+          {cards.data.publicData && ` 출처: ${cards.data.publicData.source} · 기준: ${cards.data.publicData.period}`}
+        </p>
       )}
     </div>
   );
