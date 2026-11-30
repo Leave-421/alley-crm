@@ -16,22 +16,22 @@ import styles from '@/pages/owner/settlement/Settlement.module.css';
 
 const PAGE_SIZE = 20;
 
-/** 서버 기준 이번 달(D18 시연 시계를 따른다, 꺼져 있으면 기기 시각) */
-function useThisMonth() {
-  const [month, setMonth] = useState(null);
+/** 서버 시각(ms, D18 시연 시계를 따른다, 꺼져 있으면 기기 시각). 불러오기 전에는 null */
+function useServerNow() {
+  const [now, setNow] = useState(null);
   useEffect(() => {
     let active = true;
     getClock()
       .then((clock) => Date.parse(clock.now))
       .catch(() => Date.now())
       .then((ms) => {
-        if (active) setMonth(toMonthKey(Number.isNaN(ms) ? Date.now() : ms));
+        if (active) setNow(Number.isNaN(ms) ? Date.now() : ms);
       });
     return () => {
       active = false;
     };
   }, []);
-  return month;
+  return now;
 }
 
 /**
@@ -40,7 +40,8 @@ function useThisMonth() {
  * 건별 적립 내역(A-07)은 A28이 만든다. 설정값(수수료율)을 바꾸는 기능은 결정 기록에 없어 두지 않는다.
  */
 export default function FundSettlementPage() {
-  const thisMonth = useThisMonth();
+  const now = useServerNow();
+  const thisMonth = now == null ? null : toMonthKey(now);
   const [selected, setSelected] = useState(null);
   const defaultMonth = thisMonth ? addMonths(thisMonth, -1) : null; // 확정할 수 있는 지난달부터 연다
   const month = selected ?? defaultMonth;
@@ -64,6 +65,7 @@ export default function FundSettlementPage() {
         <MonthlySettlement
           month={month}
           isThisMonth={month === thisMonth}
+          now={now}
           onMove={(delta) => {
             setNotice(null);
             // 빠르게 여러 번 눌러도 누른 만큼 움직이게 앞 값 기준으로 계산한다
@@ -88,7 +90,7 @@ export default function FundSettlementPage() {
 }
 
 /** 월 정산: 확인 · 확정, 가게별 소개 건 수 · 수수료 · 평균 방문 금액(쿠폰 할인 후) · 쿠폰 비용 */
-function MonthlySettlement({ month, isThisMonth, onMove, onConfirmed }) {
+function MonthlySettlement({ month, isThisMonth, now, onMove, onConfirmed }) {
   const [reloadCount, setReloadCount] = useState(0);
   const key = `${month}#${reloadCount}`;
   const [result, setResult] = useState({ key: null, status: 'ready', data: null, error: null });
@@ -195,7 +197,7 @@ function MonthlySettlement({ month, isThisMonth, onMove, onConfirmed }) {
             수수료는 방문 처리 때 받은 가게의 가상 잔액에서 공동 기금으로 이미 옮겨졌어요. 확정은 이 달 정산을 확인했다는 기록이라 잔액 · 수수료가 바뀌지 않아요.
           </p>
 
-          {data.status !== 'confirmed' && <ConfirmBlocker data={data} isThisMonth={isThisMonth} />}
+          {data.status !== 'confirmed' && <ConfirmBlocker data={data} isThisMonth={isThisMonth} now={now} />}
 
           {error && (
             <p className={styles.error} role="alert">
@@ -224,17 +226,39 @@ function MonthlySettlement({ month, isThisMonth, onMove, onConfirmed }) {
   );
 }
 
-/** 확정할 수 없는 이유(D17 canConfirm: 그 달이 끝남 · 처리 안 된 신고 0) */
-function ConfirmBlocker({ data, isThisMonth }) {
+/**
+ * 확정할 수 없는 이유(D17 canConfirm: confirmableAt이 지남 · 끝나지 않은 신고 0).
+ * 확정은 다음 달 8일 00:00(Asia/Seoul)부터이고 그 전 1 ~ 7일은 신고 유예기간이다(11-29 결정 5, 마감이 아님).
+ * 끝나지 않은 신고에는 인정됐지만 금액 정정 · 늦은 방문 처리가 끝나지 않은 신고도 들어간다(11-29).
+ */
+function ConfirmBlocker({ data, isThisMonth, now }) {
   if (data.canConfirm) return null;
-  if (data.unprocessedReportCount > 0) {
-    return (
-      <p className={styles.warning}>
-        처리되지 않은 신고가 {data.unprocessedReportCount}건 있어 확정할 수 없어요. <Link to="/association/settlement/reports">신고를 먼저 처리해 주세요 ›</Link>
-      </p>
-    );
+  const confirmableAt = data.confirmableAt ? Date.parse(data.confirmableAt) : NaN;
+  const waiting = !Number.isNaN(confirmableAt) && now != null && now < confirmableAt;
+  const monthEnded = now != null && toMonthKey(now) > data.month;
+  const reports = data.unprocessedReportCount > 0;
+
+  let timing = null;
+  if (waiting) {
+    const from = formatDateTime(data.confirmableAt);
+    timing = monthEnded
+      ? `지금은 신고 유예기간(다음 달 1 ~ 7일)이에요. ${from}부터 확정할 수 있고, 그 전에도 신고를 받아요.`
+      : `${isThisMonth ? '이번 달' : '이 달'}이 끝나고 다음 달 1 ~ 7일 신고 유예기간이 지나면 ${from}부터 확정할 수 있어요.`;
+  } else if (Number.isNaN(confirmableAt) && !reports) {
+    timing = isThisMonth ? '이번 달이 끝난 뒤에 확정할 수 있어요.' : '이 달이 끝난 뒤에 확정할 수 있어요.';
   }
-  return <p className={styles.hint}>{isThisMonth ? '이번 달이 끝난 뒤에 확정할 수 있어요.' : '이 달이 끝난 뒤에 확정할 수 있어요.'}</p>;
+
+  return (
+    <>
+      {timing && <p className={styles.hint}>{timing}</p>}
+      {reports && (
+        <p className={styles.warning}>
+          끝나지 않은 신고가 {data.unprocessedReportCount}건 있어 확정할 수 없어요. 판정 전이거나, 인정됐지만 금액 정정 · 늦은 방문 처리가 끝나지 않은 신고예요.{' '}
+          <Link to="/association/settlement/reports">신고를 먼저 처리해 주세요 ›</Link>
+        </p>
+      )}
+    </>
+  );
 }
 
 /** 공동 기금 잔액과 거래 내역(FR-STL-05 · 06). 상인회의 지갑 = 권역 공동 기금(D9). */
