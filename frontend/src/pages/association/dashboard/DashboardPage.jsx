@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { getSuccessMetrics, getVisitFlows } from '@/api/analytics.js';
+import { CANCEL_RATE_REASON_LABELS } from '@/api/storePerformance.js';
 import Button from '@/components/Button/Button.jsx';
 import ExtraMetricsPanel from '@/pages/analytics/ExtraMetricsPanel.jsx';
 import metrics from '@/pages/analytics/metrics.module.css';
@@ -9,6 +10,7 @@ import { addMonths, formatMonth, formatWon } from '@/pages/owner/settlement/sett
 import styles from '@/pages/association/coupons/AssociationCoupons.module.css';
 
 const BELOW_MINIMUM = '5명 미만';
+const CANCEL_REASONS = Object.entries(CANCEL_RATE_REASON_LABELS); // [키, 손님 취소 · 가게 거절 · 자동 취소]
 
 /** 0.3333 → '33.3%' */
 const formatRate = (rate) => `${Math.round(rate * 1000) / 10}%`;
@@ -17,7 +19,7 @@ const formatRate = (rate) => `${Math.round(rate * 1000) / 10}%`;
  * A-01 대시보드(B16). 기준: 07-screens A-01, FR-ANL-03 · 05 · 06, CONTRACTS_API.md C18 · C20.
  * 권역 단위 묶음 숫자만 보여 주고 손님 단위 값은 없다. 방문 손님이 1 ~ 4명인 묶음은 '5명 미만'으로 숨긴다(FR-ANL-05).
  * '수락'(코스 제안 → 소개 확정)과 '이동'(같은 날 연달아 방문)은 다른 기준이라 따로 보여 준다(07-screens A-01).
- * 취소율(FR-ANL-07, 여유)은 권역 합계를 주는 API가 없어 A-02 가게 성과 비교에서 가게별로 보여 준다.
+ * 취소율(FR-ANL-07, 여유)은 C18 cancellation(#394)으로 권역 전체 · 사유별을 따로 보여 주고, 가게별은 A-02 가게 성과 비교에 있다.
  */
 export default function DashboardPage() {
   return (
@@ -155,7 +157,52 @@ function SuccessMetrics() {
           <Link to="/association/settlement">월 정산 보기 ›</Link>
         </article>
       </section>
+
+      {data.cancellation && <Cancellation group={data.cancellation} />}
     </>
+  );
+}
+
+/**
+ * 권역 취소율(C18 cancellation, #394 · FR-ANL-07, 여유). 전체 기간, 취소 ÷ (방문 + 취소). 다른 지표와 섞지 않고 따로 보여 준다.
+ * 예약한 손님이 1 ~ 4명이면 숫자를 모두 숨긴다(FR-ANL-05). 가게별 취소율은 A-02 가게 성과 비교에 있다.
+ */
+function Cancellation({ group }) {
+  const decided = (group.visited ?? 0) + (group.canceled ?? 0);
+  return (
+    <section className={styles.section} aria-labelledby="dash-cancel">
+      <h2 id="dash-cancel" className={styles.sectionTitle}>
+        취소율(골목 전체)
+      </h2>
+      <article className={styles.card}>
+        {group.belowMinimum ? (
+          <p className={styles.hint}>예약한 손님이 {BELOW_MINIMUM}이라 숫자를 숨겼어요.</p>
+        ) : group.cancelRate == null ? (
+          <p className={styles.hint}>아직 끝난 예약(방문 · 취소)이 없어요.</p>
+        ) : (
+          <dl className={`${styles.facts} ${metrics.wide}`}>
+            <div>
+              <dt>전체</dt>
+              <dd>
+                {formatRate(group.cancelRate)} ({group.canceled.toLocaleString('ko-KR')} / {decided.toLocaleString('ko-KR')}건)
+              </dd>
+            </div>
+            {CANCEL_REASONS.map(([key, label]) => (
+              <div key={key}>
+                <dt>{label}</dt>
+                <dd>
+                  {formatRate(group.cancelRateByReason?.[key] ?? 0)} ({(group.canceledByReason?.[key] ?? 0).toLocaleString('ko-KR')}건)
+                </dd>
+              </div>
+            ))}
+          </dl>
+        )}
+        <p className={styles.hint}>
+          전체 기간이에요. 취소율 = 취소 ÷ (방문 + 취소)라서 아직 신청 · 확정 중인 예약은 넣지 않아요. 취소는 수락률 · 재방문율 같은 다른 지표에 들지 않아요.
+        </p>
+        <Link to="/association/stores">가게별 취소율은 가게 성과 비교 ›</Link>
+      </article>
+    </section>
   );
 }
 
