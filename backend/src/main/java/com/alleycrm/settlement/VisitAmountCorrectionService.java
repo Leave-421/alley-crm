@@ -18,7 +18,6 @@ import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDateTime;
-import java.time.YearMonth;
 import java.util.List;
 import java.util.Map;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -90,7 +89,7 @@ public class VisitAmountCorrectionService {
         List<Map<String, Object>> fee = jdbc.queryForList(
                 "SELECT fee_rate, fee_amount, settlement_month FROM referral_fee WHERE reservation_id = ?", reservationId);
         if (fee.isEmpty()) {
-            month = YearMonth.from(instant((LocalDateTime) r.get("start_at")).atZone(ServiceTime.ZONE)).toString();
+            month = ServiceTime.month(instant((LocalDateTime) r.get("start_at")));
         } else {
             BigDecimal rate = (BigDecimal) fee.get(0).get("fee_rate");
             int discount = couponVisit.discountFor(reservationId, correctedAmount)
@@ -105,7 +104,7 @@ public class VisitAmountCorrectionService {
         }
 
         // 확정된 달은 바꾸지 않는다(11-29 결정 5): 차액이 들어갈 달과 신고가 속한 달(예약 달) 모두
-        String reservationMonth = YearMonth.from(instant((LocalDateTime) r.get("start_at")).atZone(ServiceTime.ZONE)).toString();
+        String reservationMonth = ServiceTime.month(instant((LocalDateTime) r.get("start_at")));
         long regionId = jdbc.queryForObject("SELECT region_id FROM store WHERE id = ?", Long.class, storeId);
         locks.requireOpen(regionId, month, reservationMonth);
 

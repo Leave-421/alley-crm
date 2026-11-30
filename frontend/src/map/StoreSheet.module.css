@@ -120,21 +120,18 @@
   cursor: pointer;
 }
 
-.nextRank,
-.recRank {
-  display: inline-grid;
+/* 통합 순위 숫자 대신 점(11-29 정책 2). 색은 같은 골목 · 다른 골목(목업의 순위 원 색 그대로) */
+.nextDot,
+.recDot {
   flex: none;
-  place-items: center;
   border-radius: 50%;
   background: var(--color-ink-600);
-  color: #fff;
-  font-weight: 800;
 }
 
-.nextRank {
-  width: 22px;
-  height: 22px;
-  font-size: 11px;
+.nextDot {
+  width: 8px;
+  height: 8px;
+  margin-left: 4px;
 }
 
 .skeleton {
@@ -261,7 +258,51 @@
 }
 
 .recItem {
+  position: relative;
   margin-top: 10px;
+}
+
+/* 추천 제목 줄: 제목 + 리롤 */
+.recHead {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.recReroll,
+.recHide {
+  flex: none;
+  min-height: 32px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: #fbf7f9;
+  box-shadow: inset 0 0 0 1px #d3c1cb;
+  color: #3f242a;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.recReroll:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+/* 거절: 카드 오른쪽 위, 카드 이름이 밑으로 들어가지 않게 글 영역을 비운다 */
+.recHide {
+  position: absolute;
+  z-index: 1;
+  top: 10px;
+  right: 12px;
+  min-height: 28px;
+  padding: 0 10px;
+}
+
+.recItem .recText {
+  padding-right: 64px;
 }
 
 .recItem > .recCard {
@@ -337,10 +378,20 @@
   font-weight: 600;
 }
 
-.recRank {
-  width: 30px;
-  height: 30px;
-  font-size: 14px;
+.recDot {
+  align-self: flex-start;
+  width: 10px;
+  height: 10px;
+  margin-top: 6px;
+}
+
+/* 유형별 그룹 제목: '방문 데이터 기반 N곳' · '지역 인기 가게 N곳' */
+.recGroupTitle {
+  margin: 14px 0 -2px;
+  color: #574050;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 800;
 }
 
 /* 목업: 같은 골목은 진한 색, 다른 골목(이동)은 분홍빛 */

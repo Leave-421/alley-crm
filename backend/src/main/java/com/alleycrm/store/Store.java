@@ -87,6 +87,10 @@ public class Store {
     @Column(name = "business_status_changed_at")
     private Instant businessStatusChangedAt;
 
+    /** 탈퇴 신청 시각(A-09 신청일). 칸이 생기기 전(#373) 신청은 null */
+    @Column(name = "withdraw_requested_at")
+    private Instant withdrawRequestedAt;
+
     static Store requested(long regionId, StoreJoinInfo info) {
         Store s = new Store();
         s.regionId = regionId;
@@ -103,6 +107,11 @@ public class Store {
 
     void decide(String status) {
         joinStatus = status;
+    }
+
+    void requestWithdrawal(Instant now) {
+        joinStatus = StoreJoinStatus.WITHDRAW_REQUESTED;
+        withdrawRequestedAt = now;
     }
 
     /** 상인회가 탈퇴를 처리한다. 운영 중단과 같이 이 시각 전 쿠폰 다운로드를 30일 제한에서 뺀다(05-policy 「발급 제한」) */

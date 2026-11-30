@@ -80,7 +80,7 @@ function seedMyReservations(accountId) {
     { id: `m-${accountId}-21`, storeId: '4', startAt: new Date(Date.now() + offsetMs + 90 * 60_000).toISOString(), status: 'confirmed', depositAmount: 10000 },
     // 변경 승인 대기: 원래 19:00 · 2명 → 바꾼 20:00 · 4명(D8)
     { id: `m-${accountId}-22`, storeId: '9', startAt: kstAt(4, '19:00'), status: 'requested', depositAmount: 10000, pendingStartAt: kstAt(4, '20:00'), pendingPartySize: 4 },
-    { id: `m-${accountId}-30`, storeId: '7', startAt: kstAt(-5, '12:00'), status: 'visited', depositAmount: 0, visitAmount: 32000, visitedAt: kstAt(-5, '12:05') },
+    { id: `m-${accountId}-30`, storeId: '7', startAt: kstAt(-5, '12:00'), status: 'visited', depositAmount: 0, visitAmount: 32000, couponDiscount: 0, amountAfterDiscount: 32000, visitedAt: kstAt(-5, '12:05') },
     { id: `m-${accountId}-31`, storeId: '13', startAt: kstAt(-9, '19:00'), status: 'canceled', cancelReason: 'customer_canceled', depositAmount: 10000, refundAmount: 10000 },
     { id: `m-${accountId}-32`, storeId: '2', startAt: kstAt(-12, '15:00'), status: 'canceled', cancelReason: 'auto_canceled', depositAmount: 10000 },
   ];
@@ -326,6 +326,8 @@ function mockOwnerReservations(date) {
       requestNote: item.requestNote,
       depositAmount: item.depositAmount,
       customerType: item.customerType,
+      // 손님 id(D4, #374). 고객 카드(C10) 목의 손님 c-101 ~ c-108과 같은 값을 돌려 쓴다
+      customerId: `c-10${(index % 8) + 1}`,
       maskedName: item.maskedName,
       fromRecommendation: item.fromRecommendation,
       // 적용 · 사용된 쿠폰. 방문 전 취소(거절 포함)면 적용 취소라 없다(3.5)
@@ -469,6 +471,22 @@ export const reservationHandlers = [
   // POST /api/v1/reservations/{id}/cancel · change (D6 · D8) — 회원 손님 자기 예약
   http.post('/api/v1/reservations/:id/cancel', cancelHandler(findOwnReservation, toMineRow)),
   http.post('/api/v1/reservations/:id/change', changeHandler(findOwnReservation, toMineRow)),
+  // POST /api/v1/reservations/{id}/delay (D14) — 회원 자기 확정 예약, 예약 시각 2시간 뒤까지. 예약 시각은 그대로, 다시 보내면 새 값
+  http.post('/api/v1/reservations/:id/delay', async (info) => {
+    const csrf = rejectInvalidCsrf(info);
+    if (csrf) return csrf;
+    const { blocked, reservation } = findOwnReservation(info.params.id);
+    if (blocked) return blocked;
+    const body = await info.request.json().catch(() => null);
+    const minutes = body?.delayMinutes;
+    if (!Number.isInteger(minutes) || minutes < 1 || minutes > 120) return errorResponse(400, 'invalid', '늦는 시간을 확인해 주세요.');
+    const startMs = Date.parse(reservation.startAt);
+    if (reservation.status !== 'confirmed' || Date.now() + offsetMs > startMs + 2 * 60 * 60 * 1000) {
+      return errorResponse(409, 'conflict', '지금은 알릴 수 없는 예약이에요.');
+    }
+    reservation.expectedArrivalAt = new Date(startMs + minutes * 60 * 1000).toISOString();
+    return HttpResponse.json({ reservationId: reservation.id, expectedArrivalAt: reservation.expectedArrivalAt });
+  }),
 
   // POST /api/v1/guest/reservations/{id}/cancel · change (D6 · D8, G-13) — 비회원 제한 세션의 그 전화번호 예약. 규칙 · 요청은 회원과 같다
   http.post('/api/v1/guest/reservations/:id/cancel', cancelHandler(findGuestOwnReservation, toGuestReservation)),

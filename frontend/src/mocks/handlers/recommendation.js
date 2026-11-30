@@ -132,4 +132,17 @@ export const recommendationHandlers = [
     const firstShownAt = new Date().toISOString();
     return HttpResponse.json({ items: storeIds.map((storeId) => ({ storeId, courseProposalId: `cp-${reservation.id}-${storeId}`, firstShownAt })) });
   }),
+
+  // POST /api/v1/recommendation-feedback (3.11, E8) — 누구나, 거절 · 리롤 기록. 사유 없음, 순위에 안 씀. 목 노출 ID(ex-…)만 받는다
+  http.post('/api/v1/recommendation-feedback', async (info) => {
+    const csrf = rejectInvalidCsrf(info);
+    if (csrf) return csrf;
+    const body = await info.request.json().catch(() => null);
+    const ids = body?.exposureIds;
+    if (!['reject', 'reroll'].includes(body?.type) || !Array.isArray(ids) || ids.length < 1 || ids.length > RECOMMEND_COUNT || new Set(ids).size !== ids.length) {
+      return errorResponse(400, 'invalid', '기록 값을 확인해 주세요.');
+    }
+    if (ids.some((id) => !/^ex-[0-9a-f]{8}-\d+$/i.test(id))) return errorResponse(404, 'not_found', '추천 기록을 찾을 수 없어요.');
+    return new HttpResponse(null, { status: 204 });
+  }),
 ];

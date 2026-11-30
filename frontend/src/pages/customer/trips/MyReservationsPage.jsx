@@ -6,9 +6,11 @@ import { CANCEL_REASON_LABELS, RESERVATION_STATUS_LABELS, cancelReservation, get
 import { SESSION_STATUS, useSession } from '@/auth/session.js';
 import { ALLEY_LABELS, CATEGORY_LABELS } from '@/map/storeCatalog.js';
 import { useStores } from '@/map/useStores.js';
-import { loadRecommendationCards, nextCourseLink } from '../reserve/recommendationCards.js';
+import { groupRecommendationCards, loadRecommendationCards, nextCourseLink } from '../reserve/recommendationCards.js';
 import { formatDateKey, formatSlotTime, serviceDateKey } from '../reserve/reserveTime.js';
+import { getMyVisitReports } from '@/api/visitReports.js';
 import ReservationActions from './ReservationActions.jsx';
+import VisitReportBox from './VisitReportBox.jsx';
 import styles from './MyReservationsPage.module.css';
 
 const TABS = Object.freeze([
@@ -34,6 +36,18 @@ export default function MyReservationsPage() {
   const [nowMs] = useState(() => Date.now());
   const [reloadCount, setReloadCount] = useState(0);
   const reload = () => setReloadCount((count) => count + 1);
+  const [reports, setReports] = useState([]); // MyVisitReport[] — 예약마다 신고 여부 · 처리 상태(C23)
+
+  useEffect(() => {
+    if (!isMember) return undefined;
+    let active = true;
+    getMyVisitReports()
+      .then((data) => active && setReports(data.items ?? []))
+      .catch((error) => console.warn('내 신고를 불러오지 못했어요.', error)); // 신고 버튼은 그대로, 중복은 서버가 막는다
+    return () => {
+      active = false;
+    };
+  }, [isMember]);
 
   useEffect(() => {
     if (!isMember) return undefined;
@@ -101,14 +115,21 @@ export default function MyReservationsPage() {
       )}
 
       {shown.map((group) => (
-        <ReservationGroup key={group.courseRootId ?? group.reservations[0].id} group={group} nowMs={nowMs} onChanged={reload} />
+        <ReservationGroup
+          key={group.courseRootId ?? group.reservations[0].id}
+          group={group}
+          nowMs={nowMs}
+          onChanged={reload}
+          reports={reports}
+          onReported={(report) => setReports((prev) => [report, ...prev])}
+        />
       ))}
     </main>
   );
 }
 
 /** 한 묶음: 날짜 머리 + (코스면 '방문 코스 N곳') + 시간순 예약 */
-function ReservationGroup({ group, nowMs, onChanged }) {
+function ReservationGroup({ group, nowMs, onChanged, reports, onReported }) {
   const first = group.reservations[0];
   const isCourse = Boolean(group.courseRootId);
   const root = isCourse ? group.reservations.find((r) => r.id === group.courseRootId) : null;
@@ -128,6 +149,8 @@ function ReservationGroup({ group, nowMs, onChanged }) {
             hasNextCourse={reservation.id === group.courseRootId && group.reservations.length > 1}
             nowMs={nowMs}
             onChanged={onChanged}
+            reports={reports}
+            onReported={onReported}
           />
           {reservation.id === group.courseRootId && rootCanceled && group.reservations.length > 1 && (
             <p className={styles.note}>{reservation.storeName} 예약이 취소돼도 다음 코스 예약은 그대로예요.</p>
@@ -149,7 +172,7 @@ function statusText(reservation, isRoot) {
 }
 
 /** 예약 한 건: 시각 · 가게 · 업종 · 인원 · 상태, 그리고 그 가게 다음에 많이 찾은 곳 */
-function ReservationCard({ reservation, isRoot, hasNextCourse, nowMs, onChanged }) {
+function ReservationCard({ reservation, isRoot, hasNextCourse, nowMs, onChanged, reports, onReported }) {
   const { stores } = useStores(); // 업종 표시용(가게 이름은 응답의 storeName)
   const store = stores.find((item) => item.id === reservation.storeId);
   const upcoming = isUpcoming(reservation, nowMs);
@@ -187,7 +210,12 @@ function ReservationCard({ reservation, isRoot, hasNextCourse, nowMs, onChanged 
           onChanged={onChanged}
           cancel={cancelReservation}
           changeTo={`/reservations/${encodeURIComponent(reservation.id)}/change`}
+          delayTo={reservation.status === 'confirmed' ? `/reservations/${encodeURIComponent(reservation.id)}/delay` : null}
         />
+      )}
+      <VisitReportBox reservation={reservation} reports={reports} onReported={onReported} />
+      {reservation.expectedArrivalAt && reservation.status === 'confirmed' && (
+        <p className={styles.note}>가게에 늦는다고 알렸어요 · 예상 도착 {formatSlotTime(reservation.expectedArrivalAt)}</p>
       )}
       <NextPlaces reservation={reservation} storeName={reservation.storeName || store?.name} autoLoad={upcoming} canBookNext={upcoming} />
     </article>
@@ -228,11 +256,15 @@ function NextPlaces({ reservation, storeName, autoLoad, canBookNext }) {
       {!cards && <p className={styles.cap}>불러오는 중이에요…</p>}
       {cards?.error && <p className={styles.cap}>추천을 불러오지 못했어요.</p>}
       {cards?.data && items.length === 0 && <p className={styles.cap}>지금은 추천할 가게가 없어요.</p>}
-      {items.length > 0 && (
+      {/* 유형별 그룹(방문 데이터 기반 → 지역 인기), 통합 순위 숫자 없음(11-29 정책 2) */}
+      {groupRecommendationCards(items).map((group) => (
+        <div key={group.badge}>
+          <div className={styles.nextGroup}>
+            {group.title} <span className={styles.num}>{group.items.length}곳</span>
+          </div>
         <ul className={styles.nextList}>
-          {items.map((card) => (
+          {group.items.map((card) => (
             <li key={card.store.id} className={styles.nextCard}>
-              <span className={styles.rank}>{card.rank}</span>
               <span className={styles.nextBody}>
                 <span className={styles.nextName}>{card.store.name}</span>
                 <span className={styles.cap}>
@@ -253,6 +285,14 @@ function NextPlaces({ reservation, storeName, autoLoad, canBookNext }) {
             </li>
           ))}
         </ul>
+        </div>
+      ))}
+      {/* 지역 인기 가게의 공공데이터 출처 · 기준 기간(NFR-10, E2 #16) — 예약 완료 화면과 같은 문구 */}
+      {items.some((card) => card.badge === 'local_popular') && (
+        <p className={styles.cap}>
+          '지역 인기 가게'는 방문 기록이 부족해 공공데이터로 추천한 가게예요.
+          {cards.data.publicData && ` 출처: ${cards.data.publicData.source} · 기준: ${cards.data.publicData.period}`}
+        </p>
       )}
     </div>
   );

@@ -7,8 +7,26 @@ const hhmm = (iso) => (iso ? TIME.format(new Date(iso)) : '');
 /** 배지 색(목업): 기본 · 쿠폰 · 안내 */
 export const BADGE_TONES = Object.freeze({ DEFAULT: 'default', COUPON: 'coupon', INFO: 'info' });
 
+const won = (amount) => `${(amount ?? 0).toLocaleString('ko-KR')}원`;
+
+/**
+ * 방문 금액 알림(D21, 회원만): 가게 · 방문 일시 · 결제 금액 · 쿠폰 할인 · 할인 후 금액. 수수료는 없다(FR-STL-07).
+ * 누르면 내 예약(G-04)에서 '금액이 달라요'로 신고할 수 있다(FR-STL-08).
+ */
+function visitAmountText(payload) {
+  const store = payload?.storeName ? `${payload.storeName} ` : '';
+  const when = payload?.visitedAt ? `${DATE.format(new Date(payload.visitedAt))} ${hhmm(payload.visitedAt)} 방문 · ` : '';
+  const discount = payload?.couponDiscount ? ` − 쿠폰 할인 ${won(payload.couponDiscount)} = ${won(payload.amountAfterDiscount)}` : '';
+  return {
+    badge: '방문 금액',
+    title: `${store}방문 금액이 기록됐어요.`,
+    caption: `${when}결제 ${won(payload?.visitAmount)}${discount}. 금액이 다르면 내 예약에서 '금액이 달라요'로 알려 주세요.`,
+    to: '/reservations',
+  };
+}
+
 /** 손님(회원 · 비회원) 알림 — G-11 */
-function customerText(type, payload) {
+function customerText(type, payload, stores) {
   switch (type) {
     case 'reservation_confirmed':
       return { badge: '확정', title: '예약이 확정됐어요.', to: '/reservations' };
@@ -29,17 +47,25 @@ function customerText(type, payload) {
     case 'reservation_canceled':
       return { badge: '취소', title: '예약이 자동으로 취소됐어요.', caption: '방문 처리가 되지 않은 예약이에요.', to: '/reservations' };
     case 'reminder':
-      return { badge: '리마인드', title: '30분 안에 방문할 예약이 있어요.', caption: '늦을 것 같으면 내 예약에서 알려 주세요.', to: '/reservations' };
+      // 리마인드 → G-07 늦을 것 같아요(화면 명세 G-11 이동)
+      return {
+        badge: '리마인드',
+        title: '30분 안에 방문할 예약이 있어요.',
+        caption: '늦을 것 같으면 눌러서 가게에 알려 주세요.',
+        to: payload?.reservationId ? `/reservations/${encodeURIComponent(payload.reservationId)}/delay` : '/reservations',
+      };
     case 'next_store_recommended':
-      return { badge: '추천', title: '다음에 들르기 좋은 가게를 추천해요.', to: '/alleys' };
+      // 기준 가게를 띄운 골목으로(그 가게 시트의 추천 3곳). 가게 목록을 아직 못 받았으면 골목 목록
+      return { badge: '추천', title: '다음에 들르기 좋은 가게를 추천해요.', to: storeFocusLink(stores, payload?.baseStoreId) ?? '/alleys' };
     case 'coupon_status':
       return payload?.status === 'used'
         ? { badge: '쿠폰', tone: BADGE_TONES.COUPON, title: '쿠폰을 사용했어요.', to: '/my' }
         : { badge: '쿠폰', tone: BADGE_TONES.COUPON, title: '쿠폰 사용 기간이 끝났어요.', to: '/my' };
     case 'association_coupon_opened':
-      return { badge: '쿠폰', tone: BADGE_TONES.COUPON, title: '상인회 쿠폰 행사가 열렸어요.', to: '/my' };
+      // 알림함이 이 알림 안에 행사 카드 · 선착순 받기를 붙인다(AssociationCouponOffer)
+      return { badge: '상인회 쿠폰', tone: BADGE_TONES.COUPON, title: '상인회 쿠폰 행사가 열렸어요.', caption: '선착순이에요. 다 나가면 마감돼요.', to: null };
     case 'visit_amount_recorded':
-      return { badge: '방문 금액', title: '방문 금액이 기록됐어요.', to: '/reservations' };
+      return visitAmountText(payload);
     default:
       return null;
   }
@@ -72,8 +98,15 @@ function ownerText(type, payload) {
 }
 
 /** 알림 한 건의 화면 문구. 모르는 종류는 일반 문구로 보여준다(새 종류가 추가돼도 목록이 깨지지 않게) */
-export function describeNotification(notification, role) {
-  const text = role === 'owner' ? ownerText(notification.type, notification.payload) : customerText(notification.type, notification.payload);
+/** 가게 ID → 그 가게를 띄운 골목 화면. 목록에 없으면 null */
+function storeFocusLink(stores, storeId) {
+  const store = storeId ? stores?.find((item) => item.id === storeId) : null;
+  return store ? `/alleys/${store.alley}?focus=${encodeURIComponent(store.id)}` : null;
+}
+
+/** stores: 가게 목록(useStores) — 추천 알림이 기준 가게의 골목을 찾는 데 쓴다 */
+export function describeNotification(notification, role, stores = []) {
+  const text = role === 'owner' ? ownerText(notification.type, notification.payload) : customerText(notification.type, notification.payload, stores);
   return { tone: BADGE_TONES.DEFAULT, caption: null, to: null, ...(text ?? { badge: '알림', title: '새 알림이 있어요.' }) };
 }
 

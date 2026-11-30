@@ -37,8 +37,8 @@ function stateText(settlement) {
 /**
  * 상인회 공동 기금 적립 내역(A-07, A28 · FR-STL-05 · 06). 확정 목업 AssocFund: 달 고르기, 그 달 공동 기금 적립 합계 · 소개 건수 · 확정 상태,
  * 적립 내역, 수수료 · 정산 확정 안내. A-04 공동 기금 · 정산의 '공동 기금 적립 내역 ›'에서 들어온다.
- * 월 합계 · 확정 상태 · 가게별 적립은 월 정산(D17), 날짜별 입금은 기금 거래 내역(D9)에서 온다. 손님 정보는 없다.
- * ponytail: 목업의 '가게 · 날짜 · 금액' 한 줄은 기금 거래에 가게가 없어(D9) 가게별 합계와 날짜별 입금으로 나눠 보여준다. 거래에 가게가 생기면 한 줄로 합친다.
+ * 월 합계 · 확정 상태는 월 정산(D17), 적립 내역은 기금 거래 내역(D9)에서 온다. 손님 정보는 없다.
+ * 적립 내역은 목업처럼 '가게 · 날짜 · 금액' 한 줄(기금 거래의 storeId · storeName).
  */
 export default function FundLedgerPage() {
   const [months] = useState(() => recentMonths());
@@ -69,7 +69,6 @@ export default function FundLedgerPage() {
   const current = settlement?.month === month ? settlement : null;
   const data = current?.data;
   const deposits = (ledger?.items ?? []).filter((tx) => FUND_TX_LABELS[tx.type] && MONTH_KEY.format(new Date(tx.createdAt)) === month);
-  const stores = (data?.stores ?? []).filter((store) => store.totalFee !== 0).sort((a, b) => b.totalFee - a.totalFee);
 
   return (
     <main className={styles.page}>
@@ -97,26 +96,10 @@ export default function FundLedgerPage() {
               소개 {data.count.toLocaleString('ko-KR')}건 · {stateText(data)}
             </div>
           </section>
-
-          <h2 className={styles.sectionTitle}>가게별 적립</h2>
-          <section className={`${styles.card} ${styles.list}`}>
-            {stores.length === 0 && <p className={styles.cap}>이 달에는 적립된 소개 수수료가 없어요.</p>}
-            {stores.map((store) => (
-              <div key={store.storeId} className={styles.item}>
-                <div className={styles.itemHead}>
-                  <span>
-                    <b>{store.storeName}</b> <span className={styles.cap}>소개 {store.count}건</span>
-                  </span>
-                  <b className={`${styles.num} ${styles.itemFee}`}>{signedWon(store.totalFee)}</b>
-                </div>
-                {Boolean(store.feeDifference) && <div className={`${styles.cap} ${styles.num}`}>방문 금액 정정 차액 {signedWon(store.feeDifference)} 포함</div>}
-              </div>
-            ))}
-          </section>
         </>
       )}
 
-      <h2 className={styles.sectionTitle}>최근 적립 내역</h2>
+      <h2 className={styles.sectionTitle}>적립 내역</h2>
       <section className={`${styles.card} ${styles.list}`}>
         {!ledger && <p className={styles.cap}>불러오는 중이에요…</p>}
         {ledger?.error && <p className={styles.cap}>기금 입금 내역을 불러오지 못했어요.</p>}
@@ -125,9 +108,11 @@ export default function FundLedgerPage() {
           <div key={tx.id} className={styles.item}>
             <div className={styles.itemHead}>
               <span>
-                <b>{FUND_TX_LABELS[tx.type]}</b>
+                <b>{tx.storeName ?? FUND_TX_LABELS[tx.type]}</b>
                 <br />
-                <span className={`${styles.cap} ${styles.num}`}>{SHORT_DATE.format(new Date(tx.createdAt))} · 방문 처리 때 확정</span>
+                <span className={`${styles.cap} ${styles.num}`}>
+                  {SHORT_DATE.format(new Date(tx.createdAt))} · {tx.storeName ? FUND_TX_LABELS[tx.type] : '방문 처리 때 확정'}
+                </span>
               </span>
               <b className={`${styles.num} ${styles.itemFee}`}>{signedWon(tx.amount)}</b>
             </div>

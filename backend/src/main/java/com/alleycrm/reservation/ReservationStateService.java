@@ -9,6 +9,7 @@ import com.alleycrm.reservation.request.SlotRules;
 import com.alleycrm.reservation.request.StoreSlotReader;
 import com.alleycrm.reservation.request.StoreSnapshot;
 import com.alleycrm.setting.SettingKey;
+import com.alleycrm.store.StoreJoinStatus;
 import com.alleycrm.setting.SettingService;
 import com.alleycrm.settlement.SettlementLock;
 import com.alleycrm.visitreport.VisitReport;
@@ -24,7 +25,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.time.YearMonth;
 import java.util.List;
 import java.util.Map;
 import org.springframework.context.ApplicationEventPublisher;
@@ -192,7 +192,7 @@ public class ReservationStateService {
         }
         // 정산 달은 원래 예약 달. 그 달이 확정됐으면 바꾸지 않는다(11-29 결정 5)
         long regionId = jdbc.queryForObject("SELECT region_id FROM store WHERE id = ?", Long.class, r.getStoreId());
-        settlementLocks.requireOpen(regionId, YearMonth.from(r.getStartAt().atZone(ServiceTime.ZONE)).toString());
+        settlementLocks.requireOpen(regionId, ServiceTime.month(r.getStartAt()));
         Instant now = now();
         r.lateVisit(visitAmount, now);
         publish(r, ReservationStatus.CANCELED, false);
@@ -334,7 +334,9 @@ public class ReservationStateService {
         LocalDate today = LocalDate.ofInstant(now, ServiceTime.ZONE);
         LocalDate day = LocalDate.ofInstant(start, ServiceTime.ZONE);
         boolean taken = slots.taken(store.id(), start) - (start.equals(r.getStartAt()) ? 1 : 0) >= store.capacityPerSlot();
+        // 탈퇴 신청 중이면 새 시각 · 인원으로 바꾸는 변경도 받지 않는다(기존 예약은 그대로, D25)
         if (!"open".equals(store.businessStatus()) || !store.reservationEnabled() || !start.isAfter(now)
+                || StoreJoinStatus.WITHDRAW_REQUESTED.equals(store.joinStatus())
                 || day.isAfter(today.plusDays(store.bookingWindowDays()))
                 || !SlotRules.isSlotStart(store, start) || taken) {
             throw new ApiException(ErrorCode.SLOT_UNAVAILABLE);
