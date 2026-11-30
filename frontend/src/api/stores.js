@@ -79,6 +79,20 @@ export function requestStoreWithdrawal() {
   return api.post('/api/v1/owner/store/withdrawal');
 }
 
+/**
+ * 달별 소개 수수료(C7 후속 #380). 그 가게가 낸 소개 수수료가 있는 달마다 한 줄, 달 순. fee는 정정 차액을 포함해 월 정산(A-04)과 같은 금액.
+ * confirmed: false인 달이 있으면 탈퇴 신청 · 처리가 409로 거절된다(미정산).
+ * @returns {Promise<{ items: { month: string, fee: number, confirmed: boolean }[] }>}
+ */
+export function getMyWithdrawalFees() {
+  return api.get('/api/v1/owner/store/withdrawal/fees');
+}
+
+/** 상인회: 자기 권역 가게의 달별 소개 수수료(다른 권역 404). 모양은 getMyWithdrawalFees와 같다. */
+export function getStoreWithdrawalFees(storeId) {
+  return api.get(`/api/v1/store-joins/${encodeURIComponent(storeId)}/fees`);
+}
+
 // ── 사장님 쪽 가게 가입(C5) · 공개 권역 조회(C6) ──
 
 /** 가게 가입 신청 입력 규칙(C5 StoreJoinInfo). 아이디 · 비밀번호 규칙은 회원가입(SIGNUP_RULES)과 같다. */
