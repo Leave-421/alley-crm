@@ -64,7 +64,7 @@ class CorrectionAndLateVisitTest {
         clock.reset();
         jdbc.update("UPDATE reservation SET course_proposal_id = NULL");
         for (String t : new String[] {"visit_amount_correction", "visit_report", "notification", "referral_fee", "wallet_tx", "wallet",
-                "coupon", "coupon_policy", "course_proposal", "settlement", "reservation", "setting", "customer", "account", "store",
+                "coupon", "coupon_policy", "association_coupon_event", "course_proposal", "settlement", "reservation", "setting", "customer", "account", "store",
                 "region"}) {
             jdbc.update("DELETE FROM " + t);
         }
@@ -99,6 +99,17 @@ class CorrectionAndLateVisitTest {
                 .andExpect(jsonPath("$.totalFee").value(1600))
                 .andExpect(jsonPath("$.items[0].feeAmount").value(1200))
                 .andExpect(jsonPath("$.items[0].feeDifference").value(400));
+
+        // A-07: 기금 거래에 수수료를 낸 가게가 붙는다. 가게 지갑 응답에는 칸이 없다
+        mvc.perform(get("/api/v1/wallets/me/transactions").with(user("assoc")))
+                .andExpect(jsonPath("$.items[0].type").value("fee_difference_deposited"))
+                .andExpect(jsonPath("$.items[0].storeId").value(String.valueOf(storeB)))
+                .andExpect(jsonPath("$.items[0].storeName").value("B"))
+                .andExpect(jsonPath("$.items[1].type").value("fund_deposited"))
+                .andExpect(jsonPath("$.items[1].storeName").value("B"));
+        mvc.perform(get("/api/v1/wallets/me/transactions").with(user("ownerB")))
+                .andExpect(jsonPath("$.items[0].storeId").doesNotExist())
+                .andExpect(jsonPath("$.items[0].storeName").doesNotExist());
     }
 
     @Test
@@ -191,6 +202,82 @@ class CorrectionAndLateVisitTest {
 
         assertThat(count("SELECT COUNT(*) FROM referral_fee")).isZero();
         assertThat(jdbc.queryForObject("SELECT status FROM reservation WHERE id = ?", String.class, noReport)).isEqualTo("canceled");
+    }
+
+    @Test
+    void D25_인정됐지만_정정_늦은_방문이_안_된_신고가_있으면_정산_확정_불가_처리하면_가능() throws Exception {
+        long visited = referral("confirmed", null);
+        visit(visited, 30000).andExpect(status().isOk());
+        report(visited, "amount", "valid");
+        long canceled = referral("canceled", "auto_canceled");
+        report(canceled, "not_processed", "valid");
+        clock.setTo(Instant.parse("2026-12-07T15:00:00Z")); // 12-08 00:00 서울
+
+        mvc.perform(get("/api/v1/association/settlements/2026-11").with(user("assoc")))
+                .andExpect(jsonPath("$.unprocessedReportCount").value(2))
+                .andExpect(jsonPath("$.canConfirm").value(false));
+        correct(visited, 40000).andExpect(status().isOk());
+        lateVisit(canceled, 30000).andExpect(status().isOk());
+        mvc.perform(get("/api/v1/association/settlements/2026-11").with(user("assoc")))
+                .andExpect(jsonPath("$.unprocessedReportCount").value(0))
+                .andExpect(jsonPath("$.canConfirm").value(true));
+    }
+
+    @Test
+    void D25_확정된_달은_정정_늦은_방문_처리를_막는다() throws Exception {
+        long visited = referral("confirmed", null);
+        visit(visited, 30000).andExpect(status().isOk());
+        long canceled = referral("canceled", "auto_canceled");
+        jdbc.update("INSERT INTO settlement (region_id, month, status, confirmed_at) VALUES (?, '2026-11', 'confirmed', NOW(6))", region);
+        report(visited, "amount", "valid");
+        report(canceled, "not_processed", "valid");
+
+        correct(visited, 40000).andExpect(status().isConflict());
+        lateVisit(canceled, 30000).andExpect(status().isConflict());
+        assertThat(count("SELECT COUNT(*) FROM visit_amount_correction")).isZero();
+        assertThat(jdbc.queryForObject("SELECT status FROM reservation WHERE id = ?", String.class, canceled)).isEqualTo("canceled");
+    }
+
+    @Test
+    void 예산이_반환된_상인회_쿠폰이_늦은_방문으로_복원되면_할인액만큼_기금에서_다시_잡는다() throws Exception {
+        long r = referral("canceled", "auto_canceled");
+        long coupon = associationCoupon(r);
+        jdbc.update("INSERT INTO wallet (owner_type, owner_id, balance) VALUES ('fund', ?, 5000)", region);
+        report(r, "not_processed", "valid");
+
+        lateVisit(r, 30000).andExpect(status().isOk());
+
+        assertThat(jdbc.queryForObject("SELECT status FROM coupon WHERE id = ?", String.class, coupon)).isEqualTo("applied");
+        assertThat(jdbc.queryForObject("SELECT amount FROM wallet_tx WHERE type = 'fund_budget_reserved' AND reservation_id = ?",
+                Long.class, r)).isEqualTo(-3000L);
+        // 5,000 − 다시 잡은 3,000 + 소개 수수료 (30,000 − 3,000) × 4% = 1,080
+        assertThat(balance("fund", region)).isEqualTo(3080);
+    }
+
+    @Test
+    void 다시_잡을_기금이_모자라면_늦은_방문_처리_전체를_되돌린다() throws Exception {
+        long r = referral("canceled", "auto_canceled");
+        long coupon = associationCoupon(r);
+        jdbc.update("INSERT INTO wallet (owner_type, owner_id, balance) VALUES ('fund', ?, 1000)", region);
+        report(r, "not_processed", "valid");
+
+        lateVisit(r, 30000).andExpect(status().isConflict()).andExpect(jsonPath("$.error.code").value("insufficient_balance"));
+
+        assertThat(jdbc.queryForObject("SELECT status FROM reservation WHERE id = ?", String.class, r)).isEqualTo("canceled");
+        assertThat(jdbc.queryForObject("SELECT status FROM coupon WHERE id = ?", String.class, coupon)).isEqualTo("apply_canceled");
+        assertThat(count("SELECT COUNT(*) FROM referral_fee")).isZero();
+        assertThat(balance("fund", region)).isEqualTo(1000);
+    }
+
+    /** 정액 3,000원 상인회 쿠폰 행사(이미 끝나 예산 반환됨)의 쿠폰을 그 예약에 '적용 취소'로 */
+    private long associationCoupon(long reservation) {
+        long event = insert("INSERT INTO association_coupon_event (region_id, title, benefit_type, discount_amount, total_quantity, issued_count,"
+                + " eligible_store_scope, issue_start_at, issue_end_at, valid_start_at, valid_end_at, reserved_budget, budget_released_at,"
+                + " confirmed_at) VALUES (" + region + ", '행사', 'fixed_discount', 3000, 10, 1, 'all', '2026-11-01 00:00:00',"
+                + " '2026-11-20 00:00:00', '2026-11-01 00:00:00', '2026-11-30 12:00:00', 30000, '2026-11-30 12:00:00', '2026-11-01 00:00:00')");
+        return insert("INSERT INTO coupon (customer_id, issuer_kind, association_event_id, downloaded_at, expires_at, status, reservation_id)"
+                + " VALUES (" + customer + ", 'association', " + event + ", '2026-11-10 00:00:00', '2026-11-30 12:00:00', 'apply_canceled', "
+                + reservation + ")");
     }
 
     private long referral(String status, String cancelReason) {

@@ -39,7 +39,8 @@ class AvailableSlotsController {
                 .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
         Instant now = Instant.now(clock);
         LocalDate today = LocalDate.ofInstant(now, SlotRules.SERVICE_ZONE);
-        boolean accepting = "open".equals(store.businessStatus()) && store.reservationEnabled();
+        boolean accepting = "open".equals(store.businessStatus()) && store.reservationEnabled()
+                && !StoreJoinStatus.WITHDRAW_REQUESTED.equals(store.joinStatus()); // 탈퇴 신청 중이면 새 예약 없음(D25)
         boolean inWindow = !date.isBefore(today) && !date.isAfter(today.plusDays(store.bookingWindowDays()));
 
         // 다음 코스 시간 제안(D12, FR-RSV-11 #2): 기준 예약 시각(after)과 같은 날이면 그보다 늦은 슬롯만. 다른 날은 모두

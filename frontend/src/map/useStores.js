@@ -4,20 +4,29 @@ import { getRegions, getStores } from '@/api/stores.js';
 // 권역의 참여 가게 목록 — CONTRACTS_API.md C6. 권역 선택은 v1 제외라 GET /regions의 첫 권역(v1은 1개)을 쓰고,
 // GET /stores?regionId=로 가게 전체를 받는다. 앱에서 한 번만 불러 화면들이 나눠 쓴다(실패하면 다음에 다시 부른다).
 
-let pending = null;
+let regionPending = null;
+let storesPending = null;
+
+/** 손님 화면이 쓰는 권역 ID(GET /regions의 첫 권역). 권역이 없으면 null */
+export function loadRegionId() {
+  regionPending ??= getRegions()
+    .then((regions) => regions.items?.[0]?.id ?? null)
+    .catch((error) => {
+      regionPending = null;
+      throw error;
+    });
+  return regionPending;
+}
 
 /** 가게 목록(Store[]) 한 번 불러 두기. 권역이 없으면 빈 목록 */
 export function loadStores() {
-  pending ??= getRegions()
-    .then((regions) => {
-      const regionId = regions.items?.[0]?.id;
-      return regionId ? getStores(regionId).then((data) => data.items ?? []) : [];
-    })
+  storesPending ??= loadRegionId()
+    .then((regionId) => (regionId ? getStores(regionId).then((data) => data.items ?? []) : []))
     .catch((error) => {
-      pending = null;
+      storesPending = null;
       throw error;
     });
-  return pending;
+  return storesPending;
 }
 
 /**

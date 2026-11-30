@@ -32,8 +32,10 @@ class AssociationSettlementController {
 
     private final JdbcTemplate jdbc;
     private final Clock clock;
+    private final SettlementLock locks;
 
-    AssociationSettlementController(JdbcTemplate jdbc, Clock clock) {
+    AssociationSettlementController(JdbcTemplate jdbc, Clock clock, SettlementLock locks) {
+        this.locks = locks;
         this.jdbc = jdbc;
         this.clock = clock;
     }
@@ -46,12 +48,11 @@ class AssociationSettlementController {
                 SELECT s.id, s.name, COUNT(*) AS cnt, SUM(f.fee_amount) AS fee, ROUND(AVG(f.fee_base)) AS avg_base,
                        SUM(f.coupon_cost) AS coupon_cost, COALESCE(SUM(d.diff), 0) AS fee_difference
                 FROM referral_fee f JOIN store s ON s.id = f.receiving_store_id
-                LEFT JOIN (SELECT reservation_id, SUM(fee_difference) AS diff FROM visit_amount_correction
-                           GROUP BY reservation_id) d ON d.reservation_id = f.reservation_id
+                LEFT JOIN %s d ON d.reservation_id = f.reservation_id
                 WHERE s.region_id = ? AND f.settlement_month = ?
                 GROUP BY s.id, s.name
                 ORDER BY s.name, s.id
-                """, (rs, i) -> new StoreRow(
+                """.formatted(FeeDifference.BY_RESERVATION), (rs, i) -> new StoreRow(
                 String.valueOf(rs.getLong("id")),
                 rs.getString("name"),
                 rs.getInt("cnt"),
@@ -66,8 +67,10 @@ class AssociationSettlementController {
         out.put("month", m);
         out.put("status", row.isEmpty() ? "aggregated" : row.get(0).get("status"));
         out.put("confirmedAt", row.isEmpty() ? null : instant((LocalDateTime) row.get(0).get("confirmed_at")));
-        out.put("canConfirm", row.isEmpty() && monthEnded(m) && unprocessedReports(regionId, m) == 0);
-        out.put("unprocessedReportCount", unprocessedReports(regionId, m));
+        int unprocessed = unprocessedReports(regionId, m);
+        out.put("confirmableAt", SettlementLock.confirmableAt(m));
+        out.put("canConfirm", row.isEmpty() && graceOver(m) && unprocessed == 0);
+        out.put("unprocessedReportCount", unprocessed);
         out.put("count", stores.stream().mapToInt(StoreRow::count).sum());
         out.put("totalFee", stores.stream().mapToLong(StoreRow::totalFee).sum());
         out.put("stores", stores);
@@ -83,7 +86,8 @@ class AssociationSettlementController {
     Map<String, Object> confirm(@PathVariable String month, Authentication auth) {
         long regionId = regionOf(auth);
         String m = month(month);
-        if (!monthEnded(m) || unprocessedReports(regionId, m) > 0) {
+        locks.lockRegion(regionId); // 같은 권역의 정정 · 늦은 방문 처리와 차례로
+        if (!graceOver(m) || unprocessedReports(regionId, m) > 0) {
             throw new ApiException(ErrorCode.CONFLICT);
         }
         LocalDateTime now = LocalDateTime.ofInstant(Instant.now(clock), ZoneOffset.UTC);
@@ -113,14 +117,18 @@ class AssociationSettlementController {
                 SELECT COUNT(*) FROM visit_report v
                 JOIN reservation r ON r.id = v.reservation_id
                 JOIN store s ON s.id = r.store_id
-                WHERE s.region_id = ? AND v.status <> 'done' AND r.start_at >= ? AND r.start_at < ?
+                WHERE s.region_id = ? AND r.start_at >= ? AND r.start_at < ?
+                  AND (v.status <> 'done'
+                       OR (v.result = 'valid' AND v.type = 'amount'
+                           AND NOT EXISTS (SELECT 1 FROM visit_amount_correction c WHERE c.report_id = v.id))
+                       OR (v.result = 'valid' AND v.type = 'not_processed' AND r.status = 'canceled'))
                 """, Integer.class, regionId, from, to);
         return n == null ? 0 : n;
     }
 
-    private boolean monthEnded(String month) {
-        YearMonth now = YearMonth.from(Instant.now(clock).atZone(ServiceTime.ZONE));
-        return YearMonth.parse(month).isBefore(now);
+    /** 신고 유예기간(다음 달 1 ~ 7일)이 끝났는지 = 다음 달 8일 00:00(Asia/Seoul)이 지났는지 */
+    private boolean graceOver(String month) {
+        return !Instant.now(clock).isBefore(SettlementLock.confirmableAt(month));
     }
 
     private long regionOf(Authentication auth) {

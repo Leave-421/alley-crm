@@ -42,7 +42,9 @@ class AvailabilityStep implements ReservationRequestStep {
         if (store.maxPartySize() != null && ctx.getPartySize() > store.maxPartySize()) {
             throw new ApiException(ErrorCode.INVALID);
         }
-        if (!"open".equals(store.businessStatus()) || !store.reservationEnabled()) {
+        // 탈퇴 신청 중인 가게는 새 예약을 받지 않는다. 기존 예약은 그대로(D25, 11-29 협의)
+        if (!"open".equals(store.businessStatus()) || !store.reservationEnabled()
+                || StoreJoinStatus.WITHDRAW_REQUESTED.equals(store.joinStatus())) {
             throw slotUnavailable();
         }
         if (!ctx.getStartAt().isAfter(ctx.getRequestedAt())) {

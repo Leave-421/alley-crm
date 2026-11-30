@@ -83,6 +83,7 @@ class OwnerReservationCouponTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.reservationNo").value("RES00001"))
                 .andExpect(jsonPath("$.maskedName").value("김*코"))
+                .andExpect(jsonPath("$.customerId").value(String.valueOf(customer)))
                 .andExpect(jsonPath("$.coupon.couponId").exists())
                 .andExpect(jsonPath("$.referralFeeRate").value(0.04));
 

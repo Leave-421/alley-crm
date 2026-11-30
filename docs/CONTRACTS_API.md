@@ -90,9 +90,11 @@ C2 ~ C21. 로그인 · 회원가입 · 역할 · 비회원 조회, 가게 가입
   "storeId": "string", "regionId": "string", "name": "string",
   "category": "cafe", "alley": "center",
   "openTime": "10:00", "closeTime": "22:00", "closedDays": ["mon"],
-  "joinStatus": "requested"
+  "joinStatus": "requested", "withdrawRequestedAt": null
 }
 ```
+
+- `withdrawRequestedAt`: 탈퇴 신청 시각(UTC, A-09 신청일). 신청하지 않았거나 이 칸이 생기기 전(#373) 신청이면 `null`(C7 후속 #375).
 
 - `category` · `alley` · `closedDays` · `joinStatus`: `CONTRACTS.md` 「3」 `store.*`. `openTime` · `closeTime`: `HH:mm`(Asia/Seoul 벽시계). `closedDays` 빈 목록이면 연중무휴.
 - 가게 정보 요청 칸(아래 `StoreJoinInfo`): `name` 1 ~ 50자, `category` · `alley` 값 목록 안, `openTime` < `closeTime`, `closedDays`는 생략 가능(빈 목록), 같은 요일 중복 불가.
@@ -136,9 +138,21 @@ C2 ~ C21. 로그인 · 회원가입 · 역할 · 비회원 조회, 가게 가입
 
 - 역할: 사장님(내 가게). 손님 · 상인회는 `403 forbidden_role`. `X-XSRF-TOKEN` 필요. 요청 본문 없음.
 - `approved`인 가게만 `withdraw_requested`로 바꾼다. **미정산이 있으면 거절**한다(FR-STO-03 #1). 미정산 = 그 가게가 낸 소개 수수료(`referral_fee.receiving_store_id`)가 있는 달 중 그 권역 `settlement`가 `confirmed`가 아닌 달(05-policy 「정산」).
-- 상인회가 처리하기 전까지 가게는 **그대로 운영된다**(FR-STO-03 #3). 목록 · 지도 · 예약 · 추천 · 쿠폰 · 사장님 기능 모두 `withdraw_requested`를 `approved`와 같이 참여 가게로 본다(`StoreJoinStatus.isParticipating`). 철회 API는 없다.
+- 신청 시각을 `withdrawRequestedAt`으로 남긴다.
+- 상인회가 처리하기 전까지 가게는 탈퇴 상태가 아니다(FR-STO-03 #3). 목록 · 지도 · 사장님 기능은 `withdraw_requested`를 `approved`와 같이 참여 가게로 보고(`StoreJoinStatus.isParticipating`), 기존 예약 · 발급된 쿠폰은 지금 규칙대로 끝난다. 다만 11-29 협의로 아래는 받지 않는다. 철회 API는 없다.
+  - 새 예약 신청 · 예약 변경(D25 #359, `slot_unavailable`)
+  - 추천 · 오늘의 코스 후보와 새 쿠폰 발급(E, #367)
 - 응답 `200`: `StoreJoin`(`joinStatus: "withdraw_requested"`)
 - 실패: `conflict`(승인된 가게가 아님 · 이미 신청함 · 미정산 있음) · `unauthorized` · `forbidden_role` · `csrf_invalid`
+
+#### `GET /api/v1/owner/store/withdrawal/fees` · `GET /api/v1/store-joins/{storeId}/fees` — 달별 소개 수수료 (C7 후속, O-16 · A-09)
+
+- 역할: 앞 경로는 사장님(내 가게), 뒤 경로는 상인회(자기 권역 가게, 다른 권역은 `404`). 다른 역할은 `403 forbidden_role`.
+- 응답 `200`: `{ "items": [ { "month": "2026-11", "fee": 2916, "confirmed": false } ] }`
+  - 그 가게가 낸 소개 수수료(`referral_fee.receiving_store_id`)가 있는 달마다 한 줄, 달 순. 없으면 빈 목록.
+  - `fee`: 그 달(`settlement_month`) 수수료 합계(원), 금액 신고 정정 차액 포함. 월 정산(A-04)과 같은 금액이다.
+  - `confirmed`: 그 권역 그 달 정산이 확정됐는지. `false`인 달이 있으면 탈퇴 신청 · 처리가 `conflict`로 거절된다(위 「미정산」과 같은 기준).
+- 실패: `not_found` · `unauthorized` · `forbidden_role`
 
 #### `POST /api/v1/store-joins/{storeId}/withdraw` — 탈퇴 처리 (C7)
 
@@ -627,6 +641,59 @@ C2 ~ C21. 로그인 · 회원가입 · 역할 · 비회원 조회, 가게 가입
 - **5명 미만**(FR-ANL-04 #2, 「분석 공통」): 칸마다 고유 손님이 1 ~ 4명이면 그 칸의 숫자를 모두 `null`로 숨기고 `belowMinimum: true`다. 칸은 `reservations`(예약한 손님) · `sent`(소개된 손님) · `received`(받은 손님, `feePaid` 포함) · `revisit`(방문 손님)이다.
 - 실패: `unauthorized` · `forbidden_role`
 
+### 추가 지표 · 쿠폰 지표 (C21)
+
+#### `GET /api/v1/owner/extra-metrics` — 사장님 추가 지표 (FR-ANL-08 · 09)
+#### `GET /api/v1/association/extra-metrics` — 상인회 추가 지표 (FR-ANL-08 · 09)
+
+- 역할: 사장님 경로는 사장님(내 가게, 승인 · 탈퇴 신청 중), 상인회 경로는 상인회(세션 계정의 권역). 다른 역할은 `403 forbidden_role`.
+- 범위: 사장님은 내 가게, 상인회는 권역 전체. 기간은 전체 기간이다.
+- 응답 `200` (두 경로가 같은 모양):
+
+  ```json
+  {
+    "funnel": { "clicks": 3, "exposures": 4, "reservations": 7, "visits": 6 },
+    "recommendationConversion": { "exposedPairs": 3, "convertedPairs": 1, "rate": 0.3333 },
+    "confirmedMoves": { "count": 6, "belowMinimum": false },
+    "categoryMoves": [
+      { "fromCategory": "cafe", "toCategory": "dessert", "moves": 5, "ratio": 0.8333, "belowMinimum": false },
+      { "fromCategory": "dessert", "toCategory": "cafe", "moves": null, "ratio": null, "belowMinimum": true }
+    ],
+    "hourlyReservations": [ { "dayOfWeek": 2, "hour": 12, "reservations": 5, "belowMinimum": false } ],
+    "storeCoupons": {
+      "downloads": 3, "applied": 1, "applyRate": 0.3333, "expired": 1, "expireRate": 0.3333,
+      "appliedVisited": 1, "visitCompletionRate": 1.0, "used": 1, "belowMinimum": false
+    },
+    "associationCoupons": null
+  }
+  ```
+
+- **단계별 건수** `funnel`(FR-ANL-08 #2): 서로 다른 기록에서 따로 센다.
+  - `clicks`: 가게 클릭(`store_click`).
+  - `exposures`: 이 가게(상인회는 권역 가게)가 지도 추천 카드에 보인 횟수(`recommendation_exposure`의 추천 가게).
+  - `reservations`: 모든 상태의 예약 수.
+  - `visits`: 방문 처리된 예약 수.
+- **추천 후 예약 전환율** `recommendationConversion`
+  - 분모 `exposedPairs`: (방문자, 추천 가게) 쌍의 수. 같은 방문자가 같은 가게를 여러 번 봐도 1이다.
+  - 분자 `convertedPairs`: 그 쌍을 처음 본 뒤에, 그 방문자와 이어진 손님이 그 가게에 예약을 신청한 쌍. 손님과 이어지지 않은 방문자는 분모에만 든다.
+  - 분모가 0이면 `rate: null`. 기간 제한은 없다.
+- **확인된 연계 방문** `confirmedMoves`: A-03 방문 흐름과 같은 기준이다(같은 손님이 같은 날 연달아 방문 처리한 서로 다른 두 가게). 사장님은 내 가게가 출발이나 도착인 이동만 센다.
+- **업종별 이동 비율** `categoryMoves`: 업종 → 업종 이동 수 ÷ 범위 안 전체 이동 수. 업종 이름 순이다.
+- **시간대별 예약** `hourlyReservations`: 예약 시작 시각(운영 시간대)의 요일(`1` 월 ~ `7` 일)과 시(`0` ~ `23`)별 예약 수다. 취소된 예약은 넣지 않는다(FR-ANL-07). 예약이 있는 칸만, 요일 · 시 순서로 준다.
+- **쿠폰 지표** `storeCoupons`(가게 쿠폰, 사장님은 내 가게 쿠폰) · `associationCoupons`(상인회 쿠폰 행사, 상인회 경로만. 사장님은 `null`)(FR-ANL-09)
+  - `downloads`: 발급된 쿠폰 수. 같은 회원이 여러 번 눌러도 발급된 장수만 센다(FR-ANL-09 #1). 클릭 기록은 섞지 않는다.
+  - `applied`: 한 번이라도 예약에 적용된 쿠폰(적용 뒤 사용 · 적용 취소 포함). `applyRate` = `applied` ÷ `downloads`.
+  - `expired`: 기간 만료 상태의 쿠폰. `expireRate` = `expired` ÷ `downloads`.
+  - `appliedVisited`: 적용된 예약이 방문 처리된 쿠폰. `visitCompletionRate` = `appliedVisited` ÷ `applied`.
+  - `used`: 사용 완료 수.
+  - 비율은 분모가 0이면 `null`이다.
+- **보낸 · 받은 손님 수**는 이 API에 넣지 않았다. 사장님은 `GET /api/v1/owner/referral-stats`(D16), 상인회는 가게 성과 비교(C19)를 쓴다.
+- **5명 미만**(「분석 공통」): 숨긴 묶음은 숫자가 `null`이고 `belowMinimum: true`다.
+  - 상인회: 이동 · 업종별 이동 · 시간대별 칸 · 쿠폰 묶음마다 고유 손님이 1 ~ 4명이면 숨긴다.
+  - 사장님: 다른 가게가 섞이는 이동(`confirmedMoves` · `categoryMoves`)만 숨긴다. 내 가게만의 숫자(단계별 건수 · 전환 · 시간대별 예약 · 쿠폰)는 숨기지 않는다.
+  - 단계별 건수 `funnel`과 추천 후 예약 전환율은 상인회에게도 숨기지 않는다(권역 전체 기록 건수).
+- 실패: `unauthorized` · `forbidden_role`
+
 ## 2. 예약 · 잔액 · 수수료 · 정산 · 서버 시계 (담당 D)
 
 D2 ~ D18. 예약 신청 · 상태 · 승인 · 취소 · 변경 · 코스 예약 · 방문 처리, 가상 잔액 · 예약금, 수수료 · 정산, 시연용 시각 조작.
@@ -889,7 +956,8 @@ D2 ~ D18. 예약 신청 · 상태 · 승인 · 취소 · 변경 · 코스 예약
 ```
 
   - `slots`: 그 영업일의 모든 슬롯(휴무일이면 빈 목록). `available`은 예약 받는 중 · 예약 가능 기간 안 · 지금 이후 · 자리 남음일 때 `true`.
-  - `acceptingReservations`: 영업 상태가 `open`이고 예약 받기가 켜져 있으면 `true`. `false`면 모든 슬롯이 `available: false`.
+  - `acceptingReservations`: 영업 상태가 `open`이고 예약 받기가 켜져 있고 **탈퇴 신청 중이 아니면** `true`. `false`면 모든 슬롯이 `available: false`.
+  - 탈퇴 신청 중(`withdraw_requested`)인 가게는 새 예약 신청 · 예약 변경을 `slot_unavailable`로 거절한다. 기존 예약은 그대로 지금 규칙(방문 · 취소 · 환불 · 자동 처리)으로 끝난다(D25, 11-29 협의).
   - `maxPartySize`: `null`이면 제한 없음. 화면은 인원 선택 상한으로 쓴다.
   - 보였던 슬롯도 신청 순간 자리가 차면 신청이 `slot_unavailable`이 될 수 있다.
 - 실패: `not_found`(없거나 승인 전 가게) · `invalid`(date)
@@ -942,7 +1010,7 @@ D2 ~ D18. 예약 신청 · 상태 · 승인 · 취소 · 변경 · 코스 예약
     {
       "id": "string", "reservationNo": "K7Q2M9XA", "startAt": "2026-11-28T09:00:00Z", "partySize": 2,
       "status": "requested", "cancelReason": null, "requestedAt": "2026-11-27T07:40:00Z", "requestNote": null,
-      "depositAmount": 10000, "customerType": "guest", "maskedName": "김*코", "fromRecommendation": true,
+      "depositAmount": 10000, "customerType": "guest", "customerId": "string", "maskedName": "김*코", "fromRecommendation": true,
       "visitAmount": null, "visitedAt": null, "referralConfirmed": false, "referralFee": null,
       "pendingStartAt": null, "pendingPartySize": null, "expectedArrivalAt": null,
       "coupon": { "couponId": "string", "benefitType": "fixed_discount", "discountAmount": 5000, "discountPercent": null, "maxDiscountAmount": null, "serviceName": null }
@@ -952,6 +1020,7 @@ D2 ~ D18. 예약 신청 · 상태 · 승인 · 취소 · 변경 · 코스 예약
 ```
 
   - `customerType`: `member` · `guest`(화면의 '회원 여부').
+  - `customerId`: 손님 id. 고객 카드(C10 `GET /api/v1/owner/customers/{customerId}`)와 같은 값이고, 파기된 비회원도 그대로 준다.
   - `maskedName`: 가린 이름. 이름이 없으면 `null`. **전화번호 · 보낸 가게 id · 이름은 넣지 않는다**(FR-CUS-05, FR-RSV-04).
   - `fromRecommendation`: 정식 코스 제안으로 온 예약이면 `true`.
   - `visitAmount` · `visitedAt`: 방문 처리(D11) 뒤에만 값. 방문 전이면 `null`.
@@ -1053,8 +1122,9 @@ D2 ~ D18. 예약 신청 · 상태 · 승인 · 취소 · 변경 · 코스 예약
 - `canceled` → `visited`. `visitAmount` · `visitedAt`(처리 시각)을 남기고 `cancelReason` · `canceledAt`은 지운다. 예약금은 움직이지 않는다(자동 취소 때 돌려주지 않았다).
 - 방문 처리와 같이 `ReservationStatusChangedEvent`(`canceled` → `visited`)와 `VisitProcessedEvent`를 내보낸다: 소개 수수료(D15) · 쿠폰 '적용 취소' → '예약에 적용됨'(E14, 사용 확인은 따로) · 방문 금액 알림(D21).
 - 정산 달 = **원래 예약 달**(`VisitProcessedEvent.settlementAt` = 예약 시각, FR-STL-09 #3).
+- 상인회 쿠폰이 복원됐는데 그 행사 예산을 이미 돌려줬으면(`budget_released_at`), 그 쿠폰의 실제 할인액만큼 기금에서 다시 잡는다(`fund_budget_reserved`, 행사 · 예약 id 남김, 예약당 한 번). 기금이 모자라면 `insufficient_balance`로 늦은 방문 처리 전체를 되돌린다(D 결정 11-29). 유효기간이 지난 쿠폰도 복원한다('적용 취소' 쿠폰은 만료되지 않음).
 - 응답 `200`: 방문 처리와 같은 모양(`Reservation` + `couponDiscountAmount` · `referralConfirmed` · `referralFee`).
-- 실패: `invalid`(금액) · `not_found`(없는 예약 · 다른 가게) · `conflict`(자동 취소가 아님 · '맞음' 미처리 신고 없음) · `unauthorized` · `forbidden_role` · `csrf_invalid`
+- 실패: `invalid`(금액) · `not_found`(없는 예약 · 다른 가게) · `conflict`(자동 취소가 아님 · '맞음' 미처리 신고 없음 · 예약 달 정산이 확정됨, 11-29) · `unauthorized` · `forbidden_role` · `csrf_invalid`
 
 #### `POST /api/v1/owner/reservations/{id}/amount-correction` — 방문 금액 정정 (D22, FR-STL-09 #1 · #3 · #4, 11-25 (5) · 11-27 (2))
 
@@ -1068,7 +1138,7 @@ D2 ~ D18. 예약 신청 · 상태 · 승인 · 취소 · 변경 · 코스 예약
   - 소개 예약이 아니면 차액 0, 돈은 움직이지 않는다.
 - 정산 달 = 원래 방문(예약) 달: 수수료 행의 정산 달, 수수료가 없으면 예약 달(FR-STL-09 #3). 월 정산(D17) · 사장님 수수료 내역(D16)의 `totalFee`에 차액이 들어간다.
 - 응답 `200`: `{ "reservationId": "string", "originalAmount": 30000, "correctedAmount": 40000, "feeDifference": 400, "settlementMonth": "2026-11", "createdAt": "..." }` — `originalAmount`는 이 정정 직전 금액(앞선 정정이 있으면 그 정정 금액).
-- 실패: `invalid`(금액) · `not_found` · `conflict`(방문이 아님 · 쓸 수 있는 '맞음' 금액 신고 없음) · `insufficient_balance`(줄어든 차액을 기금이 못 돌려줌) · `unauthorized` · `forbidden_role` · `csrf_invalid`
+- 실패: `invalid`(금액) · `not_found` · `conflict`(방문이 아님 · 쓸 수 있는 '맞음' 금액 신고 없음 · 그 달 정산이 확정됨, 11-29) · `insufficient_balance`(줄어든 차액을 기금이 못 돌려줌) · `unauthorized` · `forbidden_role` · `csrf_invalid`
 
 #### '방문 처리됨' 이벤트 `VisitProcessedEvent` (서버 내부, D11)
 
@@ -1156,17 +1226,7 @@ D2 ~ D18. 예약 신청 · 상태 · 승인 · 취소 · 변경 · 코스 예약
 
 ### 상인회 월 정산 (D17)
 
-> **11-29 정책 변경 예정 — #335 (D25), 아직 구현 전.** 아래 본문의 `canConfirm` · 확정 시점은 지금 구현이다(기획 저장소 `docs/reviews/decision-meeting-2026-11-29.md`).
-> - 정한 것:
->   - 확정은 Asia/Seoul 다음 달 8일 00:00부터다(1 ~ 7일은 신고 유예, 마감이 아님).
->   - 판정 전 신고와, 인정 후 정정 · 늦은 방문 처리가 끝나지 않은 신고가 있으면 `conflict`.
->   - 확정된 달은 신고 · 금액 정정 · 늦은 방문 처리를 모두 거절하고, 확정을 되돌리지 않는다.
->   - 신고 접수와 확정이 동시에 와도 정합성을 지킨다.
->   - 시각은 서버 시계로 판단한다.
-> - 변경 제안(협의 필요):
->   - 응답에 확정 가능 시각(예: `confirmableAt`)을 더한다.
->   - `unprocessedReportCount`의 범위를 넓힌다.
->   - 아래 「정책에 따라 정한 것」의 '확정 시점' 행을 바꾼다.
+> **11-29 결정 5 반영(D25 #335).** 확정은 Asia/Seoul 다음 달 8일 00:00부터(1 ~ 7일은 신고 유예, 마감이 아님). 인정 후 정정 · 늦은 방문 처리가 끝나지 않은 신고도 확정을 막는다. 확정된 달은 금액 정정 · 늦은 방문 처리를 거절한다(신고 접수 거절은 C23). 상인회 대리 처리는 #329 계약 합의 뒤 더한다.
 
 권역은 로그인한 상인회 계정으로 정한다. 가게 단위 묶음 숫자만, 손님 정보는 없다(FR-ANL-05). 정산 달 = 방문 처리된 달(D15). 방문 전에 취소된 예약은 수수료가 없어 자동으로 빠진다(FR-STL-05 #2). 공동 기금 잔액 · 내역은 `GET /api/v1/wallets/me`(D9, 상인회 = 기금).
 
@@ -1180,6 +1240,7 @@ D2 ~ D18. 예약 신청 · 상태 · 승인 · 취소 · 변경 · 코스 예약
   "month": "2026-11",
   "status": "aggregated",
   "confirmedAt": null,
+  "confirmableAt": "2026-12-07T15:00:00Z",
   "canConfirm": true,
   "unprocessedReportCount": 0,
   "count": 2,
@@ -1191,8 +1252,9 @@ D2 ~ D18. 예약 신청 · 상태 · 승인 · 취소 · 변경 · 코스 예약
   - `status`: 확정 전이면 `aggregated`(수수료 기록에서 그때 집계), 확정 뒤 `confirmed`.
   - `totalFee` · `feeDifference`: 가게별 수수료 합은 원래 수수료 + 방문 금액 정정(D22) 차액. `feeDifference`는 그중 차액 합(줄면 음수). 차액은 원래 수수료의 정산 달에 들어간다(FR-STL-09 #3).
   - `avgVisitAmount`: 가게별 소개 건 평균 방문 금액(**쿠폰 할인 후**, 원 단위 반올림). 낮은지 판단하는 표시는 없다(판단은 상인회 몫, 11-24 (5)).
-  - `unprocessedReportCount`: 그 달(예약 시작 달) 예약에 걸린, 처리 완료되지 않은 금액 · 미처리 신고 수(11-25 (5)).
-  - `canConfirm`: 확정 전 · 그 달이 끝남 · 처리 안 된 신고 0일 때 `true`.
+  - `confirmableAt`: 확정할 수 있게 되는 시각 = 다음 달 8일 00:00(Asia/Seoul). 그 전 1 ~ 7일은 신고 유예기간(11-29 결정 5).
+  - `unprocessedReportCount`: 그 달(예약 시작 달) 예약에 걸린 신고 중 아직 끝나지 않은 수 = 판정 전 신고 + **인정(`valid`)됐지만 조치가 안 된 신고**(금액 신고는 정정 기록이 없음, 미처리 신고는 예약이 아직 취소 상태)(11-29).
+  - `canConfirm`: 확정 전 · `confirmableAt`이 지남 · `unprocessedReportCount` 0일 때 `true`.
 - 실패: `invalid`(month) · `unauthorized` · `forbidden_role`
 
 #### `POST /api/v1/association/settlements/{month}/confirm` — 확정 (FR-STL-05 #4)
@@ -1200,13 +1262,15 @@ D2 ~ D18. 예약 신청 · 상태 · 승인 · 취소 · 변경 · 코스 예약
 - 역할: 상인회. `X-XSRF-TOKEN` 필요. 본문 없음.
 - 상태 `confirmed`, 확정 시각을 남기고 그 달 수수료에 정산 id를 단다. **잔액 · 수수료는 바꾸지 않는다**(확인 기록, 11-24).
 - 응답 `200`: 위 GET과 같은 모양.
-- 실패: `conflict` — 이미 확정, 그 달이 아직 끝나지 않음, 처리되지 않은 신고가 있음(#5) · `invalid` · `unauthorized` · `forbidden_role` · `csrf_invalid`
+- 같은 권역의 금액 정정 · 늦은 방문 처리와 동시에 와도 엇갈리지 않게 권역 단위로 차례로 처리한다.
+- 실패: `conflict` — 이미 확정, 아직 `confirmableAt` 전, 끝나지 않은 신고가 있음(#5, 11-29) · `invalid` · `unauthorized` · `forbidden_role` · `csrf_invalid`
 
 #### 정책에 따라 정한 것 (D17)
 
 | 항목 | 정한 것 | 근거 |
 | --- | --- | --- |
-| 확정 시점 | 그 달이 끝난 뒤(운영 시간대)부터 | FR-STL-05 예 '12월 1일 정산' |
+| 확정 시점 | 다음 달 8일 00:00(운영 시간대)부터. 1 ~ 7일은 신고 유예기간 | 11-29 결정 5 |
+| 확정된 달 잠금 | 금액 정정(차액이 들어갈 달 또는 예약 달)과 늦은 방문 처리(예약 달)가 확정된 달이면 `conflict` | 11-29 결정 5 |
 | 신고의 '그 달' | 신고된 예약의 시작 시각 달 | 05-policy 「방문 금액 확인 · 신고」 '원래 방문(예약) 달' |
 | 평균 방문 금액 | 쿠폰 할인 후 금액(`fee_base`) 평균, 원 단위 반올림 | 07-screens A-04 '쿠폰 할인 후' |
 
@@ -1227,6 +1291,7 @@ D2 ~ D18. 예약 신청 · 상태 · 승인 · 취소 · 변경 · 코스 예약
 - 역할: 위와 같음. 페이지네이션(공통 규칙), 최근 것부터.
 - 응답 `200`: 페이지 `items[]` = `{ "id": "string", "type": "charge", "amount": -1200, "reservationId": "string | null", "createdAt": "2026-11-27T01:00:00Z" }`
   - `type`: `CONTRACTS.md` 「3」 `walletTx.type`. `amount`: 들어오면 +, 나가면 −.
+  - **공동 기금(상인회)만** 예약에 묶인 거래(`fund_deposited` · `fee_difference_deposited` · `fee_difference_withdrawn`)에 `"storeId": "string"` · `"storeName": "B"`(수수료 · 수수료 차액을 낸 가게)를 더한다(A-07). 예약이 없는 거래(`fund_budget_*`)와 회원 · 가게 지갑 응답에는 이 칸이 없다.
 - 실패: `invalid`(page · size 범위) · `unauthorized`
 
 #### 서버 내부: `WalletService` (D10 · D6 · D15가 씀)
@@ -1265,6 +1330,7 @@ D2 ~ D18. 예약 신청 · 상태 · 승인 · 취소 · 변경 · 코스 예약
 | --- | --- | --- |
 | `reserve(eventId)` | E18 행사 만들기(같은 트랜잭션) | 예산 = 수량 × 한 장 최대 할인액(정액은 `discount_amount`, 정률은 `max_discount_amount`)을 기금에서 뺀다(`fund_budget_reserved`, `association_event_id`). `reserved_budget`에 남긴다. 기금이 모자라면 `ApiException(insufficient_balance)` → 행사 생성도 되돌아감. 같은 행사에 두 번 잡지 않는다 |
 | `releaseDue()` | D7 스케줄 | `valid_end_at`이 지난 행사(중단한 행사 포함)마다 한 번: 돌려줄 예산 = 잡은 예산 − 쓴 예산을 기금에 넣는다(`fund_budget_released`), `budget_released_at` 기록 |
+| `reserveForLateVisit(reservationId)` | 늦은 방문 처리(D23 · D25) | 복원된 상인회 쿠폰의 행사 예산이 이미 반환됐으면 실제 할인액만큼 다시 잡음. 모자라면 `insufficient_balance`(늦은 방문 처리도 되돌아감). 예약당 한 번 |
 
 쓴 예산 = 그 행사 쿠폰 중 `applied` · `used`인 것의 `discount_applied` 합. 아직 방문 전이라 할인액이 없으면 한 장 최대 할인액으로 잡아 둔다(정해서 적음).
 
@@ -2008,7 +2074,7 @@ DB가 막지 않는 것(유형별 필수 칸, 확정 뒤 변경 금지, 중단�
 
 | # | 내용 | 정해지지 않은 동안 | 결정 주체 |
 | --- | --- | --- | --- |
-| S-1 | 사장님 예약 응답(D3 · D4 · D11 · O-13)의 `coupon` 칸 채우기 — E가 `CouponApplyService.appliedCouponFor(reservationId)`(3.5 모양)를 제공하고 D가 응답에 넣는다. 지금은 `null` | 사장님 화면은 사용 확인 API의 `conflict`로 판단 | D (#14 · #19) |
+| S-1 | 사장님 예약 응답(D3 · D4 · D11 · O-13)의 `coupon` 칸 채우기 — E가 `CouponApplyService.appliedCouponFor(reservationId)`(3.5 모양)를 제공하고 D가 응답에 넣는다. 지금은 `null` | **정함(11-30, D)**: 채우기는 반영됨. 사용 여부는 E가 `AppliedCoupon`에 `status`(`applied` \| `used`) · `usedAt`을 더해 그대로 응답에 싣는다. 그 전까지는 사용 확인 API의 `conflict`로 판단 | D (#14 · #19) |
 | S-3 | 만료 작업 실행 주기 | 메서드만 둔다 | D (D7 #103) |
 | S-4 | C14 리스너: `CouponStatusChangedEvent` → 회원에게 `coupon_status` 알림 | **반영됨**(#305) | C (C14) |
 

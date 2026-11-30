@@ -3,6 +3,7 @@ package com.alleycrm.wallet;
 import com.alleycrm.common.error.ApiException;
 import com.alleycrm.common.error.ErrorCode;
 import com.alleycrm.wallet.WalletService.WalletTx;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -104,10 +105,14 @@ class MyWalletController {
     record WalletResponse(String ownerType, long balance, boolean needsCharge) {
     }
 
-    record TxResponse(String id, String type, long amount, String reservationId, Instant createdAt) {
+    /** storeId · storeName은 공동 기금(상인회)의 예약에 묶인 거래에만 내보내고, 다른 지갑 응답에는 칸이 없다(A-07) */
+    record TxResponse(String id, String type, long amount, String reservationId, Instant createdAt,
+            @JsonInclude(JsonInclude.Include.NON_NULL) String storeId,
+            @JsonInclude(JsonInclude.Include.NON_NULL) String storeName) {
         static TxResponse of(WalletTx t) {
             return new TxResponse(String.valueOf(t.id()), t.type(), t.amount(),
-                    t.reservationId() == null ? null : String.valueOf(t.reservationId()), t.createdAt());
+                    t.reservationId() == null ? null : String.valueOf(t.reservationId()), t.createdAt(),
+                    t.storeId() == null ? null : String.valueOf(t.storeId()), t.storeName());
         }
     }
 }
