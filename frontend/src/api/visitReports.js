@@ -12,6 +12,30 @@ export const VISIT_REPORT_STATUS_LABELS = Object.freeze({ received: '접수', ow
 /** 신고 결과(visitReport.result). 허위 신고 페널티는 없다 */
 export const VISIT_REPORT_RESULT_LABELS = Object.freeze({ valid: '맞음', invalid: '아님' });
 
+// ── 회원 쪽(A31): 금액 신고 '금액이 달라요' · 미처리 신고 '방문했어요' ──
+
+/**
+ * 신고하기(회원, 자기 예약). type 'amount'(방문 예약) · 'not_processed'(자동 취소 예약). 같은 예약 · 종류는 1건.
+ * 11-29: 손님은 금액을 적지 않는다 — 요청에 금액을 보내지 않는다(#334). 응답은 MyVisitReport(status 'received').
+ * 실패 conflict: 받을 수 없는 예약 상태 · 그 달 정산 확정됨 · 이미 신고함.
+ */
+export function reportVisit(reservationId, type) {
+  return api.post(`/api/v1/reservations/${encodeURIComponent(reservationId)}/visit-reports`, { type });
+}
+
+/** 내 신고(회원). 내 예약에서 reservationId로 맞춰 신고 여부 · 결과를 보인다. 최근 것부터 */
+export function getMyVisitReports() {
+  return api.get('/api/v1/visit-reports/mine');
+}
+
+/** 내 예약에 보일 신고 처리 상태. 불인정은 판정으로 끝, 인정은 정정 · 늦은 방문 처리까지 끝나야(done) 완료 — 그 전은 '처리 중' */
+export function myVisitReportStatusText(report) {
+  if (report.status === 'done' && report.result === 'invalid') return '처리 완료 · 확인 결과 기록과 같았어요';
+  if (report.status === 'done' && report.result === 'valid') return '처리 완료 · 신고가 인정돼 반영됐어요';
+  if (report.status === 'received') return '접수 · 상인회가 확인할 거예요';
+  return '처리 중 · 상인회가 확인하고 있어요';
+}
+
 /** 내 권역 신고 목록(상인회). 오래된 신고부터, 공통 페이지. status 없으면 전부 */
 export function getAssociationVisitReports({ status, page = 0, size = 20 } = {}) {
   return api.get('/api/v1/association/visit-reports', { query: { status, page, size } });

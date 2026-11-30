@@ -16,6 +16,7 @@ const NOTIFICATIONS = {
     { id: 'n-c2', type: 'coupon_status', payload: { couponId: 'cp-11', status: 'expired' }, readAt: null, createdAt: minutesAgo(80) },
     { id: 'n-c3', type: 'reservation_confirmed', payload: { reservationId: 'r-201' }, readAt: minutesAgo(70), createdAt: minutesAgo(95) },
     { id: 'n-c4', type: 'reservation_rejected', payload: { reservationId: 'r-198', nextCourseReservationIds: ['r-199'] }, readAt: null, createdAt: minutesAgo(60 * 20) },
+    { id: 'n-c10', type: 'visit_amount_recorded', payload: { reservationId: 'r-150', storeId: '7', storeName: '느린 오후', visitedAt: minutesAgo(60 * 5), visitAmount: 32000, couponDiscount: 3000, amountAfterDiscount: 29000 }, readAt: null, createdAt: minutesAgo(60 * 5) },
     { id: 'n-c9', type: 'next_store_recommended', payload: { reservationId: 'r-201', baseStoreId: '1' }, readAt: minutesAgo(60 * 22), createdAt: minutesAgo(60 * 24) },
     { id: 'n-c5', type: 'change_approved', payload: { reservationId: 'r-190' }, readAt: minutesAgo(60 * 30), createdAt: minutesAgo(60 * 50) },
     { id: 'n-c6', type: 'change_rejected', payload: { reservationId: 'r-188' }, readAt: minutesAgo(60 * 60), createdAt: minutesAgo(60 * 70) },
