@@ -2,12 +2,12 @@ import RequireRole from '@/auth/RequireRole.jsx';
 import { ROLES } from '@/auth/roles.js';
 import AppLayout from '@/layouts/AppLayout.jsx';
 import { ASSOCIATION_MENU } from '@/layouts/menus.js';
-import { Link } from 'react-router';
 import PlaceholderPage from '@/pages/PlaceholderPage.jsx';
 import AssociationCouponsPage from '@/pages/association/coupons/AssociationCouponsPage.jsx';
 import VisitFlowPage from '@/pages/association/flow/VisitFlowPage.jsx';
 import FundLedgerPage from '@/pages/association/fund/FundLedgerPage.jsx';
 import FundSettlementPage from '@/pages/association/settlement/FundSettlementPage.jsx';
+import StorePerformancePage from '@/pages/association/performance/StorePerformancePage.jsx';
 import VisitReportsPage from '@/pages/association/reports/VisitReportsPage.jsx';
 import StoreManagementPage from '@/pages/association/stores/StoreManagementPage.jsx';
 
@@ -23,15 +23,7 @@ export const associationRoutes = [
         element: <AppLayout menu={ASSOCIATION_MENU} />,
         children: [
           { index: true, element: <PlaceholderPage screenId="A-01" title="대시보드" /> },
-          {
-            path: 'stores',
-            element: (
-              <PlaceholderPage screenId="A-02" title="가게 성과 비교">
-                {/* A-02 '가게 관리' 진입(07-screens A-02 이동). A-02 화면(B17)을 만들 때 그 화면으로 옮긴다 */}
-                <Link to="/association/stores/manage">가게 관리 ›</Link>
-              </PlaceholderPage>
-            ),
-          },
+          { path: 'stores', handle: { title: '가게 성과 비교' }, element: <StorePerformancePage /> }, // A-02 B17 ('가게 관리' A-05는 이 탭 안)
           { path: 'stores/manage', handle: { title: '가게 관리' }, element: <StoreManagementPage /> }, // A-05 B19
           { path: 'flow', element: <VisitFlowPage /> }, // A-03 A21
           { path: 'settlement', handle: { title: '공동 기금 · 정산' }, element: <FundSettlementPage /> }, // A-04 B18
