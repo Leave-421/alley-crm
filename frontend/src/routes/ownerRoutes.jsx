@@ -7,6 +7,7 @@ import ReservationSettingsPage from '@/pages/owner/settings/ReservationSettingsP
 import StoreInfoPage from '@/pages/owner/store/StoreInfoPage.jsx';
 import PlaceholderPage from '@/pages/PlaceholderPage.jsx';
 import CouponSettingsPage from '@/pages/owner/coupon/CouponSettingsPage.jsx';
+import CustomerCardPage from '@/pages/owner/customers/CustomerCardPage.jsx';
 import CustomersPage from '@/pages/owner/customers/CustomersPage.jsx';
 import SegmentsPage from '@/pages/owner/customers/SegmentsPage.jsx';
 import OwnerReportsPage from '@/pages/owner/reports/OwnerReportsPage.jsx';
@@ -37,6 +38,7 @@ export const ownerRoutes = [
           { index: true, handle: { title: '예약 관리' }, element: <OwnerReservationsPage /> }, // O-01 B6
           // O-13 예약 상세(A27). O-01 예약 카드의 '상세 보기'에서 진입
           { path: 'reservations/:reservationId', handle: { title: '예약 상세' }, element: <OwnerReservationDetailPage /> },
+          { path: 'customers/:customerId', handle: { title: '고객 카드' }, element: <CustomerCardPage /> }, // O-05 B12, 진입은 O-04
           { path: 'customers', handle: { title: '고객 목록' }, element: <CustomersPage /> }, // O-04 B11
           { path: 'customers/segments', handle: { title: '세그먼트 분석' }, element: <SegmentsPage /> }, // O-06 B13(O-04와 같은 화면의 탭)
           { path: 'flow', element: <CustomerFlowPage /> }, // O-07 A22

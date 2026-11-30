@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router';
 import { CUSTOMER_GRADE_LABELS, CUSTOMER_GRADES, getOwnerCustomers } from '@/api/customers.js';
 import Badge from '@/components/Badge/Badge.jsx';
 import Button from '@/components/Button/Button.jsx';
@@ -138,6 +139,7 @@ function CustomerCard({ customer }) {
         </div>
       </dl>
       {customer.purged && <p className={styles.hint}>보관 기간이 지나 이름 · 연락처를 지웠어요. 방문 기록과 등급은 남아요.</p>}
+      <Link to={`/owner/customers/${encodeURIComponent(customer.customerId)}`}>방문 이력 · 메모 보기 ›</Link>
     </article>
   );
 }
