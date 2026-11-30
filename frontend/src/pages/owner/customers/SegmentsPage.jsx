@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { getSegments, SEGMENTS } from '@/api/segments.js';
 import Button from '@/components/Button/Button.jsx';
+import ExtraMetricsPanel from '@/pages/analytics/ExtraMetricsPanel.jsx';
 import styles from '@/pages/association/coupons/AssociationCoupons.module.css';
 import CustomerTabs from './CustomerTabs.jsx';
 
@@ -86,6 +87,8 @@ export default function SegmentsPage() {
           </>
         ))}
       <p className={styles.hint}>비율 = 손님의 우리 가게 방문 ÷ 골목 전체 방문이에요. 묶음 숫자만 보여 주고, 손님이 다른 어느 가게에 갔는지는 보이지 않아요.</p>
+      {/* O-06 여유: 추가 지표(FR-ANL-08) — 가게 클릭 · 추천 노출 · 추천 후 예약 전환율 · 시간대별 예약(B22) */}
+      <ExtraMetricsPanel scope="owner" parts={['activity', 'hourly']} />
     </main>
   );
 }

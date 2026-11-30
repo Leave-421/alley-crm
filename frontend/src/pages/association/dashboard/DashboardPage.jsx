@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { getSuccessMetrics, getVisitFlows } from '@/api/analytics.js';
 import Button from '@/components/Button/Button.jsx';
+import ExtraMetricsPanel from '@/pages/analytics/ExtraMetricsPanel.jsx';
 import { useStores } from '@/map/useStores.js';
 import { addMonths, formatMonth, formatWon } from '@/pages/owner/settlement/settlementFormat.js';
 import styles from '@/pages/association/coupons/AssociationCoupons.module.css';
@@ -26,6 +27,8 @@ export default function DashboardPage() {
       </header>
       <SuccessMetrics />
       <TopLinks />
+      {/* A-01 여유: 추가 지표(FR-ANL-08) · 쿠폰 지표(FR-ANL-09)(B22) */}
+      <ExtraMetricsPanel scope="association" parts={['activity', 'moves', 'hourly', 'coupons']} />
     </main>
   );
 }
