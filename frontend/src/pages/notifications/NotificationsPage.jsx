@@ -3,6 +3,7 @@ import { Link } from 'react-router';
 import { ApiError } from '@/api/client.js';
 import { getNotifications, markNotificationRead } from '@/api/notifications.js';
 import { useSession } from '@/auth/session.js';
+import { useStores } from '@/map/useStores.js';
 import { BADGE_TONES, describeNotification, formatNotificationTime } from './notificationText.js';
 import styles from './NotificationsPage.module.css';
 
@@ -15,6 +16,7 @@ const PAGE_SIZE = 20;
  */
 export default function NotificationsPage({ guest = false }) {
   const { role } = useSession();
+  const { stores } = useStores();
   const [state, setState] = useState({ status: 'loading', items: [], page: -1, totalPages: 0, unreadCount: 0, error: null });
 
   useEffect(() => {
@@ -92,9 +94,9 @@ export default function NotificationsPage({ guest = false }) {
 
       <ul className={styles.list}>
         {state.items.map((notification) => {
-          const described = describeNotification(notification, role);
-          // 비회원 제한 세션(G-13)은 회원 화면(내 예약 · 마이)을 못 열어서 관련 화면 대신 비회원 예약 조회로 돌아간다
-          const text = guest && described.to ? { ...described, to: '/guest-reservation' } : described;
+          const described = describeNotification(notification, role, stores);
+          // 비회원 제한 세션(G-13)은 회원 화면(내 예약 · 마이)을 못 열어서 관련 화면 대신 비회원 예약 조회로 돌아간다. 골목 화면은 누구나 열 수 있어 그대로
+          const text = guest && described.to && !described.to.startsWith('/alleys') ? { ...described, to: '/guest-reservation' } : described;
           const badgeClass = [styles.badge, text.tone === BADGE_TONES.COUPON && styles.badgeCoupon, text.tone === BADGE_TONES.INFO && styles.badgeInfo].filter(Boolean).join(' ');
           const body = (
             <>

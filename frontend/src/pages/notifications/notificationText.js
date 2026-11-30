@@ -8,7 +8,7 @@ const hhmm = (iso) => (iso ? TIME.format(new Date(iso)) : '');
 export const BADGE_TONES = Object.freeze({ DEFAULT: 'default', COUPON: 'coupon', INFO: 'info' });
 
 /** 손님(회원 · 비회원) 알림 — G-11 */
-function customerText(type, payload) {
+function customerText(type, payload, stores) {
   switch (type) {
     case 'reservation_confirmed':
       return { badge: '확정', title: '예약이 확정됐어요.', to: '/reservations' };
@@ -31,7 +31,8 @@ function customerText(type, payload) {
     case 'reminder':
       return { badge: '리마인드', title: '30분 안에 방문할 예약이 있어요.', caption: '늦을 것 같으면 내 예약에서 알려 주세요.', to: '/reservations' };
     case 'next_store_recommended':
-      return { badge: '추천', title: '다음에 들르기 좋은 가게를 추천해요.', to: '/alleys' };
+      // 기준 가게를 띄운 골목으로(그 가게 시트의 추천 3곳). 가게 목록을 아직 못 받았으면 골목 목록
+      return { badge: '추천', title: '다음에 들르기 좋은 가게를 추천해요.', to: storeFocusLink(stores, payload?.baseStoreId) ?? '/alleys' };
     case 'coupon_status':
       return payload?.status === 'used'
         ? { badge: '쿠폰', tone: BADGE_TONES.COUPON, title: '쿠폰을 사용했어요.', to: '/my' }
@@ -72,8 +73,15 @@ function ownerText(type, payload) {
 }
 
 /** 알림 한 건의 화면 문구. 모르는 종류는 일반 문구로 보여준다(새 종류가 추가돼도 목록이 깨지지 않게) */
-export function describeNotification(notification, role) {
-  const text = role === 'owner' ? ownerText(notification.type, notification.payload) : customerText(notification.type, notification.payload);
+/** 가게 ID → 그 가게를 띄운 골목 화면. 목록에 없으면 null */
+function storeFocusLink(stores, storeId) {
+  const store = storeId ? stores?.find((item) => item.id === storeId) : null;
+  return store ? `/alleys/${store.alley}?focus=${encodeURIComponent(store.id)}` : null;
+}
+
+/** stores: 가게 목록(useStores) — 추천 알림이 기준 가게의 골목을 찾는 데 쓴다 */
+export function describeNotification(notification, role, stores = []) {
+  const text = role === 'owner' ? ownerText(notification.type, notification.payload) : customerText(notification.type, notification.payload, stores);
   return { tone: BADGE_TONES.DEFAULT, caption: null, to: null, ...(text ?? { badge: '알림', title: '새 알림이 있어요.' }) };
 }
 
