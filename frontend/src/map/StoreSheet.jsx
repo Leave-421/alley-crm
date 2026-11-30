@@ -5,7 +5,7 @@ import { couponBenefitText, getCouponOffer } from '@/api/coupons.js';
 import { RECOMMENDATION_BADGE_LABELS, getRecommendations, recordRecommendationExposures } from '@/api/recommendations.js';
 import { getMyReservations } from '@/api/reservations.js';
 import { SESSION_STATUS, useSession } from '@/auth/session.js';
-import { nextCourseLink } from '@/pages/customer/reserve/recommendationCards.js';
+import { groupRecommendationCards, nextCourseLink } from '@/pages/customer/reserve/recommendationCards.js';
 import { formatSlotTime } from '@/pages/customer/reserve/reserveTime.js';
 import { ALLEY_LABELS, CATEGORY_LABELS, formatClosedDays, formatHours } from './storeCatalog.js';
 import { buildingMetrics } from './alleyIllustrations.js';
@@ -97,7 +97,9 @@ function useStoreRecommendations(storeId) {
     if (!items?.length) return undefined;
     let active = true;
     const { displayId } = current;
-    recordRecommendationExposures({ displayId, baseStoreId: current.storeId, page: current.data.page, storeIds: items.map((card) => card.store.id) })
+    // storeIds는 화면에 그린 순서(유형별 그룹 순, 3.1 '화면 순서대로')
+    const storeIds = groupRecommendationCards(items).flatMap((group) => group.items.map((card) => card.store.id));
+    recordRecommendationExposures({ displayId, baseStoreId: current.storeId, page: current.data.page, storeIds })
       .then((result) => active && setRecorded({ displayId, exposureIds: Object.fromEntries(result.items.map((item) => [item.storeId, item.exposureId])) }))
       .catch((error) => console.warn('추천 표시 기록 실패', error));
     return () => {
@@ -174,6 +176,8 @@ export default function StoreSheet({ store, alley, alleyLabel, building, scale, 
   const thin = recItems.length > 0 && recItems.every((card) => card.badge === 'local_popular');
   const publicData = recommendation?.data?.publicData;
   const rankClass = (card) => (card.store.alley === alley ? styles.rankSame : styles.rankOther);
+  const groups = groupRecommendationCards(recItems);
+  const orderedCards = groups.flatMap((group) => group.items); // 칩 · 표시 기록과 같은 화면 순서
 
   // 기준 가게 예약: 지금 연 가게의 내 예약(가장 가까운 것). 있으면 추천 카드의 '다음 코스로 예약하기'가 열린다(FR-RSV-11)
   const upcoming = useMyUpcomingReservations();
@@ -264,7 +268,7 @@ export default function StoreSheet({ store, alley, alleyLabel, building, scale, 
             <div className={styles.nextChips} aria-hidden="true">
               {RANKS.map((rank) => (
                 <span key={rank} className={styles.nextChip}>
-                  <span className={styles.nextRank}>{rank}</span>
+                  <span className={styles.nextDot} />
                   <span className={styles.skeleton} style={{ width: 52 }} />
                 </span>
               ))}
@@ -272,9 +276,10 @@ export default function StoreSheet({ store, alley, alleyLabel, building, scale, 
           )}
           {recItems.length > 0 && (
             <div className={styles.nextChips}>
-              {recItems.map((card) => (
+              {/* 통합 순위 숫자 없이 유형 순서(방문 데이터 기반 → 지역 인기)대로. 점 색은 같은 골목 · 다른 골목 */}
+              {orderedCards.map((card) => (
                 <RecommendationTarget key={card.store.id} card={card} alley={alley} onOpenStore={onOpenStore} className={styles.nextChip}>
-                  <span className={`${styles.nextRank} ${rankClass(card)}`}>{card.rank}</span>
+                  <span className={`${styles.nextDot} ${rankClass(card)}`} aria-hidden="true" />
                   {card.store.name}
                 </RecommendationTarget>
               ))}
@@ -327,13 +332,13 @@ export default function StoreSheet({ store, alley, alleyLabel, building, scale, 
               onPick={(startAt) => setPickedSlot(startAt ? { storeId: store.id, startAt } : null)}
             />
 
-            <div className={styles.recTitle}>{thin ? '지역 인기 3곳 (공공데이터 기반 추정)' : '다음에 많이 찾은 곳 3곳'}</div>
+            {/* 제목의 개수는 실제로 보여주는 카드 수(후보가 모자라면 1 ~ 2곳일 수 있다) */}
+            <div className={styles.recTitle}>{thin ? `지역 인기 ${recItems.length || 3}곳 (공공데이터 기반 추정)` : `다음에 많이 찾은 곳 ${recItems.length || 3}곳`}</div>
             {thin && <div className={styles.cap}>이 가게는 아직 연계 방문 기록이 부족해서, 공공데이터로 추정한 지역 인기 가게를 보여드려요.</div>}
             {recItems.length > 0 && <div className={styles.cap}>누르면 그 가게 정면으로 바로 이동해요</div>}
             {!recommendation &&
               RANKS.map((rank) => (
                 <div key={rank} className={styles.recCard} aria-hidden="true">
-                  <span className={styles.recRank}>{rank}</span>
                   <span className={styles.recText}>
                     <span className={styles.skeleton} style={{ width: 96, height: 14 }} />
                     <span className={styles.skeleton} style={{ width: 64, height: 10 }} />
@@ -347,10 +352,18 @@ export default function StoreSheet({ store, alley, alleyLabel, building, scale, 
                 {store.name} 예약을 신청하면 '다음 코스로 예약하기'가 열려요. 지금은 추천 가게를 새 기준 가게로 골라 따로 예약할 수 있어요.
               </div>
             )}
-            {recItems.map((card) => (
+            {groups.map((group) => (
+              <section key={group.badge} aria-label={`${group.title} ${group.items.length}곳`}>
+                {/* 유형별 그룹 제목(11-29 정책 2). 지역 인기만 있는 가게는 위 제목이 같은 말이라 생략 */}
+                {!thin && (
+                  <div className={styles.recGroupTitle}>
+                    {group.title} <span className={styles.num}>{group.items.length}곳</span>
+                  </div>
+                )}
+            {group.items.map((card) => (
               <div key={card.store.id} className={styles.recItem}>
               <RecommendationTarget card={card} alley={alley} onOpenStore={onOpenStore} className={`${styles.recCard} ${styles.recCardTop}`}>
-                <span className={`${styles.recRank} ${rankClass(card)}`}>{card.rank}</span>
+                <span className={`${styles.recDot} ${rankClass(card)}`} aria-hidden="true" />
                 <span className={styles.recText}>
                   <span className={styles.recName}>{card.store.name}</span>
                   <span className={styles.recWhere}>
@@ -381,6 +394,8 @@ export default function StoreSheet({ store, alley, alleyLabel, building, scale, 
                 </Link>
               )}
               </div>
+            ))}
+              </section>
             ))}
             {recItems.some((card) => card.badge === 'local_popular') && (
               <p className={styles.recNotice}>
