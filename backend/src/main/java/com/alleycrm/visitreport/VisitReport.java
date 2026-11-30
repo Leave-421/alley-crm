@@ -11,7 +11,10 @@ import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
-/** 방문 신고(06-data VISIT_REPORT). 상태는 접수 → 사장님 확인 요청 → 처리 완료(결과 맞음 · 아님)로만 간다. */
+/**
+ * 방문 신고(06-data VISIT_REPORT). 상태는 접수 → 사장님 확인 요청 → (인정) 조치 대기 → 끝, 불인정은 판정으로 끝난다(C24).
+ * 손님 금액(claimed_amount)은 11-29 결정으로 받지 않고, 칸은 지난 기록을 위해 남는다.
+ */
 @Entity
 @Table(name = "visit_report")
 @Getter
@@ -26,11 +29,13 @@ public class VisitReport {
     /** `visitReport.status` */
     static final String STATUS_RECEIVED = "received";
     static final String STATUS_OWNER_CHECK_REQUESTED = "owner_check_requested";
+    static final String STATUS_ACTION_PENDING = "action_pending";
     static final String STATUS_DONE = "done";
-    static final String STATUSES = "received|owner_check_requested|done";
+    static final String STATUSES = "received|owner_check_requested|action_pending|done";
 
     /** `visitReport.result` */
     static final String RESULT_VALID = "valid";
+    static final String RESULT_INVALID = "invalid";
     static final String RESULTS = "valid|invalid";
 
     @Id
@@ -46,14 +51,14 @@ public class VisitReport {
     @Column(name = "type", nullable = false, length = 16)
     private String type;
 
-    @Column(name = "claimed_amount")
-    private Integer claimedAmount;
-
-    @Column(name = "status", nullable = false, length = 20)
+    @Column(name = "status", nullable = false, length = 30)
     private String status;
 
     @Column(name = "owner_reply", length = 200)
     private String ownerReply;
+
+    @Column(name = "owner_evidence", length = 1000)
+    private String ownerEvidence;
 
     @Column(name = "owner_replied_at")
     private Instant ownerRepliedAt;
@@ -61,18 +66,26 @@ public class VisitReport {
     @Column(name = "result", length = 10)
     private String result;
 
+    /** 상인회가 인정한 방문 금액(원, 쿠폰 할인 전). 인정된 신고만 */
+    @Column(name = "accepted_amount")
+    private Integer acceptedAmount;
+
+    /** 판정 시각 */
     @Column(name = "handled_at")
     private Instant handledAt;
+
+    /** 인정된 신고가 끝난 시각(대리 처리 성공 · 같은 금액으로 바로 완료) */
+    @Column(name = "action_completed_at")
+    private Instant actionCompletedAt;
 
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
-    static VisitReport received(long reservationId, long customerId, String type, Integer claimedAmount, Instant now) {
+    static VisitReport received(long reservationId, long customerId, String type, Instant now) {
         VisitReport r = new VisitReport();
         r.reservationId = reservationId;
         r.customerId = customerId;
         r.type = type;
-        r.claimedAmount = claimedAmount;
         r.status = STATUS_RECEIVED;
         r.createdAt = now;
         return r;
@@ -82,14 +95,24 @@ public class VisitReport {
         status = STATUS_OWNER_CHECK_REQUESTED;
     }
 
-    void reply(String reply, Instant now) {
+    void reply(String reply, String evidence, Instant now) {
         ownerReply = reply;
+        ownerEvidence = evidence;
         ownerRepliedAt = now;
     }
 
-    void decide(String result, Instant now) {
-        this.status = STATUS_DONE;
+    /** 불인정은 끝. 인정은 고칠 게 없으면(nothingToFix) 바로 끝, 아니면 상인회 대리 처리를 기다린다 */
+    void decide(String result, Integer acceptedAmount, boolean nothingToFix, Instant now) {
         this.result = result;
+        this.acceptedAmount = acceptedAmount;
         this.handledAt = now;
+        if (RESULT_INVALID.equals(result)) {
+            status = STATUS_DONE;
+        } else if (nothingToFix) {
+            status = STATUS_DONE;
+            actionCompletedAt = now;
+        } else {
+            status = STATUS_ACTION_PENDING;
+        }
     }
 }

@@ -13,6 +13,7 @@ import com.alleycrm.common.time.AppClock;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Map;
 import org.hamcrest.Matchers;
 import org.junit.jupiter.api.AfterEach;
@@ -27,6 +28,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 
 /** C23 방문 신고: 회원 신고 → 상인회 확인 요청 → 사장님 답변 → 상인회 결과 기록 (FR-STL-08). */
@@ -54,6 +56,8 @@ class VisitReportApiTest {
     AppClock clock;
     @Autowired
     VisitReportService service;
+    @Autowired
+    TransactionTemplate tx;
 
     long regionId;
     long otherRegionId;
@@ -99,7 +103,7 @@ class VisitReportApiTest {
     @AfterEach
     void clean() {
         clock.reset();
-        jdbc.update("DELETE FROM notification WHERE type = 'visit_report_check_requested'");
+        jdbc.update("DELETE FROM notification WHERE type IN ('visit_report_check_requested', 'visit_report_updated')");
         jdbc.update("DELETE FROM visit_report WHERE reservation_id IN (SELECT id FROM reservation WHERE store_id IN (?, ?))",
                 storeId, otherStoreId);
         jdbc.update("DELETE FROM reservation WHERE store_id IN (?, ?)", storeId, otherStoreId);
@@ -112,12 +116,17 @@ class VisitReportApiTest {
 
     @Test
     void FR_STL_08_1_방문_처리된_예약에_금액_신고하면_접수되고_상인회_목록에_나온다() throws Exception {
+        // 손님은 금액을 적지 않는다(11-29). 예전 화면이 claimedAmount를 보내도 읽지 않는다
         report(login(memberLogin), visited, Map.of("type", "amount", "claimedAmount", 25000))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.type").value("amount"))
                 .andExpect(jsonPath("$.status").value("received"))
-                .andExpect(jsonPath("$.claimedAmount").value(25000))
+                .andExpect(jsonPath("$.claimedAmount").doesNotExist())
+                .andExpect(jsonPath("$.acceptedAmount").isEmpty())
+                .andExpect(jsonPath("$.monthConfirmed").value(false))
                 .andExpect(jsonPath("$.reservationId").value(String.valueOf(visited)));
+        assertThat(jdbc.queryForObject("SELECT claimed_amount FROM visit_report WHERE reservation_id = ?", Integer.class,
+                visited)).isNull();
 
         mvc.perform(get("/api/v1/association/visit-reports").session(login(associationLogin)))
                 .andExpect(status().isOk())
@@ -156,8 +165,8 @@ class VisitReportApiTest {
     }
 
     @Test
-    void FR_STL_08_4_확인_요청_뒤_아님을_기록하면_결과만_남고_예약은_그대로() throws Exception {
-        long reportId = reportId(report(login(memberLogin), visited, Map.of("type", "amount", "claimedAmount", 25000)));
+    void FR_STL_08_4_확인_요청_뒤_불인정하면_판정으로_끝나고_예약은_그대로() throws Exception {
+        long reportId = reportId(report(login(memberLogin), visited, Map.of("type", "amount")));
         MockHttpSession association = login(associationLogin);
 
         // 확인 요청 전에는 결과를 기록할 수 없다
@@ -178,18 +187,24 @@ class VisitReportApiTest {
         MockHttpSession owner = login(ownerLogin);
         mvc.perform(get("/api/v1/owner/visit-reports").session(owner))
                 .andExpect(jsonPath("$.items[*].id").value(Matchers.contains(String.valueOf(reportId))));
-        reply(owner, reportId, "  영수증 확인 결과 30,000원이 맞습니다.  ")
+        reply(owner, reportId, "  영수증 확인 결과 30,000원이 맞습니다.  ", "  카드 승인 내역 30,000원  ")
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.ownerReply").value("영수증 확인 결과 30,000원이 맞습니다."))
+                .andExpect(jsonPath("$.ownerEvidence").value("카드 승인 내역 30,000원"))
                 .andExpect(jsonPath("$.ownerRepliedAt").isNotEmpty());
+        // 다시 내면 둘 다 고쳐 쓴다. 근거는 생략할 수 있다
+        reply(owner, reportId, "영수증 확인 결과 30,000원이 맞습니다.", null)
+                .andExpect(jsonPath("$.ownerEvidence").isEmpty());
 
         result(association, reportId, "invalid")
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("done"))
                 .andExpect(jsonPath("$.result").value("invalid"))
-                .andExpect(jsonPath("$.handledAt").value(Matchers.startsWith("2026-12-02T01:00")));
-        result(association, reportId, "valid").andExpect(status().isConflict()); // 한 번 기록하면 끝
-        reply(owner, reportId, "다시").andExpect(status().isConflict());
+                .andExpect(jsonPath("$.handledAt").value(Matchers.startsWith("2026-12-02T01:00")))
+                .andExpect(jsonPath("$.acceptedAmount").isEmpty())
+                .andExpect(jsonPath("$.actionCompletedAt").isEmpty());
+        result(association, reportId, "valid", 25000).andExpect(status().isConflict()); // 한 번 판정하면 끝
+        reply(owner, reportId, "다시", null).andExpect(status().isConflict());
 
         // 금액 · 예약은 그대로, '맞음'이 아니므로 정정 · 늦은 방문 처리 대상이 아니다
         assertThat(jdbc.queryForMap("SELECT status, visit_amount FROM reservation WHERE id = ?", visited))
@@ -197,25 +212,90 @@ class VisitReportApiTest {
         assertThat(service.hasValidReport(visited, VisitReport.TYPE_AMOUNT)).isFalse();
         mvc.perform(get("/api/v1/visit-reports/mine").session(login(memberLogin)))
                 .andExpect(jsonPath("$.items[0].result").value("invalid"))
-                .andExpect(jsonPath("$.items[0].ownerReply").doesNotExist());
+                .andExpect(jsonPath("$.items[0].acceptedAmount").isEmpty())
+                .andExpect(jsonPath("$.items[0].ownerReply").doesNotExist())
+                .andExpect(jsonPath("$.items[0].ownerEvidence").doesNotExist());
+        // 판정 결과는 신고한 회원에게 알림(④)
+        assertThat(updatedPayloads()).containsExactly(Map.of("visitReportId", String.valueOf(reportId),
+                "reservationId", String.valueOf(visited), "status", "done", "result", "invalid"));
+
+        // 그 달 정산이 확정되면 회원 · 상인회 · 사장님 모두 읽기 전용(⑥)
+        jdbc.update("INSERT INTO settlement (region_id, month, status, confirmed_at) VALUES (?, '2026-11', 'confirmed', ?)",
+                regionId, utc(NOW));
+        mvc.perform(get("/api/v1/visit-reports/mine").session(login(memberLogin)))
+                .andExpect(jsonPath("$.items[0].monthConfirmed").value(true));
+        mvc.perform(get("/api/v1/association/visit-reports").session(association))
+                .andExpect(jsonPath("$.items[0].monthConfirmed").value(true));
+        mvc.perform(get("/api/v1/owner/visit-reports").session(owner))
+                .andExpect(jsonPath("$.items[0].monthConfirmed").value(true));
     }
 
     @Test
-    void 맞음으로_기록하면_D22_D23이_확인할_수_있다() throws Exception {
+    void 인정하면_조치_대기이고_상인회_대리_처리가_끝내야_완료된다() throws Exception {
         long reportId = reportId(report(login(memberLogin), autoCanceled, Map.of("type", "not_processed")));
         MockHttpSession association = login(associationLogin);
-        mvc.perform(post("/api/v1/association/visit-reports/{id}/owner-check", reportId).session(association)
-                .with(TestCsrf.csrf(mvc))).andExpect(status().isOk());
+        ownerCheck(association, reportId);
 
-        result(association, reportId, "valid").andExpect(status().isOk());
+        // 인정하면 인정 금액 필수, 불인정이면 넣지 않는다
+        result(association, reportId, "valid", null).andExpect(status().isBadRequest());
+        result(association, reportId, "invalid", 30000).andExpect(status().isBadRequest());
+        result(association, reportId, "valid", 10_000_001).andExpect(status().isBadRequest());
 
-        assertThat(service.hasValidReport(autoCanceled, VisitReport.TYPE_NOT_PROCESSED)).isTrue();
-        assertThat(service.hasValidReport(autoCanceled, VisitReport.TYPE_AMOUNT)).isFalse();
+        result(association, reportId, "valid", 28000)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("action_pending"))
+                .andExpect(jsonPath("$.result").value("valid"))
+                .andExpect(jsonPath("$.acceptedAmount").value(28000))
+                .andExpect(jsonPath("$.actionCompletedAt").isEmpty());
+        mvc.perform(get("/api/v1/visit-reports/mine").session(login(memberLogin)))
+                .andExpect(jsonPath("$.items[0].status").value("action_pending"))
+                .andExpect(jsonPath("$.items[0].acceptedAmount").value(28000));
+        mvc.perform(get("/api/v1/association/visit-reports").param("status", "action_pending").session(association))
+                .andExpect(jsonPath("$.totalElements").value(1));
+        // 조치 전 신고는 그 달 정산 확정을 막는다
+        mvc.perform(post("/api/v1/association/settlements/2026-11/confirm").session(association)
+                .with(TestCsrf.csrf(mvc))).andExpect(status().isConflict());
+
+        // D25 대리 처리가 같은 트랜잭션에서 찾고 끝낸다. 다시 끝내면 false(한 번만 반영)
+        VisitReportService.Actionable actionable = tx.execute(t -> service.findActionable(reportId).orElseThrow());
+        assertThat(actionable).isEqualTo(new VisitReportService.Actionable(autoCanceled, "not_processed", 28000));
+        assertThat(tx.<Boolean>execute(t -> service.completeAction(reportId))).isTrue();
+        assertThat(tx.<Boolean>execute(t -> service.completeAction(reportId))).isFalse();
+        assertThat(tx.<java.util.Optional<VisitReportService.Actionable>>execute(t -> service.findActionable(reportId))).isEmpty();
+
+        mvc.perform(get("/api/v1/visit-reports/mine").session(login(memberLogin)))
+                .andExpect(jsonPath("$.items[0].status").value("done"))
+                .andExpect(jsonPath("$.items[0].actionCompletedAt").isNotEmpty());
+        // 판정 때 한 번, 조치 완료 때 한 번
+        assertThat(updatedPayloads()).extracting(m -> m.get("status")).containsExactly("action_pending", "done");
+    }
+
+    @Test
+    void 금액_신고의_인정_금액이_지금_방문_금액과_같으면_바로_끝난다() throws Exception {
+        long reportId = reportId(report(login(memberLogin), visited, Map.of("type", "amount")));
+        MockHttpSession association = login(associationLogin);
+        ownerCheck(association, reportId);
+
+        result(association, reportId, "valid", 30000)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("done"))
+                .andExpect(jsonPath("$.result").value("valid"))
+                .andExpect(jsonPath("$.acceptedAmount").value(30000))
+                .andExpect(jsonPath("$.actionCompletedAt").isNotEmpty());
+        assertThat(tx.<java.util.Optional<VisitReportService.Actionable>>execute(t -> service.findActionable(reportId))).isEmpty(); // 대리 처리할 것이 없다
+        assertThat(jdbc.queryForObject("SELECT visit_amount FROM reservation WHERE id = ?", Integer.class, visited))
+                .isEqualTo(30000);
+    }
+
+    @Test
+    void D25_메서드는_트랜잭션_밖에서_부를_수_없다() {
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.completeAction(1L))
+                .isInstanceOf(org.springframework.transaction.IllegalTransactionStateException.class);
     }
 
     @Test
     void FR_STL_08_5_상인회는_예약_정보만_보고_손님_이름_연락처는_없다() throws Exception {
-        long reportId = reportId(report(login(memberLogin), visited, Map.of("type", "amount", "claimedAmount", 25000)));
+        long reportId = reportId(report(login(memberLogin), visited, Map.of("type", "amount")));
 
         String body = mvc.perform(get("/api/v1/association/visit-reports").session(login(associationLogin)))
                 .andExpect(jsonPath("$.items[0].id").value(String.valueOf(reportId)))
@@ -223,13 +303,13 @@ class VisitReportApiTest {
                 .andExpect(jsonPath("$.items[0].reservationNo").isNotEmpty())
                 .andExpect(jsonPath("$.items[0].startAt").value(Matchers.startsWith("2026-11-20T10:00:00")))
                 .andExpect(jsonPath("$.items[0].visitAmount").value(30000))
-                .andExpect(jsonPath("$.items[0].claimedAmount").value(25000))
+                .andExpect(jsonPath("$.items[0].monthConfirmed").value(false))
                 .andExpect(jsonPath("$.items[0].ownerReply").isEmpty())
                 .andReturn().getResponse().getContentAsString();
         assertThat(json.readTree(body).get("items").get(0).propertyNames())
                 .containsExactlyInAnyOrder("id", "type", "status", "result", "storeId", "storeName", "reservationId",
-                        "reservationNo", "startAt", "month", "visitAmount", "claimedAmount", "ownerReply", "ownerRepliedAt",
-                        "createdAt", "handledAt");
+                        "reservationNo", "startAt", "month", "monthConfirmed", "visitAmount", "acceptedAmount", "ownerReply",
+                        "ownerEvidence", "ownerRepliedAt", "createdAt", "handledAt", "actionCompletedAt");
         assertThat(body).doesNotContain(MEMBER_NAME);
     }
 
@@ -247,7 +327,7 @@ class VisitReportApiTest {
 
         mvc.perform(post("/api/v1/association/visit-reports/{id}/owner-check", reportId).session(login(associationLogin))
                 .with(TestCsrf.csrf(mvc))).andExpect(status().isOk());
-        reply(login(otherOwnerLogin), reportId, "남의 신고").andExpect(status().isNotFound());
+        reply(login(otherOwnerLogin), reportId, "남의 신고", null).andExpect(status().isNotFound());
     }
 
     @Test
@@ -261,7 +341,6 @@ class VisitReportApiTest {
 
         MockHttpSession member = login(memberLogin);
         report(member, visited, Map.of("type", "wrong")).andExpect(status().isBadRequest());
-        report(member, visited, Map.of("type", "amount", "claimedAmount", -1)).andExpect(status().isBadRequest());
         mvc.perform(get("/api/v1/association/visit-reports").param("status", "wrong").session(login(associationLogin)))
                 .andExpect(status().isBadRequest());
         mvc.perform(post("/api/v1/reservations/{id}/visit-reports", visited).session(member)
@@ -305,15 +384,40 @@ class VisitReportApiTest {
     }
 
     private ResultActions result(MockHttpSession session, long reportId, String result) throws Exception {
-        return mvc.perform(post("/api/v1/association/visit-reports/{id}/result", reportId).session(session)
-                .with(TestCsrf.csrf(mvc)).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"result\":\"" + result + "\"}"));
+        return result(session, reportId, result, null);
     }
 
-    private ResultActions reply(MockHttpSession session, long reportId, String reply) throws Exception {
+    private ResultActions result(MockHttpSession session, long reportId, String result, Integer acceptedAmount)
+            throws Exception {
+        Map<String, Object> body = new java.util.HashMap<>();
+        body.put("result", result);
+        body.put("acceptedAmount", acceptedAmount);
+        return mvc.perform(post("/api/v1/association/visit-reports/{id}/result", reportId).session(session)
+                .with(TestCsrf.csrf(mvc)).contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsString(body)));
+    }
+
+    private ResultActions reply(MockHttpSession session, long reportId, String reply, String evidence) throws Exception {
+        Map<String, Object> body = new java.util.HashMap<>();
+        body.put("reply", reply);
+        body.put("evidence", evidence);
         return mvc.perform(post("/api/v1/owner/visit-reports/{id}/reply", reportId).session(session)
                 .with(TestCsrf.csrf(mvc)).contentType(MediaType.APPLICATION_JSON)
-                .content(json.writeValueAsString(Map.of("reply", reply))));
+                .content(json.writeValueAsString(body)));
+    }
+
+    private void ownerCheck(MockHttpSession association, long reportId) throws Exception {
+        mvc.perform(post("/api/v1/association/visit-reports/{id}/owner-check", reportId).session(association)
+                .with(TestCsrf.csrf(mvc))).andExpect(status().isOk());
+    }
+
+    /** 신고한 회원에게 간 visit_report_updated 알림 payload, 오래된 것부터 */
+    @SuppressWarnings("unchecked")
+    private List<Map<String, Object>> updatedPayloads() {
+        return jdbc.queryForList("""
+                SELECT n.payload FROM notification n JOIN customer c ON c.account_id = n.recipient_id
+                WHERE n.recipient_type = 'account' AND c.id = ? AND n.type = 'visit_report_updated' ORDER BY n.id
+                """, String.class, customerId).stream().map(p -> (Map<String, Object>) json.readValue(p, Map.class)).toList();
     }
 
     private long reportId(ResultActions created) throws Exception {

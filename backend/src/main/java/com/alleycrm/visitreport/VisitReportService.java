@@ -7,6 +7,7 @@ import com.alleycrm.common.error.ErrorCode;
 import com.alleycrm.customer.CustomerService;
 import com.alleycrm.reservation.CancelReason;
 import com.alleycrm.reservation.ReservationStatus;
+import com.alleycrm.settlement.SettlementLock;
 import com.alleycrm.store.StoreService;
 import java.time.Clock;
 import java.time.Instant;
@@ -17,15 +18,18 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 방문 신고(FR-STL-08): 회원 신고 → 상인회 사장님 확인 요청 → 사장님 답변 → 상인회 결과 기록.
- * 예약 · 가게 · 정산은 다른 도메인 테이블이라 읽기만 한다. 결과 '맞음' 뒤의 정정 · 늦은 방문 처리는 D22 · D23이 한다.
+ * 방문 신고(FR-STL-08 · 09, C23 · C24): 회원 신고 → 상인회 사장님 확인 요청 → 사장님 답변 · 근거 → 상인회 판정(인정 금액).
+ * 인정된 신고는 상인회 대리 처리(D25)가 성공해야 끝난다. 예약 · 가게 · 정산은 다른 도메인 테이블이라 읽기만 한다.
+ * 판정 · 조치 완료는 커밋 뒤 회원 알림(visit_report_updated).
  */
 @Service
 public class VisitReportService {
@@ -38,25 +42,35 @@ public class VisitReportService {
     private final JdbcTemplate jdbc;
     private final Clock clock;
     private final ApplicationEventPublisher events;
+    private final SettlementLock settlementLock;
 
     VisitReportService(VisitReportRepository reports, CustomerService customers, StoreService stores, JdbcTemplate jdbc,
-                       Clock clock, ApplicationEventPublisher events) {
+                       Clock clock, ApplicationEventPublisher events, SettlementLock settlementLock) {
         this.reports = reports;
         this.customers = customers;
         this.stores = stores;
         this.jdbc = jdbc;
         this.clock = clock;
         this.events = events;
+        this.settlementLock = settlementLock;
     }
 
     /**
      * 회원 신고(FR-STL-08 #1 ~ #3). 남의 예약은 404.
      * 금액 신고는 방문 처리된 예약만, 미처리 신고는 자동 취소된 예약만. 그 달 정산이 확정됐거나 같은 종류 신고가 있으면 409.
+     * 정산 확정과 동시에 와도 한쪽만 반영되게 권역을 먼저 잠근다(⑧, 잠금 순서 권역 → 예약은 D25와 같다).
      */
     @Transactional
-    public VisitReport create(AccountPrincipal me, long reservationId, String type, Integer claimedAmount) {
+    public VisitReport create(AccountPrincipal me, long reservationId, String type) {
         me.requireRole(AccountRole.CUSTOMER);
         long customerId = customers.identifyMember(me.id());
+        List<Long> regions = jdbc.queryForList(
+                "SELECT s.region_id FROM reservation r JOIN store s ON s.id = r.store_id WHERE r.id = ?", Long.class,
+                reservationId);
+        if (regions.isEmpty()) {
+            throw new ApiException(ErrorCode.NOT_FOUND);
+        }
+        settlementLock.lockRegion(regions.get(0));
         // 같은 예약에 동시에 신고해도 한 건만 남도록 예약 행을 잠근다
         List<Map<String, Object>> rows = jdbc.queryForList("""
                 SELECT r.customer_id, r.status, r.cancel_reason, r.start_at, s.region_id
@@ -74,23 +88,31 @@ public class VisitReportService {
             throw new ApiException(ErrorCode.CONFLICT, VisitReport.TYPE_AMOUNT.equals(type)
                     ? "방문 처리된 예약만 금액을 신고할 수 있습니다." : "자동 취소된 예약만 '방문했어요'를 신고할 수 있습니다.");
         }
-        // shortcut: 정산 확정과 동시에 들어온 신고는 막지 못할 수 있다(확정 쪽은 신고 수를 보고 확정한다), 문제가 되면 settlement 행을 잠근다
-        if (monthConfirmed(((Number) r.get("region_id")).longValue(), month((LocalDateTime) r.get("start_at")))) {
+        if (settlementLock.isConfirmed(((Number) r.get("region_id")).longValue(), month((LocalDateTime) r.get("start_at")))) {
             throw new ApiException(ErrorCode.CONFLICT, "그 달 정산이 확정돼 신고를 받을 수 없습니다.");
         }
         if (reports.existsByReservationIdAndType(reservationId, type)) {
             throw new ApiException(ErrorCode.CONFLICT, "이미 신고한 예약입니다.");
         }
-        Integer amount = VisitReport.TYPE_AMOUNT.equals(type) ? claimedAmount : null;
-        return reports.save(VisitReport.received(reservationId, customerId, type, amount, now()));
+        return reports.save(VisitReport.received(reservationId, customerId, type, now()));
     }
 
     /** 회원의 내 신고, 최근 것부터 */
     @Transactional(readOnly = true)
-    public List<VisitReport> mine(AccountPrincipal me) {
+    public List<VisitReportResponses.Mine> mine(AccountPrincipal me) {
         me.requireRole(AccountRole.CUSTOMER);
         long customerId = customers.identifyMember(me.id());
-        return reports.findByCustomerIdOrderByCreatedAtDescIdDesc(customerId);
+        return jdbc.query("""
+                SELECT v.id, v.reservation_id, v.type, v.status, v.result, v.accepted_amount,
+                       v.created_at, v.handled_at, v.action_completed_at,
+                """ + MONTH_CONFIRMED + FROM_JOINS + """
+                WHERE v.customer_id = ? ORDER BY v.created_at DESC, v.id DESC
+                """, (rs, i) -> new VisitReportResponses.Mine(String.valueOf(rs.getLong("id")),
+                String.valueOf(rs.getLong("reservation_id")), rs.getString("type"), rs.getString("status"),
+                rs.getString("result"), (Integer) rs.getObject("accepted_amount"), rs.getBoolean("month_confirmed"),
+                instant(rs.getObject("created_at", LocalDateTime.class)),
+                instant(rs.getObject("handled_at", LocalDateTime.class)),
+                instant(rs.getObject("action_completed_at", LocalDateTime.class))), customerId);
     }
 
     /** 상인회: 자기 권역 가게 예약의 신고, 오래된 것부터. status가 null이면 전부 */
@@ -100,7 +122,7 @@ public class VisitReportService {
         return page("s.region_id = ?", me.regionId(), status, false, page, size);
     }
 
-    /** 사장님: 내 가게 예약의 신고 중 확인 요청을 받은 것(확인 요청 · 처리 완료), 최근 것부터 */
+    /** 사장님: 내 가게 예약의 신고 중 확인 요청을 받은 것(확인 요청 · 조치 대기 · 끝), 최근 것부터 */
     @Transactional(readOnly = true)
     public Page ownerPage(AccountPrincipal me, int page, int size) {
         long storeId = stores.requireApprovedOwnStore(me);
@@ -134,31 +156,85 @@ public class VisitReportService {
         return report;
     }
 
-    /** 사장님: 확인 요청받은 신고에 답한다. 다시 답하면 고쳐 쓴다. 다른 가게 신고는 404 */
+    /** 사장님: 확인 요청받은 신고에 답변과 확인 근거(생략 가능)를 낸다. 다시 내면 둘 다 고쳐 쓴다. 다른 가게 신고는 404 */
     @Transactional
-    public VisitReport reply(AccountPrincipal me, long reportId, String reply) {
+    public VisitReport reply(AccountPrincipal me, long reportId, String reply, String evidence) {
         long storeId = stores.requireApprovedOwnStore(me);
         VisitReport report = lock(reportId, "r.store_id = ?", storeId);
         if (!VisitReport.STATUS_OWNER_CHECK_REQUESTED.equals(report.getStatus())) {
             throw new ApiException(ErrorCode.CONFLICT, "확인 요청 중인 신고에만 답할 수 있습니다.");
         }
-        report.reply(reply.strip(), now());
+        String evidenceText = evidence == null || evidence.isBlank() ? null : evidence.strip();
+        report.reply(reply.strip(), evidenceText, now());
         return report;
     }
 
-    /** 상인회: 확인 요청한 신고의 결과(맞음 · 아님)를 기록한다(FR-STL-08 #4). 금액 · 예약은 바꾸지 않고, 페널티도 없다 */
+    /**
+     * 상인회: 확인 요청한 신고를 판정한다(FR-STL-08 #4, 11-29 · 11-30). 사장님 답변 · 근거가 없어도 판정할 수 있고 자동 인정은 없다.
+     * 인정이면 인정 금액(쿠폰 할인 전 방문 금액)이 필수, 불인정이면 넣지 않는다. 금액 신고의 인정 금액이 지금 방문 금액과 같으면
+     * 고칠 것이 없어 바로 끝난다(③). 그 밖의 인정은 상인회 대리 처리(D25)를 기다린다. 커밋 뒤 회원 알림.
+     */
     @Transactional
-    public VisitReport recordResult(AccountPrincipal me, long reportId, String result) {
+    public VisitReport recordResult(AccountPrincipal me, long reportId, String result, Integer acceptedAmount) {
         me.requireRole(AccountRole.ASSOCIATION);
+        boolean valid = VisitReport.RESULT_VALID.equals(result);
+        if (valid != (acceptedAmount != null)) {
+            throw new ApiException(ErrorCode.INVALID, valid ? "인정하면 인정 금액이 필요합니다." : "불인정에는 인정 금액을 넣지 않습니다.");
+        }
         VisitReport report = lockInRegion(reportId, me.regionId());
         if (!VisitReport.STATUS_OWNER_CHECK_REQUESTED.equals(report.getStatus())) {
-            throw new ApiException(ErrorCode.CONFLICT, "사장님에게 확인을 요청한 신고만 결과를 기록할 수 있습니다.");
+            throw new ApiException(ErrorCode.CONFLICT, "사장님에게 확인을 요청한 신고만 판정할 수 있습니다.");
         }
-        report.decide(result, now());
+        Integer visitAmount = jdbc.queryForObject("SELECT visit_amount FROM reservation WHERE id = ?", Integer.class,
+                report.getReservationId());
+        boolean nothingToFix = valid && VisitReport.TYPE_AMOUNT.equals(report.getType()) && acceptedAmount.equals(visitAmount);
+        report.decide(result, acceptedAmount, nothingToFix, now());
+        events.publishEvent(new VisitReportUpdatedEvent(report.getId(), report.getReservationId(), report.getCustomerId(),
+                report.getStatus(), report.getResult()));
         return report;
     }
 
-    /** D22 금액 정정 · D23 늦은 방문 처리가 쓴다: 그 예약에 상인회가 '맞음'으로 기록한 그 종류 신고가 있는지 */
+    /**
+     * D25 상인회 대리 처리가 같은 트랜잭션에서 먼저 부른다(잠금 순서: 권역 → 이것 → 예약). 조치 대기 신고면 행을 잠가
+     * 예약 · 종류 · 인정 금액을 돌려주고, 아니면(없음 · 판정 전 · 이미 끝남) 비어 있다 — D가 409로 거절한다.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<Actionable> findActionable(long reportId) {
+        return jdbc.query("""
+                SELECT reservation_id, type, accepted_amount FROM visit_report
+                WHERE id = ? AND status = ? FOR UPDATE
+                """, (rs, i) -> new Actionable(rs.getLong("reservation_id"), rs.getString("type"),
+                rs.getInt("accepted_amount")), reportId, VisitReport.STATUS_ACTION_PENDING).stream().findFirst();
+    }
+
+    /**
+     * D25가 정정 · 늦은 방문 처리에 성공한 같은 트랜잭션에서 부른다: 조치 대기 → 끝. 처리가 실패해 되돌아가면 이것도 되돌아간다.
+     * 이미 끝났으면 false(D가 409). 같은 요청이 다시 오거나 동시에 와도 한 번만 반영된다. 커밋 뒤 회원 알림.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean completeAction(long reportId) {
+        int changed = jdbc.update("""
+                UPDATE visit_report SET status = ?, action_completed_at = ? WHERE id = ? AND status = ?
+                """, VisitReport.STATUS_DONE, LocalDateTime.ofInstant(now(), ZoneOffset.UTC), reportId,
+                VisitReport.STATUS_ACTION_PENDING);
+        if (changed == 0) {
+            return false;
+        }
+        Map<String, Object> row = jdbc.queryForMap("SELECT reservation_id, customer_id, result FROM visit_report WHERE id = ?",
+                reportId);
+        events.publishEvent(new VisitReportUpdatedEvent(reportId, ((Number) row.get("reservation_id")).longValue(),
+                ((Number) row.get("customer_id")).longValue(), VisitReport.STATUS_DONE, (String) row.get("result")));
+        return true;
+    }
+
+    /** 조치를 기다리는 인정된 신고. acceptedAmount는 정정 금액 · 늦은 방문 금액(쿠폰 할인 전) */
+    public record Actionable(long reservationId, String type, int acceptedAmount) {
+    }
+
+    /**
+     * D22 금액 정정 · D23 늦은 방문 처리(사장님 경로)가 쓴다: 그 예약에 상인회가 인정한 그 종류 신고가 있는지.
+     * 11-30 ①로 사장님 경로가 닫히면 D25가 findActionable로 바꾸고 이 메서드는 지운다.
+     */
     @Transactional(readOnly = true)
     public boolean hasValidReport(long reservationId, String type) {
         return reports.existsByReservationIdAndTypeAndResult(reservationId, type, VisitReport.RESULT_VALID);
@@ -209,11 +285,17 @@ public class VisitReportService {
             FROM visit_report v
             JOIN reservation r ON r.id = v.reservation_id JOIN store s ON s.id = r.store_id
             """;
-    private static final String DETAIL_SELECT = """
-            SELECT v.id, v.type, v.status, v.result, v.claimed_amount, v.owner_reply, v.owner_replied_at,
-                   v.created_at, v.handled_at, s.id AS store_id, s.name AS store_name,
-                   r.id AS reservation_id, r.reservation_no, r.start_at, r.visit_amount
+    /** 그 달(예약 시작 달, 운영 시간대 Asia/Seoul = UTC+9, 서머타임 없음) 권역 정산이 확정됐는지 */
+    private static final String MONTH_CONFIRMED = """
+                   EXISTS (SELECT 1 FROM settlement st
+                           WHERE st.region_id = s.region_id AND st.status = 'confirmed'
+                             AND st.month = DATE_FORMAT(DATE_ADD(r.start_at, INTERVAL 9 HOUR), '%Y-%m')) AS month_confirmed
             """;
+    private static final String DETAIL_SELECT = """
+            SELECT v.id, v.type, v.status, v.result, v.accepted_amount, v.owner_reply, v.owner_evidence, v.owner_replied_at,
+                   v.created_at, v.handled_at, v.action_completed_at, s.id AS store_id, s.name AS store_name,
+                   r.id AS reservation_id, r.reservation_no, r.start_at, r.visit_amount,
+            """ + MONTH_CONFIRMED;
 
     private static RowMapper<VisitReportResponses.Detail> detailMapper() {
         return (rs, i) -> {
@@ -222,19 +304,14 @@ public class VisitReportService {
                     String.valueOf(rs.getLong("id")), rs.getString("type"), rs.getString("status"), rs.getString("result"),
                     String.valueOf(rs.getLong("store_id")), rs.getString("store_name"),
                     String.valueOf(rs.getLong("reservation_id")), rs.getString("reservation_no"),
-                    instant(startAt), month(startAt),
-                    (Integer) rs.getObject("visit_amount"), (Integer) rs.getObject("claimed_amount"),
-                    rs.getString("owner_reply"), instant(rs.getObject("owner_replied_at", LocalDateTime.class)),
+                    instant(startAt), month(startAt), rs.getBoolean("month_confirmed"),
+                    (Integer) rs.getObject("visit_amount"), (Integer) rs.getObject("accepted_amount"),
+                    rs.getString("owner_reply"), rs.getString("owner_evidence"),
+                    instant(rs.getObject("owner_replied_at", LocalDateTime.class)),
                     instant(rs.getObject("created_at", LocalDateTime.class)),
-                    instant(rs.getObject("handled_at", LocalDateTime.class)));
+                    instant(rs.getObject("handled_at", LocalDateTime.class)),
+                    instant(rs.getObject("action_completed_at", LocalDateTime.class)));
         };
-    }
-
-    private boolean monthConfirmed(long regionId, String month) {
-        Integer n = jdbc.queryForObject(
-                "SELECT COUNT(*) FROM settlement WHERE region_id = ? AND month = ? AND status = 'confirmed'",
-                Integer.class, regionId, month);
-        return n != null && n > 0;
     }
 
     /** 정산 달 = 예약 시작 달(운영 시간대), 월 정산(D17)과 같은 기준. DB 시각은 UTC 벽시계 */

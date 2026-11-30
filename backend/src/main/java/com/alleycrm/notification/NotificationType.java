@@ -18,6 +18,8 @@ public final class NotificationType {
     public static final String VISIT_AMOUNT_RECORDED = "visit_amount_recorded";
     public static final String ASSOCIATION_COUPON_OPENED = "association_coupon_opened";
     public static final String VISIT_REPORT_CHECK_REQUESTED = "visit_report_check_requested";
+    /** 회원: 내 신고가 판정됨 · 조치가 끝남(C24, 11-30 ④) */
+    public static final String VISIT_REPORT_UPDATED = "visit_report_updated";
 
     static final String RECIPIENT_ACCOUNT = "account";
     static final String RECIPIENT_GUEST_RESERVATION = "guest_reservation";
