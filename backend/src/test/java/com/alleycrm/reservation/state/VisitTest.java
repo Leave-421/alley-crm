@@ -109,6 +109,8 @@ class VisitTest {
                 .andExpect(jsonPath("$.senderStoreId").doesNotExist());
 
         assertThat(jdbc.queryForObject("SELECT visit_amount FROM reservation WHERE id = ?", Integer.class, r)).isEqualTo(30000);
+        // 귀속 월 = 방문 처리한 달(서울, 12-01)
+        assertThat(jdbc.queryForObject("SELECT settlement_month FROM reservation WHERE id = ?", String.class, r)).isEqualTo("2026-11");
         // 수수료(D15) · 소개 판정(E15)은 이 이벤트로 처리한다
         assertThat(events.visits).singleElement().satisfies(e -> {
             assertThat(e.reservationId()).isEqualTo(r);

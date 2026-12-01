@@ -1,8 +1,10 @@
 package com.alleycrm.settlement;
 
+import com.alleycrm.reservation.SettlementMonth;
 import static com.alleycrm.common.time.ServiceTime.instant;
 
 import com.alleycrm.common.error.ApiException;
+import com.alleycrm.reservation.SettlementMonth;
 import com.alleycrm.common.error.ErrorCode;
 import com.alleycrm.common.time.ServiceTime;
 import java.time.Clock;
@@ -109,18 +111,16 @@ class AssociationSettlementController {
     }
 
     /**
-     * 그 달에 걸린, 처리 완료되지 않은 금액 · 미처리 신고 수. 신고의 달은 수수료가 있으면 수수료의 정산 달,
-     * 없으면 예약 시작 달(운영 시간대)이다(12-01, 수수료가 들어가는 달과 맞춘다).
+     * 그 달에 걸린, 처리 완료되지 않은 금액 · 미처리 신고 수. 신고의 달은 예약의 귀속 월이다
+     * (SettlementMonth, 12-01).
      */
     private int unprocessedReports(long regionId, String month) {
         Integer n = jdbc.queryForObject("""
                 SELECT COUNT(*) FROM visit_report v
                 JOIN reservation r ON r.id = v.reservation_id
                 JOIN store s ON s.id = r.store_id
-                LEFT JOIN referral_fee f ON f.reservation_id = r.id
                 WHERE s.region_id = ? AND v.status <> 'done'
-                  AND COALESCE(f.settlement_month, DATE_FORMAT(DATE_ADD(r.start_at, INTERVAL 9 HOUR), '%Y-%m')) = ?
-                """, Integer.class, regionId, month);
+                  AND\s""" + SettlementMonth.SQL + " = ?", Integer.class, regionId, month);
         return n == null ? 0 : n;
     }
 

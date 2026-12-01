@@ -3,6 +3,7 @@ package com.alleycrm.settlement;
 import static com.alleycrm.common.time.ServiceTime.instant;
 
 import com.alleycrm.common.error.ApiException;
+import com.alleycrm.reservation.SettlementMonth;
 import com.alleycrm.common.error.ErrorCode;
 import com.alleycrm.common.time.ServiceTime;
 import com.alleycrm.reservation.ReservationStateService;
@@ -68,8 +69,10 @@ public class ReportActionService {
         if (VisitReport.TYPE_AMOUNT.equals(a.type())) {
             int current = currentAmount(a.reservationId());
             if (current == a.acceptedAmount()) {
-                locks.requireOpen(regionId, ServiceTime.month(startAt));
-                result = new Result(reportId, a, current, a.acceptedAmount(), 0, ServiceTime.month(startAt));
+                String month = jdbc.queryForObject("SELECT " + SettlementMonth.SQL + " FROM reservation r WHERE r.id = ?",
+                        String.class, a.reservationId());
+                locks.requireOpen(regionId, month);
+                result = new Result(reportId, a, current, a.acceptedAmount(), 0, month);
             } else {
                 VisitAmountCorrectionService.Correction c =
                         corrections.correct(storeId, a.reservationId(), a.acceptedAmount(), reportId);

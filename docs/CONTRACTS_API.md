@@ -1242,6 +1242,13 @@ D2 ~ D18. 예약 신청 · 상태 · 승인 · 취소 · 변경 · 코스 예약
 - 응답 `200`: 방문 처리와 같은 모양(`Reservation` + `couponDiscountAmount` · `referralConfirmed` · `referralFee`).
 - 실패: `invalid`(금액) · `not_found`(없는 예약 · 다른 가게) · `conflict`(자동 취소가 아님 · '맞음' 미처리 신고 없음 · 예약 달 정산이 확정됨, 11-29) · `unauthorized` · `forbidden_role` · `csrf_invalid`
 
+#### 귀속 월 (D, 기획 12-01)
+
+- `reservation.settlement_month` CHAR(7) `YYYY-MM`(Asia/Seoul). 방문 처리 때 방문 처리 월, 늦은 방문 처리 때 예약 시작 월을 저장한다. 금액 정정은 바꾸지 않는다. 방문하지 않은 예약은 `NULL`이고 예약 시작 월로 본다.
+- 수수료 정산 월(`referral_fee.settlement_month`)도 방문 처리 때 같은 규칙으로 정해지므로 항상 같다.
+- 읽는 쪽은 공용 식을 쓴다. Java `SettlementMonth.of(reservation)` · `SettlementMonth.of(stored, startAt)`, SQL `SettlementMonth.SQL`(예약 별칭 `r`) = `COALESCE(r.settlement_month, DATE_FORMAT(DATE_ADD(r.start_at, INTERVAL 9 HOUR), '%Y-%m'))`.
+- 쓰는 곳: 정산 확정의 미처리 신고 수 · 금액 정정 · 늦은 방문의 확정 달 확인(D), 신고 접수 · 신고 목록 · 내 신고의 달 · 최종 탈퇴 관련 월(C).
+
 #### 방문 금액 정정 규칙 (D22 · D25, FR-STL-09 #1 · #3 · #4, 11-25 (5) · 11-27 (2)) — 사장님 경로는 없앰
 
 - 역할: 사장님(내 가게 예약). `X-XSRF-TOKEN` 필요. 화면: O-10 · O-13에서 상인회가 '맞음'으로 기록한 금액 신고 건.
@@ -1252,7 +1259,7 @@ D2 ~ D18. 예약 신청 · 상태 · 승인 · 취소 · 변경 · 코스 예약
   - 늘면 가게 → 공동 기금(`fee_difference_charged` · `fee_difference_deposited`). 가게 잔액은 마이너스가 될 수 있다.
   - 줄면 공동 기금 → 가게(`fee_difference_withdrawn` · `fee_difference_refunded`, 11-27 (2)). 기금은 마이너스가 될 수 없어 모자라면 `insufficient_balance`로 거절하고 아무것도 남기지 않는다.
   - 소개 예약이 아니면 차액 0, 돈은 움직이지 않는다.
-- 정산 달 = 원래 방문(예약) 달: 수수료 행의 정산 달, 수수료가 없으면 예약 달(FR-STL-09 #3). 월 정산(D17) · 사장님 수수료 내역(D16)의 `totalFee`에 차액이 들어간다.
+- 정산 달 = 예약의 귀속 월(아래 「귀속 월」): 수수료 행의 정산 달과 같고, 수수료가 없으면 방문 처리한 달(늦은 방문이면 예약 달). 월 정산(D17) · 사장님 수수료 내역(D16)의 `totalFee`에 차액이 들어간다.
 - 응답 `200`: `{ "reservationId": "string", "originalAmount": 30000, "correctedAmount": 40000, "feeDifference": 400, "settlementMonth": "2026-11", "createdAt": "..." }` — `originalAmount`는 이 정정 직전 금액(앞선 정정이 있으면 그 정정 금액).
 - 실패: `invalid`(금액) · `not_found` · `conflict`(방문이 아님 · 쓸 수 있는 '맞음' 금액 신고 없음 · 그 달 정산이 확정됨, 11-29) · `insufficient_balance`(줄어든 차액을 기금이 못 돌려줌) · `unauthorized` · `forbidden_role` · `csrf_invalid`
 

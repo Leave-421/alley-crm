@@ -1,5 +1,6 @@
 package com.alleycrm.reservation;
 
+import com.alleycrm.common.time.ServiceTime;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
@@ -81,16 +82,22 @@ public class Reservation {
     @Column(name = "visit_amount")
     private Integer visitAmount;
 
+    /** 귀속 월 YYYY-MM(Asia/Seoul). 방문 처리 월, 늦은 방문이면 예약 시작 월. 방문 전이면 null(SettlementMonth) */
+    @Column(name = "settlement_month", length = 7)
+    private String settlementMonth;
+
     /** 확정 → 방문(D11). 상태 확인은 부르는 쪽(ReservationStateService)이 한다 */
     void visit(int amount, Instant now) {
         this.status = ReservationStatus.VISITED;
         this.visitAmount = amount;
         this.visitedAt = now;
+        this.settlementMonth = ServiceTime.month(now);
     }
 
     /** 늦은 방문 처리(D23): 자동 취소 → 방문. 취소 사유 · 시각은 지운다. 확인은 부르는 쪽이 한다 */
     void lateVisit(int amount, Instant now) {
         visit(amount, now);
+        this.settlementMonth = ServiceTime.month(this.startAt); // 늦은 방문은 원래 예약 달(11-29)
         this.cancelReason = null;
         this.canceledAt = null;
     }
