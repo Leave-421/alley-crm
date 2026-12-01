@@ -1242,6 +1242,10 @@ D2 ~ D18. 예약 신청 · 상태 · 승인 · 취소 · 변경 · 코스 예약
 - 응답 `200`: 방문 처리와 같은 모양(`Reservation` + `couponDiscountAmount` · `referralConfirmed` · `referralFee`).
 - 실패: `invalid`(금액) · `not_found`(없는 예약 · 다른 가게) · `conflict`(자동 취소가 아님 · '맞음' 미처리 신고 없음 · 예약 달 정산이 확정됨, 11-29) · `unauthorized` · `forbidden_role` · `csrf_invalid`
 
+#### 신고 판단 근거 칸 (D26 ①, 기획 12-01)
+
+- `visit_report.association_reason` VARCHAR(1000) NULL. 상인회가 판정할 때 적는 판단 근거이고 상인회만 본다(손님 · 사장님 응답에 넣지 않음). 12-01 이전 판정 행은 NULL. 필수 입력 검사(앞뒤 공백 뺀 1 ~ 1,000자)와 API 필드는 C25가 맡는다.
+
 #### 방문 금액 정정 규칙 (D22 · D25, FR-STL-09 #1 · #3 · #4, 11-25 (5) · 11-27 (2)) — 사장님 경로는 없앰
 
 - 역할: 사장님(내 가게 예약). `X-XSRF-TOKEN` 필요. 화면: O-10 · O-13에서 상인회가 '맞음'으로 기록한 금액 신고 건.
