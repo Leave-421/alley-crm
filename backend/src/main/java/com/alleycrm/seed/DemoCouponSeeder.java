@@ -36,7 +36,8 @@ class DemoCouponSeeder {
     }
 
     /** 넣은 행사 · 쿠폰 수와 사례별 쿠폰 수. */
-    record Result(int events, int coupons, Map<DemoCouponPlanner.Case, Long> byCase, int blockedRevisits) {
+    /** @param exposureRows 받기 전에 본 노출 · 반복 발급 제한 노출로 넣은 노출 행 수(한 표시 = 그 묶음 카드 전부) */
+    record Result(int events, int coupons, Map<DemoCouponPlanner.Case, Long> byCase, int blockedRevisits, int exposureRows) {
     }
 
     Result insert(SeedRegionData data, RegionStoreSeeder.Result regionStores, DemoReservationSeeder.Result reservations,
@@ -70,7 +71,9 @@ class DemoCouponSeeder {
 
         Map<DemoCouponPlanner.Case, Long> byCase = plan.coupons().stream()
                 .collect(Collectors.groupingBy(DemoCouponPlanner.Coupon::kind, Collectors.counting()));
-        return new Result(plan.events().size(), plan.coupons().size(), byCase, plan.blockedRevisits().size());
+        int exposureRows = java.util.stream.Stream.concat(plan.exposures().stream(), plan.blockedRevisits().stream())
+                .mapToInt(e -> e.bundle().size()).sum();
+        return new Result(plan.events().size(), plan.coupons().size(), byCase, plan.blockedRevisits().size(), exposureRows);
     }
 
     private long insertEvent(DemoCouponPlanner.Event e, long storeId, long issuedCount) {
@@ -99,14 +102,18 @@ class DemoCouponSeeder {
         return key.getKey().longValue();
     }
 
-    /** 받기 전에 본 노출 · 반복 발급 제한 노출(탐색 기록). 한 묶음의 첫 칸이라 page 0, 지역 인기 가게 배지. */
+    /**
+     * 받기 전에 본 노출 · 반복 발급 제한 노출(탐색 기록). 그 가게 카드가 있던 묶음을 화면 순서대로 한 표시로 넣는다(배지 · 유형 안 순위는
+     * 묶음 값 그대로, 지역 인기 가게의 근거 종류는 매력도).
+     */
     private void insertExposure(DemoCouponPlanner.SeenExposure e, Map<Integer, Long> visitorIds, Map<String, Long> storeIds) {
-        jdbc.update("""
+        jdbc.batchUpdate("""
                 INSERT INTO recommendation_exposure (visitor_id, display_id, base_store_id, recommended_store_id, `rank`,
                                                      page, badge, reason_type, shown_at, data_source)
-                VALUES (?, ?, ?, ?, ?, 0, 'local_popular', 'attractiveness', ?, ?)
-                """, visitorIds.get(e.visitorIndex()), e.displayId(), storeId(storeIds, e.baseStoreCode()),
-                storeId(storeIds, e.recommendedStoreCode()), e.rank(), utc(e.shownAt()), DEMO);
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """, e.bundle().stream().map(card -> new Object[] {visitorIds.get(e.visitorIndex()), e.displayId(),
+                        storeId(storeIds, e.baseStoreCode()), storeId(storeIds, card.storeCode()), card.rank(), e.page(),
+                        card.badge(), card.visitData() ? "visit_data" : "attractiveness", utc(e.shownAt()), DEMO}).toList());
     }
 
     private static long storeId(Map<String, Long> storeIds, String code) {

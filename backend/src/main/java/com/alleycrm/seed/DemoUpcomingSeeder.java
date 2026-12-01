@@ -77,12 +77,12 @@ class DemoUpcomingSeeder {
             if (reservationId == null) {
                 throw new IllegalStateException("방문 신고의 예약이 없습니다: " + r.reservationNo());
             }
-            return new Object[] {reservationId, customerIds.get(r.customerIndex()), r.type(), r.claimedAmount(), r.status(),
-                    utc(r.createdAt())};
+            return new Object[] {reservationId, customerIds.get(r.customerIndex()), r.type(), r.status(), utc(r.createdAt())};
         }).toList();
+        // 손님 금액(claimed_amount)은 넣지 않는다(11-29 정책 결정 3, C24 계약에 없음)
         jdbc.batchUpdate("""
-                INSERT INTO visit_report (reservation_id, customer_id, type, claimed_amount, status, created_at)
-                VALUES (?, ?, ?, ?, ?, ?)
+                INSERT INTO visit_report (reservation_id, customer_id, type, status, created_at)
+                VALUES (?, ?, ?, ?, ?)
                 """, rows);
     }
 

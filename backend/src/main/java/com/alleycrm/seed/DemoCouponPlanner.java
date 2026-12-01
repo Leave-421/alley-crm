@@ -67,7 +67,14 @@ public final class DemoCouponPlanner {
 
     /** 쿠폰을 받기 전(또는 받은 뒤 다시) 그 가게를 본 지도 추천 노출. 쿠폰의 출처로 저장하지 않는다(E23). {@code key}는 계획 안 연결용. */
     public record SeenExposure(String key, int visitorIndex, String displayId, String baseStoreCode,
-            String recommendedStoreCode, int rank, Instant shownAt) {
+            String recommendedStoreCode, int page, List<DemoRecommendationBundles.Card> bundle, Instant shownAt) {
+        /**
+         * 그 가게 카드가 있던 묶음 전체를 한 표시로 남긴다(실제 화면처럼 그린 묶음을 한꺼번에 기록, 11-29 정책 결정 2). {@code page}는
+         * 기준 가게의 한 바퀴에서 그 묶음 순서(리롤 횟수).
+         */
+        public SeenExposure {
+            bundle = List.copyOf(bundle);
+        }
     }
 
     /** 시연 사례 이름(테스트 · 로그용). */
@@ -88,6 +95,8 @@ public final class DemoCouponPlanner {
     /** 가상 데이터의 끝: 기간 마지막 날 다음 날 00:00(운영 시간대, {@link DemoPeriod#historyEnd}). 이때 기한이 지난 미사용 쿠폰은 만료로 둔다. */
     private final Instant dataEnd;
     private final Random random;
+    /** 기준 가게 → 한 바퀴 추천 묶음(지도 추천 노출과 같은 묶음, {@link DemoRecommendationBundles}). */
+    private Map<String, List<List<DemoRecommendationBundles.Card>>> bundles = Map.of();
 
     private DemoCouponPlanner(List<SeedRegionData.Store> stores, DemoPeriod period, long seed) {
         this.stores = stores;
@@ -115,6 +124,7 @@ public final class DemoCouponPlanner {
     }
 
     private Plan build(DemoReservationPlanner.Plan base, DemoExplorationPlanner.Plan exploration) {
+        bundles = DemoRecommendationBundles.of(base.customers(), base.reservations(), stores);
         Set<String> storeCodes = stores.stream().map(SeedRegionData.Store::code).collect(Collectors.toSet());
         List<Event> events = events(period).stream().filter(e -> storeCodes.contains(e.storeCode())).toList();
         Map<Integer, Integer> visitorOf = new HashMap<>();
@@ -203,8 +213,7 @@ public final class DemoCouponPlanner {
                 continue;
             }
             String otherBase = otherStore(c.storeCode(), c.seenBaseStoreCode());
-            blocked.add(new SeenExposure("B" + blocked.size(), visitorOf.get(c.customerIndex()), uuid(), otherBase,
-                    c.storeCode(), 1 + random.nextInt(3), shownAt));
+            blocked.add(seen("B" + blocked.size(), visitorOf.get(c.customerIndex()), otherBase, c.storeCode(), shownAt));
         }
         return new Plan(events, exposures, coupons, blocked);
     }
@@ -222,10 +231,21 @@ public final class DemoCouponPlanner {
 
     /** 다운로드 몇 분 전에 그 가게를 추천 카드로 본 노출(탐색 기록, 쿠폰 출처로는 쓰지 않음). 기준 가게는 행사 가게가 아닌 곳. */
     private SeenExposure exposure(List<SeenExposure> exposures, int visitor, Event event, Instant downloadedAt) {
-        SeenExposure e = new SeenExposure("E" + exposures.size(), visitor, uuid(), otherStore(event.storeCode(), null),
-                event.storeCode(), 1 + random.nextInt(3), downloadedAt.minus(between(1, 30), ChronoUnit.MINUTES));
+        SeenExposure e = seen("E" + exposures.size(), visitor, otherStore(event.storeCode(), null), event.storeCode(),
+                downloadedAt.minus(between(1, 30), ChronoUnit.MINUTES));
         exposures.add(e);
         return e;
+    }
+
+    /** 기준 가게 {@code base}의 추천에서 {@code store} 카드가 있던 묶음을 본 표시(유형별 묶음 · 유형 안 순위 그대로). */
+    private SeenExposure seen(String key, int visitor, String base, String store, Instant shownAt) {
+        List<List<DemoRecommendationBundles.Card>> cycle = bundles.get(base);
+        for (int page = 0; page < cycle.size(); page++) {
+            if (cycle.get(page).stream().anyMatch(card -> card.storeCode().equals(store))) {
+                return new SeenExposure(key, visitor, uuid(), base, store, page, cycle.get(page), shownAt);
+            }
+        }
+        throw new IllegalStateException("기준 가게 " + base + "의 추천 후보에 " + store + "가 없습니다");
     }
 
     private String otherStore(String not, String alsoNot) {

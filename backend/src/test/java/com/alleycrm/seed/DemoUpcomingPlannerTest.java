@@ -176,9 +176,6 @@ class DemoUpcomingPlannerTest {
             assertThat(report.type()).isEqualTo(DemoUpcomingPlanner.REPORT_AMOUNT);
             assertThat(report.status()).isIn(DemoUpcomingPlanner.REPORT_RECEIVED,
                     DemoUpcomingPlanner.REPORT_OWNER_CHECK_REQUESTED);
-            if (report.claimedAmount() != null) {
-                assertThat(report.claimedAmount()).isNotNegative();
-            }
             // 정산 확정된 달의 예약에는 신고를 받지 않는다
             assertThat(YearMonth.from(r.startAt().atZone(DemoReservationPlanner.SERVICE_ZONE)))
                     .isAfter(PERIOD.lastConfirmedMonth());

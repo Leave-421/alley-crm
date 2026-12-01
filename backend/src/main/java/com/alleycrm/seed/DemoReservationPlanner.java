@@ -560,8 +560,6 @@ public final class DemoReservationPlanner {
     static final double SAME_DAY_COURSE_RATE = 0.6;
     /** NFR-08 패턴 3: 소개로 방문한 손님이 그 가게를 다시 찾는 비율(시뮬레이션). */
     static final double COURSE_REVISIT_RATE = 0.6;
-    /** 한 번에 보여 주는 제안 수(추천 개수 3). */
-    static final int PROPOSALS_PER_PAGE = 3;
 
     /** 정식 코스 제안 한 건. (기준 예약, 추천 가게) 조합당 1건(uk_course_proposal). */
     public record Proposal(String baseReservationNo, String storeCode, Instant firstShownAt) {
@@ -642,7 +640,9 @@ public final class DemoReservationPlanner {
         }
 
         void add() {
-            Map<String, List<String>> ranking = nextStoreRanking(customers, reservations, stores);
+            // 정식 코스 제안도 지도 추천과 같은 유형별 묶음의 첫 묶음(3.1 「공통 규칙」, 11-29 정책 결정 2)
+            Map<String, List<List<DemoRecommendationBundles.Card>>> bundles = DemoRecommendationBundles.of(customers,
+                    reservations, stores);
             for (Reservation base : List.copyOf(reservations)) {
                 Customer customer = customers.get(base.customerIndex());
                 if (!"visited".equals(base.status()) || !"member".equals(customer.type())
@@ -655,12 +655,16 @@ public final class DemoReservationPlanner {
                 if (!shownAt.isBefore(deadline)) {
                     continue;
                 }
-                List<String> shown = ranking.get(base.storeCode()).subList(0, PROPOSALS_PER_PAGE);
+                List<List<DemoRecommendationBundles.Card>> cycle = bundles.get(base.storeCode());
+                if (cycle.isEmpty()) {
+                    continue;
+                }
+                List<String> shown = cycle.get(0).stream().map(DemoRecommendationBundles.Card::storeCode).toList();
                 shown.forEach(code -> proposals.add(new Proposal(base.reservationNo(), code, shownAt)));
                 if (random.nextDouble() >= COURSE_BOOKING_RATE) {
                     continue;
                 }
-                String chosen = shown.get(pickIndex(new double[] {0.5, 0.3, 0.2}));
+                String chosen = shown.get(Math.min(pickIndex(new double[] {0.5, 0.3, 0.2}), shown.size() - 1));
                 boolean late = random.nextDouble() < LATE_COURSE_REQUEST_RATE;
                 Reservation course = book(customer, byCode.get(chosen), base, shownAt, deadline, late);
                 if (course == null) {

@@ -78,9 +78,11 @@ public final class DemoUpcomingPlanner {
         }
     }
 
-    /** 방문 신고 한 건(지난 기록의 방문 처리 예약에). */
-    public record Report(String reservationNo, int customerIndex, String type, Integer claimedAmount, String status,
-            Instant createdAt) {
+    /**
+     * 방문 신고 한 건(지난 기록의 방문 처리 예약에). 손님은 금액을 적지 않는다(11-29 정책 결정 3, C24) — 사장님 답변 · 근거와
+     * 상인회 판정(인정 금액) · 조치는 신고 뒤 단계라 시드의 접수 · 확인 요청 신고에는 없다.
+     */
+    public record Report(String reservationNo, int customerIndex, String type, String status, Instant createdAt) {
     }
 
     public record Plan(List<Upcoming> reservations, List<Report> reports) {
@@ -316,9 +318,8 @@ public final class DemoUpcomingPlanner {
         for (Reservation r : candidates.subList(0, Math.min(REPORTS, candidates.size()))) {
             long span = Duration.between(r.visitedAt(), now).toMinutes();
             Instant createdAt = r.visitedAt().plus(between(10, span - 1), ChronoUnit.MINUTES);
-            Integer claimed = random.nextDouble() < 0.7 ? Math.max(0, r.visitAmount() - between(1, 5) * 1000) : null;
             String status = reports.size() < REPORTS / 2 ? REPORT_OWNER_CHECK_REQUESTED : REPORT_RECEIVED;
-            reports.add(new Report(r.reservationNo(), r.customerIndex(), REPORT_AMOUNT, claimed, status, createdAt));
+            reports.add(new Report(r.reservationNo(), r.customerIndex(), REPORT_AMOUNT, status, createdAt));
         }
         return reports;
     }
