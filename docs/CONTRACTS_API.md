@@ -2745,7 +2745,7 @@ DB가 막지 않는 것(유형별 필수 칸, 확정 뒤 변경 금지, 중단�
 | ① `CouponVisitService.lockAssociationCouponForCorrection(long reservationId)` → `Optional<LockedAssociationCoupon>` | `MANDATORY`. 그 예약의 `applied` · `used` 쿠폰 행을 잠그고(`FOR UPDATE`, 트랜잭션 끝까지 유지) 상인회 쿠폰인지 확인한다. 쿠폰이 없거나 가게 쿠폰이면 빈 값이다(가게 쿠폰 기록은 바꾸지 않음). 아무것도 쓰지 않는다. 결과에는 쿠폰 · 행사 · 예약 ID, 잠글 때의 할인 기록, 지금 트랜잭션의 `TxToken`이 들어 있고, 생성자는 공개하지 않아 ①로만 만든다 |
 | ② `CouponVisitService.correctAssociationDiscount(LockedAssociationCoupon, LockedCouponEvent, int correctedAmount)` → `AssociationDiscountCorrection(couponId, associationEventId, Integer discountBefore, int discountAfter)` | `MANDATORY`. 두 결과의 `tx`가 모두 지금 트랜잭션의 토큰(`TxToken.isCurrent()`)이 아니면 `IllegalStateException`, 행사 ID가 다르면 `IllegalArgumentException`, 결과가 `null`이면 `NullPointerException`, 정정 금액이 음수면 `IllegalArgumentException`이고 아무것도 쓰지 않는다. 통과하면 3.2 「할인액」과 같은 계산(정률 최대 할인액 포함)으로 정정 금액의 할인액을 구해 `discount_applied`를 고친다. 쿠폰 상태 · `used_at`은 그대로다 |
 
-- `discountBefore`는 고치기 전 `discount_applied` 그대로다. 기록이 없었으면 `null`을 그대로 돌려준다(값을 채워 넣지 않음).
+- `discountBefore`는 고치기 전 `discount_applied` 그대로다. 기록이 없었으면 `null`을 그대로 돌려준다(값을 채워 넣지 않음). 정정 이력의 이전 값은 이것을 쓴다. `LockedAssociationCoupon.discountApplied()`는 잠근 쿠폰의 현재 값이라 ② 뒤에 읽으면 고친 값이다.
 - 예: 정률 10% · 최대 5,000원 쿠폰, 정정 금액 20,000원 → `discountAfter` 2,000원, 60,000원 → 5,000원.
 - ②는 행사 잠금 결과의 `tx` · `eventId`만 확인한다. `LockedCouponEvent`가 실제로 `lockCouponEvent`로 행사를 잠가 얻은 것인지는 확인하지 않으므로, 부르는 쪽(D27)이 ① → `lockCouponEvent` → ② 순서를 지킨다.
 - 기금 거래(예산 반환 뒤 할인 차액), `budget_counted_amount`, 수수료 차액, 정정 이력은 E25가 하지 않는다(D27 · 2절).

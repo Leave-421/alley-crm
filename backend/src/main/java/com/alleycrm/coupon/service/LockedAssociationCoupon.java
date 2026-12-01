@@ -30,7 +30,11 @@ public final class LockedAssociationCoupon {
         return coupon.getReservationId();
     }
 
-    /** 잠글 때의 할인 기록. 방문 전이거나 기록이 없으면 null */
+    /**
+     * 이 쿠폰의 지금 할인 기록(잠근 쿠폰 엔티티의 현재 값). 기록이 없으면 null. ②({@code correctAssociationDiscount}) 뒤에 읽으면
+     * 고친 값이 나온다. 정정 이력에 남길 정정 전 값은 이 값이 아니라 ②가 돌려주는
+     * {@link com.alleycrm.coupon.dto.AssociationDiscountCorrection#discountBefore()}를 쓴다.
+     */
     public Integer discountApplied() {
         return coupon.getDiscountApplied();
     }
