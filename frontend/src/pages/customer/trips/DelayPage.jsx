@@ -4,6 +4,7 @@ import buttonStyles from '@/components/Button/Button.module.css';
 import { ApiError } from '@/api/client.js';
 import { getMyReservations, reportDelay } from '@/api/reservations.js';
 import { SESSION_STATUS, useSession } from '@/auth/session.js';
+import { useServerNow } from '@/auth/useServerNow.js';
 import { formatDateKey, formatSlotTime, serviceDateKey } from '../reserve/reserveTime.js';
 import reserveStyles from '../reserve/ReservePage.module.css';
 import styles from './DelayPage.module.css';
@@ -36,7 +37,7 @@ export default function DelayPage() {
   const [sending, setSending] = useState(false);
   const [sent, setSent] = useState(null); // { minutes, expectedArrivalAt }
   const [error, setError] = useState(null);
-  const [nowMs] = useState(() => Date.now());
+  const nowMs = useServerNow(isMember); // 지연 입력 기한(예약 시각 2시간 뒤)은 서버(시연) 시각 기준
 
   useEffect(() => {
     if (!isMember) return undefined;
@@ -49,7 +50,7 @@ export default function DelayPage() {
     };
   }, [isMember, reservationId]);
 
-  if (status === SESSION_STATUS.LOADING || (isMember && !loaded)) return <main className={reserveStyles.page} />;
+  if (status === SESSION_STATUS.LOADING || (isMember && (!loaded || nowMs === null))) return <main className={reserveStyles.page} />;
 
   const reservation = loaded?.reservation;
   const open = reservation?.status === 'confirmed' && nowMs <= Date.parse(reservation.startAt) + LATE_LIMIT_MS;

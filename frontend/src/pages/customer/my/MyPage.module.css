@@ -210,3 +210,22 @@
   flex: none;
   color: #8e6f80;
 }
+
+/* 로그아웃: 메뉴 줄과 같은 모양의 버튼 */
+.logout {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.logout .menuLabel {
+  color: #8e3b30;
+}
+
+.logout:disabled {
+  opacity: 0.6;
+  cursor: default;
+}

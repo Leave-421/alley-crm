@@ -209,7 +209,7 @@ class VisitReportApiTest {
         // 금액 · 예약은 그대로, '맞음'이 아니므로 정정 · 늦은 방문 처리 대상이 아니다
         assertThat(jdbc.queryForMap("SELECT status, visit_amount FROM reservation WHERE id = ?", visited))
                 .containsEntry("status", "visited").containsEntry("visit_amount", 30000);
-        assertThat(service.hasValidReport(visited, VisitReport.TYPE_AMOUNT)).isFalse();
+        // 불인정은 조치 대기(action_pending)가 되지 않아 D25 대리 처리 대상이 아니다(위 status done · result invalid)
         mvc.perform(get("/api/v1/visit-reports/mine").session(login(memberLogin)))
                 .andExpect(jsonPath("$.items[0].result").value("invalid"))
                 .andExpect(jsonPath("$.items[0].acceptedAmount").isEmpty())

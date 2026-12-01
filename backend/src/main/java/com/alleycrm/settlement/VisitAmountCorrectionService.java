@@ -9,7 +9,6 @@ import com.alleycrm.common.time.ServiceTime;
 import com.alleycrm.coupon.dto.VisitCouponDiscount;
 import com.alleycrm.coupon.service.CouponVisitService;
 import com.alleycrm.reservation.ReservationStatus;
-import com.alleycrm.visitreport.VisitReport;
 import com.alleycrm.wallet.WalletOwner;
 import com.alleycrm.wallet.WalletService;
 import com.alleycrm.wallet.WalletTxType;
@@ -27,7 +26,7 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * 방문 금액 정정(D22, FR-STL-09 #1 · #3 · #4, 11-25 (5) · 11-27 (2)).
  * <ul>
- *   <li>방문 처리된 예약에 상인회가 '맞음'으로 기록한, 아직 정정에 쓰지 않은 금액 신고가 있을 때만. 신고 한 건에 정정 한 번</li>
+ *   <li>상인회 대리 처리(D25)가 조치 대기 금액 신고를 잠근 뒤 인정 금액으로 부른다. 신고 한 건에 정정 한 번</li>
  *   <li>원래 방문 금액 · 수수료 기록(reservation · referral_fee)은 고치지 않고 visit_amount_correction을 더한다</li>
  *   <li>소개 예약이면 수수료를 원래 수수료율로 다시 계산해(쿠폰 할인은 정정 금액 기준) 지금까지 낸 수수료와의 차액을 옮긴다.
  *       늘면 가게 → 공동 기금, 줄면 공동 기금 → 가게(11-27 (2)). 기금은 마이너스가 될 수 없어 모자라면 거절</li>
@@ -38,8 +37,6 @@ import org.springframework.transaction.annotation.Transactional;
 public class VisitAmountCorrectionService {
 
     static final int MAX_AMOUNT = 10_000_000;
-    /** visit_report.result '맞음'(CONTRACTS 「C23」). VisitReport.RESULT_VALID는 패키지 전용이다 */
-    private static final String RESULT_VALID = "valid";
 
     private final JdbcTemplate jdbc;
     private final WalletService wallets;
@@ -57,7 +54,7 @@ public class VisitAmountCorrectionService {
     }
 
     @Transactional
-    public Correction correct(long storeId, long reservationId, Integer correctedAmount) {
+    public Correction correct(long storeId, long reservationId, Integer correctedAmount, long reportId) {
         if (correctedAmount == null || correctedAmount < 0 || correctedAmount > MAX_AMOUNT) {
             throw new ApiException(ErrorCode.INVALID);
         }
@@ -69,14 +66,6 @@ public class VisitAmountCorrectionService {
         Map<String, Object> r = rows.get(0);
         if (!ReservationStatus.VISITED.equals(r.get("status"))) {
             throw new ApiException(ErrorCode.CONFLICT);
-        }
-        List<Long> reports = jdbc.queryForList("""
-                SELECT v.id FROM visit_report v LEFT JOIN visit_amount_correction c ON c.report_id = v.id
-                WHERE v.reservation_id = ? AND v.type = ? AND v.result = ? AND c.id IS NULL
-                ORDER BY v.id LIMIT 1
-                """, Long.class, reservationId, VisitReport.TYPE_AMOUNT, RESULT_VALID);
-        if (reports.isEmpty()) {
-            throw new ApiException(ErrorCode.CONFLICT); // #4: '맞음' 금액 신고가 없거나 이미 정정에 썼다
         }
         // 지금 금액 = 마지막 정정 금액, 정정이 없으면 방문 처리 금액
         List<Integer> last = jdbc.queryForList(
@@ -114,7 +103,7 @@ public class VisitAmountCorrectionService {
                 INSERT INTO visit_amount_correction (reservation_id, report_id, original_amount, corrected_amount,
                                                      fee_difference, wallet_tx_id, settlement_month, created_at)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                """, reservationId, reports.get(0), original, correctedAmount, difference, txId, month, utc(now));
+                """, reservationId, reportId, original, correctedAmount, difference, txId, month, utc(now));
         return new Correction(String.valueOf(reservationId), original, correctedAmount, difference, month, now);
     }
 

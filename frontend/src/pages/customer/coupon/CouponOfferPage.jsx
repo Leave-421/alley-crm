@@ -160,7 +160,7 @@ export default function CouponOfferPage() {
                 <Link to={`/alleys/${store.alley}/reserve?store=${encodeURIComponent(store.id)}`} className={`${buttonStyles.button} ${buttonStyles.primary} ${buttonStyles.block}`}>
                   {store.name} 예약하러 가기
                 </Link>
-                <Link to="/my" className={`${buttonStyles.button} ${buttonStyles.secondary} ${buttonStyles.block}`}>
+                <Link to="/my/coupons" className={`${buttonStyles.button} ${buttonStyles.secondary} ${buttonStyles.block}`}>
                   내 쿠폰 보기
                 </Link>
               </>
