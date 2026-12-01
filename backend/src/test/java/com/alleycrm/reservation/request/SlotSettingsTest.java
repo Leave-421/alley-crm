@@ -114,6 +114,18 @@ class SlotSettingsTest {
     }
 
     @Test
+    void 같은_손님이_같은_가게_같은_시각에_두_번_신청하면_두_번째는_거절() throws Exception {
+        jdbc.update("UPDATE store SET capacity_per_slot = 3 WHERE id = ?", storeId);
+        String slot = "2026-11-28T09:00:00Z";
+        request(slot, 2, "01000000001").andExpect(status().isCreated());
+        request(slot, 2, "01000000001")
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("conflict"));
+        request(slot, 2, "01000000002").andExpect(status().isCreated()); // 다른 손님은 자리 있으면 된다
+        request("2026-11-28T09:30:00Z", 2, "01000000001").andExpect(status().isCreated()); // 다른 시각은 된다
+    }
+
+    @Test
     void FR_RSV_05_3_한_팀_최대_인원을_넘으면_거절() throws Exception {
         jdbc.update("UPDATE store SET max_party_size = 4 WHERE id = ?", storeId);
         request("2026-11-28T09:00:00Z", 5, "01000000001")
