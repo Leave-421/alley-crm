@@ -231,15 +231,6 @@ public class VisitReportService {
     public record Actionable(long reservationId, String type, int acceptedAmount) {
     }
 
-    /**
-     * D22 금액 정정 · D23 늦은 방문 처리(사장님 경로)가 쓴다: 그 예약에 상인회가 인정한 그 종류 신고가 있는지.
-     * 11-30 ①로 사장님 경로가 닫히면 D25가 findActionable로 바꾸고 이 메서드는 지운다.
-     */
-    @Transactional(readOnly = true)
-    public boolean hasValidReport(long reservationId, String type) {
-        return reports.existsByReservationIdAndTypeAndResult(reservationId, type, VisitReport.RESULT_VALID);
-    }
-
     private VisitReport lockInRegion(long reportId, Long regionId) {
         return lock(reportId, "s.region_id = ?", regionId);
     }
