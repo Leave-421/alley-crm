@@ -1238,7 +1238,7 @@ D2 ~ D18. 예약 신청 · 상태 · 승인 · 취소 · 변경 · 코스 예약
 - `canceled` → `visited`. `visitAmount` · `visitedAt`(처리 시각)을 남기고 `cancelReason` · `canceledAt`은 지운다. 예약금은 움직이지 않는다(자동 취소 때 돌려주지 않았다).
 - 방문 처리와 같이 `ReservationStatusChangedEvent`(`canceled` → `visited`)와 `VisitProcessedEvent`를 내보낸다: 소개 수수료(D15) · 쿠폰 '적용 취소' → '예약에 적용됨'(E14, 사용 확인은 따로) · 방문 금액 알림(D21).
 - 정산 달 = **원래 예약 달**(`VisitProcessedEvent.settlementAt` = 예약 시각, FR-STL-09 #3).
-- 상인회 쿠폰이 복원됐는데 그 행사 예산을 이미 돌려줬으면(`budget_released_at`), 그 쿠폰의 실제 할인액만큼 기금에서 다시 잡는다(`fund_budget_reserved`, 행사 · 예약 id 남김, 예약당 한 번). 기금이 모자라면 `insufficient_balance`로 늦은 방문 처리 전체를 되돌린다(D 결정 11-29). 유효기간이 지난 쿠폰도 복원한다('적용 취소' 쿠폰은 만료되지 않음).
+- 상인회 쿠폰이 복원됐는데 그 행사 예산을 이미 돌려줬으면(`budget_released_at`), 그 쿠폰의 실제 할인액만큼 기금에서 다시 잡는다(`fund_budget_reserved`, 행사 · 예약 id 남김). `coupon.budget_counted_amount`로 한 번만 반영한다(아래 2절 `syncCountedDiscount`). 기금이 모자라면 `insufficient_balance`로 늦은 방문 처리 전체를 되돌린다(D 결정 11-29). 유효기간이 지난 쿠폰도 복원한다('적용 취소' 쿠폰은 만료되지 않음).
 - 응답 `200`: 방문 처리와 같은 모양(`Reservation` + `couponDiscountAmount` · `referralConfirmed` · `referralFee`).
 - 실패: `invalid`(금액) · `not_found`(없는 예약 · 다른 가게) · `conflict`(자동 취소가 아님 · '맞음' 미처리 신고 없음 · 예약 달 정산이 확정됨, 11-29) · `unauthorized` · `forbidden_role` · `csrf_invalid`
 
@@ -1456,8 +1456,12 @@ D2 ~ D18. 예약 신청 · 상태 · 승인 · 취소 · 변경 · 코스 예약
 | 메서드 | 부르는 곳 | 하는 일 |
 | --- | --- | --- |
 | `reserve(eventId)` | E18 행사 만들기(같은 트랜잭션) | 예산 = 수량 × 한 장 최대 할인액(정액은 `discount_amount`, 정률은 `max_discount_amount`)을 기금에서 뺀다(`fund_budget_reserved`, `association_event_id`). `reserved_budget`에 남긴다. 기금이 모자라면 `ApiException(insufficient_balance)` → 행사 생성도 되돌아감. 같은 행사에 두 번 잡지 않는다 |
-| `releaseDue()` | D7 스케줄 | `valid_end_at`이 지난 행사(중단한 행사 포함)마다 한 번: 돌려줄 예산 = 잡은 예산 − 쓴 예산을 기금에 넣는다(`fund_budget_released`), `budget_released_at` 기록 |
-| `reserveForLateVisit(reservationId)` | 늦은 방문 처리(D23 · D25) | 복원된 상인회 쿠폰의 행사 예산이 이미 반환됐으면 실제 할인액만큼 다시 잡음. 모자라면 `insufficient_balance`(늦은 방문 처리도 되돌아감). 예약당 한 번 |
+| `releaseDue()` | D7 스케줄 | `valid_end_at`이 지난 행사(중단한 행사 포함)마다 **따로 커밋**(FR-CPN-14 #5): 그 행사 쿠폰 → 행사를 잠근 뒤, 적용 · 사용 쿠폰마다 센 금액(`COALESCE(discount_applied, 한 장 최대 할인액)`)을 `coupon.budget_counted_amount`에 남기고, 돌려줄 예산 = 잡은 예산 − 센 금액 합을 기금에 넣는다(`fund_budget_released`), `budget_released_at` 기록. 한 행사가 실패해도 나머지는 진행하고 실패한 행사는 다음 회차에 다시 본다. 잠금 뒤에 합계를 읽으므로 그 사이 커밋된 방문 · 늦은 방문 · 정정을 본다(#6) |
+| `lockCouponEvent(eventId)` | 정정(D27 · E25) 등 | `MANDATORY`. 행사 `FOR UPDATE` → `LockedCouponEvent(eventId, regionId, budgetReleased, perCouponMax, tx)`. `tx`는 `TxToken.current()`(지금 트랜잭션 토큰, `==` 비교 · `isCurrent()`) |
+| `lockForReservation(reservationId)` | 방문 · 늦은 방문(D11 · D23) | `MANDATORY`. 그 예약의 상인회 쿠폰 → 행사 순서로 잠근다. '방문 처리됨' 이벤트(수수료 · 지갑)보다 먼저 부른다. 쿠폰이 없으면 `Optional.empty()` |
+| `syncCountedDiscount(reservationId)` | 방문 · 늦은 방문 이벤트 뒤 | `MANDATORY`. 행사 예산을 이미 돌려줬으면 '센 금액 − 실제 할인액'만큼 기금에 넣거나(+, `fund_budget_released`) 다시 잡고(−, `fund_budget_reserved`, 모자라면 `insufficient_balance` → 처리 전체 되돌림) 센 금액을 실제 할인액으로 바꾼다. 반환 때 세지 않은 쿠폰(늦은 방문 복원)은 센 금액 0으로 본다. 반환 전이면 아무것도 안 함. 두 번 불러도 한 번만 반영 |
+
+**잠금 순서(D27)**: 예약 → 쿠폰 → 행사 → 지갑(가게 → 기금). 방문 · 늦은 방문 · 금액 정정 · 예산 반환이 모두 이 순서를 따른다. 예산 반환 뒤 할인액 차이는 시각이 아니라 `coupon.budget_counted_amount`(반환 때 실제로 센 금액, 행사 잠금 안에서만 읽고 씀)를 기준으로 계산한다.
 
 쓴 예산 = 그 행사 쿠폰 중 `applied` · `used`인 것의 `discount_applied` 합. 아직 방문 전이라 할인액이 없으면 한 장 최대 할인액으로 잡아 둔다(정해서 적음).
 

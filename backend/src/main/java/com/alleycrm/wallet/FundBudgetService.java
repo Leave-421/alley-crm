@@ -6,11 +6,19 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import com.alleycrm.common.tx.TxToken;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * 상인회 쿠폰 행사의 공동 기금 예산(D20, 기획 11-25 (5)). 기금은 마이너스가 될 수 없다.
@@ -21,18 +29,31 @@ import org.springframework.transaction.annotation.Transactional;
  *       D7 스케줄이 주기적으로 부른다</li>
  * </ul>
  * 쓴 예산 = 그 행사 쿠폰 중 예약에 적용 · 사용된 것의 실제 할인액(방문 전이면 한 장 최대 할인액으로 잡아 둔다).
+ *
+ * <p>잠금 순서(D27): 예약 → 쿠폰 → 행사 → 지갑(가게 → 기금). 방문 · 늦은 방문 · 정정 · 예산 반환이 모두 이 순서를 따른다.
+ * 반환할 때 쿠폰마다 센 금액을 {@code coupon.budget_counted_amount}에 남기고, 반환 뒤 할인액이 바뀌면 그 차이만 기금과 주고받는다
+ * ({@link #syncCountedDiscount}).
  */
 @Service
 public class FundBudgetService {
 
+    private static final Logger log = LoggerFactory.getLogger(FundBudgetService.class);
+
     private final JdbcTemplate jdbc;
     private final WalletService wallets;
     private final Clock clock;
+    private final TransactionTemplate perEvent;
 
-    public FundBudgetService(JdbcTemplate jdbc, WalletService wallets, Clock clock) {
+    public FundBudgetService(JdbcTemplate jdbc, WalletService wallets, Clock clock, PlatformTransactionManager txManager) {
         this.jdbc = jdbc;
         this.wallets = wallets;
         this.clock = clock;
+        this.perEvent = new TransactionTemplate(txManager);
+        this.perEvent.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+    }
+
+    /** 잠근 상인회 쿠폰 행사. {@code tx}로 지금 트랜잭션에서 얻은 잠금인지 확인한다 */
+    public record LockedCouponEvent(long eventId, long regionId, boolean budgetReleased, long perCouponMax, TxToken tx) {
     }
 
     /** 예산을 잡고 행사의 reserved_budget에 남긴다. 같은 행사에 두 번 잡지 않는다 */
@@ -57,8 +78,38 @@ public class FundBudgetService {
         return budget;
     }
 
-    /** @return 예산을 돌려준 행사 수 */
-    @Transactional
+    /**
+     * 행사를 잠근다(FOR UPDATE). 지금 트랜잭션 안에서만 부른다. 쿠폰을 잠가야 하면 쿠폰을 먼저 잠근 뒤 부른다.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public LockedCouponEvent lockCouponEvent(long eventId) {
+        Map<String, Object> e = jdbc.queryForMap("""
+                SELECT region_id, benefit_type, discount_amount, max_discount_amount, budget_released_at
+                FROM association_coupon_event WHERE id = ? FOR UPDATE
+                """, eventId);
+        return new LockedCouponEvent(eventId, ((Number) e.get("region_id")).longValue(),
+                e.get("budget_released_at") != null, perCoupon(e), TxToken.current());
+    }
+
+    /**
+     * 그 예약의 상인회 쿠폰 → 그 행사 순서로 잠근다. 방문 · 늦은 방문이 '방문 처리됨' 이벤트(수수료 · 지갑)보다 먼저 부른다.
+     * 상인회 쿠폰이 없으면 아무것도 잠그지 않는다.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<LockedCouponEvent> lockForReservation(long reservationId) {
+        List<Long> events = jdbc.queryForList("""
+                SELECT association_event_id FROM coupon
+                WHERE reservation_id = ? AND association_event_id IS NOT NULL ORDER BY id FOR UPDATE
+                """, Long.class, reservationId);
+        return events.isEmpty() ? Optional.empty() : Optional.of(lockCouponEvent(events.get(0)));
+    }
+
+    /**
+     * 유효기간이 끝난 행사의 쓰지 않은 예산을 돌려준다. 행사마다 따로 커밋한다: 한 행사가 실패해도 다른 행사는 진행하고,
+     * 실패한 행사는 다음 회차에 다시 본다(FR-CPN-14 #5).
+     *
+     * @return 예산을 돌려준 행사 수
+     */
     public int releaseDue() {
         LocalDateTime now = LocalDateTime.ofInstant(Instant.now(clock), ZoneOffset.UTC);
         List<Long> ids = jdbc.queryForList("""
@@ -67,39 +118,62 @@ public class FundBudgetService {
                 """, Long.class, now);
         int n = 0;
         for (Long id : ids) {
-            Map<String, Object> e = jdbc.queryForMap("""
-                    SELECT region_id, reserved_budget, benefit_type, discount_amount, max_discount_amount, budget_released_at
-                    FROM association_coupon_event WHERE id = ? FOR UPDATE
-                    """, id);
-            if (e.get("budget_released_at") != null) {
-                continue;
+            try {
+                if (Boolean.TRUE.equals(perEvent.execute(status -> releaseOne(id, now)))) {
+                    n++;
+                }
+            } catch (RuntimeException ex) {
+                log.warn("행사 {} 예산 반환 실패, 다음 회차에 다시 본다", id, ex);
             }
-            Long used = jdbc.queryForObject("""
-                    SELECT COALESCE(SUM(COALESCE(discount_applied, ?)), 0) FROM coupon
-                    WHERE association_event_id = ? AND status IN ('applied', 'used')
-                    """, Long.class, perCoupon(e), id);
-            long unused = ((Number) e.get("reserved_budget")).longValue() - (used == null ? 0 : used);
-            if (unused > 0) {
-                wallets.post(WalletOwner.fund(((Number) e.get("region_id")).longValue()), WalletTxType.FUND_BUDGET_RELEASED,
-                        unused, null, id);
-            }
-            jdbc.update("UPDATE association_coupon_event SET budget_released_at = ? WHERE id = ?", now, id);
-            n++;
         }
         return n;
     }
 
     /**
-     * 늦은 방문 처리(D23 · D25)로 상인회 쿠폰이 복원됐는데 그 행사 예산을 이미 돌려줬으면, 그 쿠폰의 실제 할인액만큼
-     * 기금에서 다시 잡는다(D 결정 2026-11-29). 기금이 모자라면 {@code insufficient_balance} → 늦은 방문 처리 전체가 되돌아간다.
-     * 예산을 아직 돌려주지 않았으면 이미 잡아 둔 예산에 들어 있으므로 하지 않는다. 예약당 한 번만.
-     *
-     * @return 다시 잡은 금액(안 잡았으면 0)
+     * 행사 하나 반환. 트랜잭션의 첫 조회가 잠금(쿠폰 → 행사)이라, 잠금을 얻은 뒤의 일반 조회는 그 사이 커밋된
+     * 정정 · 늦은 방문 · 방문을 본다(FR-CPN-14 #6).
      */
-    @Transactional
-    public long reserveForLateVisit(long reservationId) {
+    private boolean releaseOne(long id, LocalDateTime now) {
+        jdbc.queryForList("SELECT id FROM coupon WHERE association_event_id = ? ORDER BY id FOR UPDATE", Long.class, id);
+        LockedCouponEvent e = lockCouponEvent(id);
+        if (e.budgetReleased()) {
+            return false;
+        }
+        Long reserved = jdbc.queryForObject("SELECT reserved_budget FROM association_coupon_event WHERE id = ?", Long.class, id);
+        // 적용 · 사용된 쿠폰마다 센 금액을 남긴다(할인액, 기록 전이면 한 장 최대 할인액)
+        jdbc.update("""
+                UPDATE coupon SET budget_counted_amount = COALESCE(discount_applied, ?)
+                WHERE association_event_id = ? AND status IN ('applied', 'used')
+                """, e.perCouponMax(), id);
+        Long used = jdbc.queryForObject("""
+                SELECT COALESCE(SUM(budget_counted_amount), 0) FROM coupon
+                WHERE association_event_id = ? AND status IN ('applied', 'used')
+                """, Long.class, id);
+        long unused = (reserved == null ? 0 : reserved) - (used == null ? 0 : used);
+        if (unused > 0) {
+            wallets.post(WalletOwner.fund(e.regionId()), WalletTxType.FUND_BUDGET_RELEASED, unused, null, id);
+        }
+        jdbc.update("UPDATE association_coupon_event SET budget_released_at = ? WHERE id = ?", now, id);
+        return true;
+    }
+
+    /**
+     * 예산 반환 뒤 할인액이 바뀐 만큼 기금과 주고받는다(D27, D 결정 2026-11-29 포함). 방문 · 늦은 방문의 '방문 처리됨' 이벤트 뒤
+     * 같은 트랜잭션에서 부른다({@link #lockForReservation}으로 쿠폰 → 행사를 먼저 잠근 상태).
+     * <ul>
+     *   <li>반환 전이면 아무것도 하지 않는다(반환할 때 그때 할인액으로 센다)</li>
+     *   <li>반환 때 세지 않은 쿠폰(늦은 방문으로 복원) → 실제 할인액만큼 기금에서 다시 잡는다</li>
+     *   <li>반환 때 센 금액과 실제 할인액이 다르면(기록 전이라 최대 할인액으로 셌던 쿠폰의 방문) 차이만큼 돌려주거나 다시 잡는다</li>
+     * </ul>
+     * 기금이 모자라면 {@code insufficient_balance} → 처리 전체가 되돌아간다. 센 금액을 실제 할인액으로 바꿔 두므로
+     * 두 번 불러도 한 번만 반영된다.
+     *
+     * @return 기금 증감(돌려줬으면 +, 다시 잡았으면 −, 없으면 0)
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public long syncCountedDiscount(long reservationId) {
         List<Map<String, Object>> rows = jdbc.queryForList("""
-                SELECT c.association_event_id, c.discount_applied, e.region_id, e.budget_released_at
+                SELECT c.id, c.discount_applied, c.budget_counted_amount, e.id AS event_id, e.region_id, e.budget_released_at
                 FROM coupon c JOIN association_coupon_event e ON e.id = c.association_event_id
                 WHERE c.reservation_id = ? AND c.status IN ('applied', 'used')
                 FOR UPDATE
@@ -108,17 +182,16 @@ public class FundBudgetService {
             return 0;
         }
         Map<String, Object> c = rows.get(0);
-        long eventId = ((Number) c.get("association_event_id")).longValue();
-        long amount = c.get("discount_applied") == null ? 0 : ((Number) c.get("discount_applied")).longValue();
-        Integer already = jdbc.queryForObject("""
-                SELECT COUNT(*) FROM wallet_tx WHERE association_event_id = ? AND reservation_id = ? AND type = ?
-                """, Integer.class, eventId, reservationId, WalletTxType.FUND_BUDGET_RESERVED);
-        if (amount <= 0 || (already != null && already > 0)) {
-            return 0;
+        long actual = c.get("discount_applied") == null ? 0 : ((Number) c.get("discount_applied")).longValue();
+        long counted = c.get("budget_counted_amount") == null ? 0 : ((Number) c.get("budget_counted_amount")).longValue();
+        long delta = counted - actual;
+        if (delta != 0) {
+            wallets.post(WalletOwner.fund(((Number) c.get("region_id")).longValue()),
+                    delta > 0 ? WalletTxType.FUND_BUDGET_RELEASED : WalletTxType.FUND_BUDGET_RESERVED,
+                    delta, reservationId, ((Number) c.get("event_id")).longValue());
         }
-        wallets.post(WalletOwner.fund(((Number) c.get("region_id")).longValue()), WalletTxType.FUND_BUDGET_RESERVED,
-                -amount, reservationId, eventId);
-        return amount;
+        jdbc.update("UPDATE coupon SET budget_counted_amount = ? WHERE id = ?", actual, ((Number) c.get("id")).longValue());
+        return delta;
     }
 
     /** 한 장 최대 할인액: 정액은 할인 금액, 정률은 최대 할인액(상인회 쿠폰은 필수) */
