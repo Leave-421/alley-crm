@@ -15,6 +15,7 @@ import com.alleycrm.reservation.request.SlotRules;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -40,9 +41,34 @@ public class CourseProposalService {
         this.records = records;
     }
 
+    /**
+     * 정식 코스 제안을 요청한 손님(3.1 「손님 식별에 따른 차이」, C13). 회원은 손님 ID로, 비회원 제한 세션은 그 세션이 다룰 수 있는
+     * 예약 ID(같은 전화번호의 파기되지 않은 비회원 예약, {@code GuestSessionService.reservationIds})로 기준 예약의 주인인지 본다.
+     * 추천 계산(같은 날 제외 · 성별 · 연령대)은 회원이면 그 손님, 비회원이면 그 세션 전화번호로 한다.
+     */
+    public record Asker(Requester requester, Set<Long> guestReservationIds) {
+
+        public Asker {
+            guestReservationIds = Set.copyOf(guestReservationIds);
+        }
+
+        public static Asker member(long customerId) {
+            return new Asker(new Requester(customerId), Set.of());
+        }
+
+        public static Asker guest(String phone, Collection<Long> reservationIds) {
+            return new Asker(Requester.guest(phone), Set.copyOf(reservationIds));
+        }
+
+        boolean owns(BaseReservation reservation) {
+            Long member = requester.memberCustomerId();
+            return member != null ? reservation.customerId() == member : guestReservationIds.contains(reservation.id());
+        }
+    }
+
     @Transactional(readOnly = true)
-    public CourseProposalsResponse proposals(long baseReservationId, int page, long customerId) {
-        Context ctx = context(baseReservationId, customerId);
+    public CourseProposalsResponse proposals(long baseReservationId, int page, Asker asker) {
+        Context ctx = context(baseReservationId, asker);
         RecommendationService.Page p = recommendations.page(ctx.ranking(), page);
         return new CourseProposalsResponse(String.valueOf(baseReservationId), String.valueOf(ctx.base().id()),
                 ctx.ranking().baseTime(), applyDeadline(ctx.ranking().baseTime()), p.page(), p.pageCount(), p.cards(),
@@ -51,8 +77,8 @@ public class CourseProposalService {
 
     /** 그린 제안 기록. 지금 이 기준 예약의 추천 후보가 아닌 가게가 하나라도 있으면 409이고 아무것도 기록하지 않는다. */
     @Transactional
-    public CourseProposalsRecorded record(long baseReservationId, List<Long> storeIds, long customerId) {
-        Context ctx = context(baseReservationId, customerId);
+    public CourseProposalsRecorded record(long baseReservationId, List<Long> storeIds, Asker asker) {
+        Context ctx = context(baseReservationId, asker);
         Set<Long> candidates = ctx.ranking().all().stream().map(r -> r.store().id()).collect(Collectors.toSet());
         if (!candidates.containsAll(storeIds)) {
             throw new ApiException(ErrorCode.CONFLICT, "지금 이 예약의 추천 후보가 아닌 가게가 있습니다.");
@@ -70,14 +96,14 @@ public class CourseProposalService {
     }
 
     /** 요청자의 예약이 아니거나 없으면 404(존재를 숨김, IDOR). 기준 가게는 그 예약의 가게, 기준 시각은 예약 시각. */
-    private Context context(long baseReservationId, long customerId) {
+    private Context context(long baseReservationId, Asker asker) {
         BaseReservation reservation = repository.findReservation(baseReservationId)
-                .filter(r -> r.customerId() == customerId)
+                .filter(asker::owns)
                 .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
         StoreInfo base = repository.findVisibleStore(reservation.storeId())
                 .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
         Instant baseTime = reservation.startAt().toInstant(ZoneOffset.UTC);
-        Ranking ranking = recommendations.rankAt(base, new Requester(customerId), baseTime,
+        Ranking ranking = recommendations.rankAt(base, asker.requester(), baseTime,
                 RecommendationService.BASE_TIME_RESERVATION);
         return new Context(base, ranking);
     }

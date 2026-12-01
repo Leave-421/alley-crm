@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.alleycrm.TestcontainersConfiguration;
 import com.alleycrm.account.AccountService;
 import com.alleycrm.common.TestCsrf;
+import com.alleycrm.common.time.AppClock;
 import com.alleycrm.setting.SettingKey;
 import com.alleycrm.setting.SettingService;
 import java.time.LocalDateTime;
@@ -59,6 +60,9 @@ class CourseProposalApiTest {
 
     @Autowired
     SettingService settings;
+
+    @Autowired
+    AppClock clock;
 
     long region;
     long base;
@@ -268,7 +272,172 @@ class CourseProposalApiTest {
         record(member, baseReservation, List.of(dessert)).andExpect(status().isOk());
     }
 
+    // ---- 비회원 제한 세션(C13, 3.1 「손님 식별에 따른 차이」) ----
+
+    @Test
+    void 비회원은_자기_예약과_같은_전화번호의_다른_비회원_예약으로_조회하고_기록한다() throws Exception {
+        String phone = phone();
+        long guest = guestCustomer(phone);
+        long own = reservation(guest, base, BASE_START_UTC, "confirmed");
+        long sibling = reservation(guestCustomer(phone), base, BASE_START_UTC.plusDays(3), "requested"); // 손님 ID가 다른 같은 전화번호
+        MockHttpSession session = lookup(own, phone);
+
+        for (long id : new long[] {own, sibling}) {
+            proposals(session, id, 0).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.baseReservationId").value(String.valueOf(id)))
+                    .andExpect(jsonPath("$.baseStoreId").value(String.valueOf(base)));
+            assertThat(count(id)).isZero(); // 조회는 기록하지 않는다
+            record(session, id, List.of(dessert)).andExpect(status().isOk());
+        }
+        proposals(session, own, 0).andExpect(jsonPath("$.baseTime").value("2026-12-04T10:00:00Z"))
+                .andExpect(jsonPath("$.applyDeadline").value("2026-12-04T15:00:00Z"));
+        proposals(session, sibling, 0).andExpect(jsonPath("$.baseTime").value("2026-12-07T10:00:00Z"));
+        assertThat(count(own)).isEqualTo(1);
+        assertThat(count(sibling)).isEqualTo(1);
+    }
+
+    @Test
+    void 비회원은_다른_전화번호_예약과_회원_예약을_404로_본다() throws Exception {
+        String phone = phone();
+        MockHttpSession session = lookup(reservation(guestCustomer(phone), base, BASE_START_UTC, "confirmed"), phone);
+        long otherPhone = reservation(guestCustomer(phone()), base, BASE_START_UTC, "confirmed");
+        long purgedSamePhone = reservation(guestCustomer(phone), base, BASE_START_UTC, "confirmed");
+        jdbc.update("UPDATE customer SET purged_at = '2026-11-01 00:00:00' WHERE id = "
+                + "(SELECT customer_id FROM reservation WHERE id = ?)", purgedSamePhone);
+
+        for (long id : new long[] {otherPhone, baseReservation, purgedSamePhone, 999_999_999L}) {
+            proposals(session, id, 0).andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.error.code").value("not_found"));
+            record(session, id, List.of(dessert)).andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.error.code").value("not_found"));
+            assertThat(count(id)).isZero();
+        }
+        // 요청 인자의 전화번호로 요청자를 바꾸지 않는다
+        mvc.perform(get("/api/v1/course-proposals").session(session).param("baseReservationId", String.valueOf(otherPhone))
+                        .param("phone", phone).param("guestPhone", phone))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void 비회원은_그_전화번호의_같은_날_예약을_빼고_기준_시각은_예약_시각이다() throws Exception {
+        String phone = phone();
+        long own = reservation(guestCustomer(phone), base, BASE_START_UTC, "confirmed");
+        reservation(guestCustomer(phone), dessert, BASE_START_UTC.plusHours(2), "requested"); // 같은 전화번호 · 같은 날
+        reservation(guestCustomer(phone()), pub, BASE_START_UTC.plusHours(1), "requested"); // 다른 전화번호는 빼지 않음
+        MockHttpSession session = lookup(own, phone);
+
+        assertThat(storeIds(proposals(session, own, 0).andExpect(status().isOk())
+                        .andExpect(jsonPath("$.baseTime").value("2026-12-04T10:00:00Z"))))
+                .containsExactlyInAnyOrder(String.valueOf(pub), String.valueOf(bookstore));
+        record(session, own, List.of(pub, dessert)).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("conflict"));
+        record(session, own, List.of(base)).andExpect(status().isConflict());
+        assertThat(count(own)).isZero(); // 부분 저장 없음
+    }
+
+    @Test
+    void 비회원_표시_기록도_조합당_1건이다() throws Exception {
+        String phone = phone();
+        long own = reservation(guestCustomer(phone), base, BASE_START_UTC, "confirmed");
+        MockHttpSession session = lookup(own, phone);
+
+        JsonNode first = items(record(session, own, List.of(dessert, pub)).andExpect(status().isOk()));
+        JsonNode again = items(record(session, own, List.of(pub)).andExpect(status().isOk()));
+
+        assertThat(again.get(0).get("courseProposalId").asString()).isEqualTo(first.get(1).get("courseProposalId").asString());
+        assertThat(again.get(0).get("firstShownAt").asString()).isEqualTo(first.get(1).get("firstShownAt").asString());
+        assertThat(count(own)).isEqualTo(2);
+    }
+
+    @Test
+    void 비회원_표시_기록도_CSRF가_없으면_403() throws Exception {
+        String phone = phone();
+        long own = reservation(guestCustomer(phone), base, BASE_START_UTC, "confirmed");
+        MockHttpSession session = lookup(own, phone);
+
+        mvc.perform(post("/api/v1/course-proposals").session(session).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"baseReservationId\":\"" + own + "\",\"storeIds\":[\"" + dessert + "\"]}"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error.code").value("csrf_invalid"));
+        assertThat(count(own)).isZero();
+    }
+
+    @Test
+    void 비회원_정식_제안은_같은_예약을_기준으로_여는_지도_추천과_같은_계산이다() throws Exception {
+        clock.setTo(java.time.Instant.parse("2026-12-01T01:00:00Z")); // 기준 예약(12-04)이 아직 앞에 있다
+        try {
+            String phone = phone();
+            jdbc.update("INSERT INTO customer (type, name, phone, gender, age_group) VALUES ('guest', '비회원', ?, 'female', 'age_20_or_under')",
+                    phone);
+            long own = reservation(jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class), base, BASE_START_UTC, "confirmed");
+            MockHttpSession session = lookup(own, phone);
+
+            JsonNode map = json.readTree(mvc.perform(get("/api/v1/recommendations").session(session)
+                    .param("baseStoreId", String.valueOf(base))).andExpect(status().isOk()).andReturn().getResponse()
+                    .getContentAsString());
+            JsonNode course = json.readTree(proposals(session, own, 0).andReturn().getResponse().getContentAsString());
+
+            assertThat(map.get("baseTimeSource").asString()).isEqualTo("reservation");
+            assertThat(map.get("baseTime").asString()).isEqualTo(course.get("baseTime").asString());
+            assertThat(map.get("items").toString()).isEqualTo(course.get("items").toString());
+        } finally {
+            clock.reset();
+        }
+    }
+
+    @Test
+    void 비회원_제한_세션은_다른_로그인_필요_API에서_그대로_403이다() throws Exception {
+        String phone = phone();
+        MockHttpSession session = lookup(reservation(guestCustomer(phone), base, BASE_START_UTC, "confirmed"), phone);
+
+        for (String path : new String[] {"/api/v1/coupons/mine", "/api/v1/reservations/mine"}) {
+            mvc.perform(get(path).session(session)).andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.error.code").value("forbidden_role"));
+        }
+    }
+
+    @Test
+    void 상인회는_403() throws Exception {
+        String associationId = "a" + System.nanoTime();
+        accounts.createAssociation(region, associationId, PASSWORD);
+        MockHttpSession association = login(associationId);
+
+        proposals(association, baseReservation, 0).andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error.code").value("forbidden_role"));
+        record(association, baseReservation, List.of(dessert)).andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error.code").value("forbidden_role"));
+        assertThat(count(baseReservation)).isZero();
+    }
+
+    @Test
+    void 비로그인_표시_기록은_401() throws Exception {
+        mvc.perform(post("/api/v1/course-proposals").with(TestCsrf.csrf(mvc)).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"baseReservationId\":\"" + baseReservation + "\",\"storeIds\":[\"" + dessert + "\"]}"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.error.code").value("unauthorized"));
+        assertThat(count(baseReservation)).isZero();
+    }
+
     // ---- 준비 ----
+
+    private static String phone() {
+        return "0108" + String.format("%07d", System.nanoTime() % 10_000_000);
+    }
+
+    private long guestCustomer(String phone) {
+        jdbc.update("INSERT INTO customer (type, name, phone) VALUES ('guest', '비회원', ?)", phone);
+        return jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
+    }
+
+    /** 예약번호 + 전화번호로 시작한 비회원 제한 세션(C13). */
+    private MockHttpSession lookup(long reservationId, String phone) throws Exception {
+        String no = jdbc.queryForObject("SELECT reservation_no FROM reservation WHERE id = ?", String.class, reservationId);
+        return (MockHttpSession) mvc.perform(post("/api/v1/guest/lookup").with(TestCsrf.csrf(mvc))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"reservationNo\":\"" + no + "\",\"phone\":\"" + phone + "\"}"))
+                .andExpect(status().isOk())
+                .andReturn().getRequest().getSession(false);
+    }
 
     private ResultActions proposals(MockHttpSession session, long reservationId, int page) throws Exception {
         return mvc.perform(get("/api/v1/course-proposals").param("baseReservationId", String.valueOf(reservationId))
