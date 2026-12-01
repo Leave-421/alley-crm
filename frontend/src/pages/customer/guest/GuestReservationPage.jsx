@@ -12,6 +12,7 @@ import { CATEGORY_LABELS } from '@/map/storeCatalog.js';
 import { useStores } from '@/map/useStores.js';
 import { formatDateKey, formatSlotTime, serviceDateKey } from '../reserve/reserveTime.js';
 import formStyles from '../reserve/ReservePage.module.css';
+import { NextPlaces } from '../trips/MyReservationsPage.jsx';
 import ReservationActions from '../trips/ReservationActions.jsx';
 import styles from '../trips/MyReservationsPage.module.css';
 
@@ -230,6 +231,8 @@ function GuestReservationCard({ reservation, upcoming = false, onChanged }) {
           changeTo={`/guest-reservation/${encodeURIComponent(reservation.id)}/change`}
         />
       )}
+      {/* 앞으로 갈 예약: 회원 G-04와 같이 정식 코스 제안을 열고 '다음 코스로 예약하기'에 courseProposalId를 싣는다(#425) */}
+      {upcoming && <NextPlaces reservation={reservation} storeName={store?.name ?? '이 가게'} autoLoad canBookNext />}
     </article>
   );
 }

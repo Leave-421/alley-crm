@@ -22,7 +22,7 @@ const NOTIFICATIONS = {
     // C24: 신고 판정 · 조치 완료. 예약은 시연 회원(계정 '1')의 자동 취소 예약 시드(reservation.js m-1-32, visitReport.js 인정 신고)
     { id: 'n-c13', type: 'visit_report_updated', payload: { visitReportId: 'mr-seed-1', reservationId: 'm-1-32', status: 'action_pending', result: 'valid' }, readAt: null, createdAt: minutesAgo(60 * 24) },
     { id: 'n-c10', type: 'visit_amount_recorded', payload: { reservationId: 'r-150', storeId: '7', storeName: '느린 오후', visitedAt: minutesAgo(60 * 5), visitAmount: 32000, couponDiscount: 3000, amountAfterDiscount: 29000 }, readAt: null, createdAt: minutesAgo(60 * 5) },
-    { id: 'n-c9', type: 'next_store_recommended', payload: { reservationId: 'r-201', baseStoreId: '1' }, readAt: minutesAgo(60 * 22), createdAt: minutesAgo(60 * 24) },
+    { id: 'n-c9', type: 'next_store_recommended', payload: { reservationId: 'm-1-20', baseStoreId: '11' }, readAt: minutesAgo(60 * 22), createdAt: minutesAgo(60 * 24) },
     { id: 'n-c5', type: 'change_approved', payload: { reservationId: 'r-190' }, readAt: minutesAgo(60 * 30), createdAt: minutesAgo(60 * 50) },
     { id: 'n-c6', type: 'change_rejected', payload: { reservationId: 'r-188' }, readAt: minutesAgo(60 * 60), createdAt: minutesAgo(60 * 70) },
     { id: 'n-c7', type: 'reservation_canceled', payload: { reservationId: 'r-180' }, readAt: minutesAgo(60 * 90), createdAt: minutesAgo(60 * 96) },

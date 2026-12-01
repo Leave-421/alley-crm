@@ -4,6 +4,8 @@ import buttonStyles from '@/components/Button/Button.module.css';
 import { recordStoreClick } from '@/api/browsing.js';
 import { couponBenefitText, getCouponOffer } from '@/api/coupons.js';
 import { RECOMMENDATION_BADGE_LABELS } from '@/api/recommendations.js';
+import { ApiError } from '@/api/client.js';
+import { getGuestReservations } from '@/api/guest.js';
 import { getMyReservations } from '@/api/reservations.js';
 import { SESSION_STATUS, useSession } from '@/auth/session.js';
 import { loadServerNowMs } from '@/auth/useServerNow.js';
@@ -85,30 +87,41 @@ function useCouponOffer(storeId) {
 function useMyUpcomingReservations() {
   const { status, role } = useSession();
   const isMember = status === SESSION_STATUS.AUTHENTICATED && role === 'customer';
+  // 계정 세션이 없으면 비회원 제한 세션(C13)일 수 있다 — 그 전화번호의 비회원 예약도 기준 예약이 된다(#425)
+  const mayBeGuest = status === SESSION_STATUS.ANONYMOUS;
   const [loaded, setLoaded] = useState(null); // { items } — 불러오지 못하면 빈 목록으로 둔다(시트는 그대로 쓸 수 있게)
 
   useEffect(() => {
-    if (!isMember) return undefined;
+    if (!isMember && !mayBeGuest) return undefined;
     let active = true;
+    const reservations = isMember
+      ? getMyReservations().then((data) => data.items.flatMap((group) => group.reservations))
+      : getGuestReservations()
+          .then((data) => data.items)
+          .catch((error) => {
+            // 제한 세션이 없으면 401 · 403 — 비회원 조회를 하지 않은 손님이라 기준 예약이 없다
+            if (error instanceof ApiError && (error.status === 401 || error.status === 403)) return [];
+            throw error;
+          });
     // 앞으로 갈 예약은 서버(시연) 시각 기준 — G-04와 같은 판단
-    Promise.all([getMyReservations(), loadServerNowMs()])
-      .then(([data, nowMs]) => {
-        const items = data.items
-          .flatMap((group) => group.reservations)
+    Promise.all([reservations, loadServerNowMs()])
+      .then(([all, nowMs]) => {
+        const items = all
           .filter((r) => (r.status === 'requested' || r.status === 'confirmed') && Date.parse(r.startAt) > nowMs)
           .sort((a, b) => Date.parse(a.startAt) - Date.parse(b.startAt));
-        if (active) setLoaded({ items });
+        if (active) setLoaded({ isMember, items });
       })
       .catch((error) => {
         console.warn('내 예약을 불러오지 못해 다음 코스를 잠가 둬요.', error);
-        if (active) setLoaded({ items: [] });
+        if (active) setLoaded({ isMember, items: [] });
       });
     return () => {
       active = false;
     };
-  }, [isMember]);
+  }, [isMember, mayBeGuest]);
 
-  return isMember ? (loaded?.items ?? []) : [];
+  // 세션 종류가 바뀌면 앞 세션의 예약을 쓰지 않는다
+  return (isMember || mayBeGuest) && loaded?.isMember === isMember ? loaded.items : [];
 }
 
 /** '예약 혜택' 카드 밑의 쿠폰 상세 진입(FR-CPN-02). 가게를 누를 때마다 팝업을 띄우지 않고, 손님이 이 줄을 눌렀을 때만 연다 */
@@ -151,7 +164,13 @@ export default function StoreSheet({ store, alley, alleyLabel, building, scale, 
 
   // 기준 가게 예약: 지금 연 가게의 내 예약(가장 가까운 것). 있으면 추천 카드의 '다음 코스로 예약하기'가 열린다(FR-RSV-11)
   const upcoming = useMyUpcomingReservations();
-  const baseReservation = store ? upcoming.find((r) => r.storeId === store.id) : null;
+  // 정식 코스 제안(추천 알림으로 연 기준 예약)이면 그 예약을 기준으로, 아니면 이 가게의 가장 가까운 예약
+  const formalReservationId = recommendation?.formal ? recommendation.proposalReservationId : null;
+  const baseReservation = store
+    ? ((formalReservationId && upcoming.find((r) => r.id === formalReservationId)) || upcoming.find((r) => r.storeId === store.id))
+    : null;
+  // 정식 제안 ID는 그 제안의 기준 예약으로 갈 때만 싣는다. 탐색 추천 카드는 proposalId 없이 간다(#425, 계약 R-18 그대로)
+  const proposalIdFor = (card) => (baseReservation?.id === formalReservationId ? card.proposalId : null);
   // 앞 일정: 다른 가게의 가장 가까운 내 예약. '앞 일정 지우기'를 누르면 이 골목 화면에 있는 동안 앞 일정 없이 고른다(목업)
   const [planCleared, setPlanCleared] = useState(false);
   const priorPlan = store && !planCleared ? (upcoming.find((r) => r.storeId !== store.id) ?? null) : null;
@@ -377,7 +396,7 @@ export default function StoreSheet({ store, alley, alleyLabel, building, scale, 
               </RecommendationTarget>
               <div className={card.couponBenefit ? styles.recNext : `${styles.recNext} ${styles.recFooterLast}`}>
                 {baseReservation ? (
-                  <Link {...nextCourseLink(baseReservation, { ...card, proposalId: null })} className={styles.recNextButton}>
+                  <Link {...nextCourseLink(baseReservation, { ...card, proposalId: proposalIdFor(card) })} className={styles.recNextButton}>
                     다음 코스로 예약하기
                   </Link>
                 ) : (

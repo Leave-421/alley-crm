@@ -253,7 +253,7 @@ function ReservationCard({ reservation, isRoot, hasNextCourse, nowMs, onChanged,
  * 그 가게 다음에 많이 찾은 곳(FR-CRS-01 · 10). 앞으로 갈 예약은 바로 불러오고 정식 제안 ID를 붙여 '다음 코스로 예약하기'까지,
  * 지난 · 취소 예약은 눌렀을 때 지도 추천만 불러온다.
  */
-function NextPlaces({ reservation, storeName, autoLoad, canBookNext }) {
+export function NextPlaces({ reservation, storeName, autoLoad, canBookNext }) {
   const [open, setOpen] = useState(autoLoad);
   const [cards, setCards] = useState(null); // { data } | { error }
 
