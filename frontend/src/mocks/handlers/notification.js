@@ -12,7 +12,8 @@ const at = (minutesFromNow) => new Date(Date.now() + minutesFromNow * 60_000).to
 // 역할별 목 알림(최근 것부터). payload에는 ID와 화면에 쓰는 값만 넣는다(손님 이름 · 전화번호 · 보낸 가게 없음, FR-CUS-05)
 const NOTIFICATIONS = {
   customer: [
-    { id: 'n-c1', type: 'reminder', payload: { reservationId: 'r-201' }, readAt: null, createdAt: minutesAgo(3) },
+    // 시연 회원(계정 '1')의 곧 시작하는 확정 예약(reservation.js 시드 m-1-21) — 누르면 G-07이 그 예약으로 열린다
+    { id: 'n-c1', type: 'reminder', payload: { reservationId: 'm-1-21' }, readAt: null, createdAt: minutesAgo(3) },
     { id: 'n-c2', type: 'coupon_status', payload: { couponId: 'cp-11', status: 'expired' }, readAt: null, createdAt: minutesAgo(80) },
     { id: 'n-c3', type: 'reservation_confirmed', payload: { reservationId: 'r-201' }, readAt: minutesAgo(70), createdAt: minutesAgo(95) },
     { id: 'n-c4', type: 'reservation_rejected', payload: { reservationId: 'r-198', nextCourseReservationIds: ['r-199'] }, readAt: null, createdAt: minutesAgo(60 * 20) },
