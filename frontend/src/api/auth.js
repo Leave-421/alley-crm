@@ -39,6 +39,16 @@ export function logout() {
   return changeVisitor(() => api.post('/api/v1/auth/logout'));
 }
 
+/** 내 회원정보(C2 후속 #415, 회원만). { loginId, name, gender, ageGroup } — gender · ageGroup이 null이면 응답 안 함 */
+export function getMyProfile() {
+  return api.get('/api/v1/auth/me/profile');
+}
+
+/** 회원정보 수정. 세 칸을 통째로 보낸다(null이면 응답 안 함). 규칙은 회원가입과 같고, 틀리면 400 invalid. 응답은 Profile */
+export function updateMyProfile({ name, gender, ageGroup }) {
+  return api.put('/api/v1/auth/me/profile', { name, gender: gender || null, ageGroup: ageGroup || null });
+}
+
 /** 지금 로그인한 계정. 로그인 안 했으면 401 unauthorized. */
 export function getMe() {
   return api.get('/api/v1/auth/me');
