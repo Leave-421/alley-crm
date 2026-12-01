@@ -6,8 +6,12 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.sql.PreparedStatement;
+import java.sql.Statement;
 import java.util.List;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.support.GeneratedKeyHolder;
+import org.springframework.jdbc.support.KeyHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -43,6 +47,16 @@ public class WalletService {
 
     /** 상인회 쿠폰 행사 예산 거래(D20)처럼 행사 id를 같이 남길 때 */
     public long post(WalletOwner owner, String txType, long amount, Long reservationId, Long associationEventId) {
+        postTx(owner, txType, amount, reservationId, associationEventId);
+        return balance(owner);
+    }
+
+    /** {@link #post}와 같고, 남긴 거래(wallet_tx)의 id를 돌려준다 */
+    public long postTx(WalletOwner owner, String txType, long amount, Long reservationId) {
+        return postTx(owner, txType, amount, reservationId, null);
+    }
+
+    private long postTx(WalletOwner owner, String txType, long amount, Long reservationId, Long associationEventId) {
         if (amount == 0) {
             throw new IllegalArgumentException("0원 거래는 남기지 않는다");
         }
@@ -54,11 +68,21 @@ public class WalletService {
         if (changed == 0) {
             throw new ApiException(ErrorCode.INSUFFICIENT_BALANCE);
         }
-        jdbc.update("""
-                INSERT INTO wallet_tx (wallet_id, type, amount, reservation_id, association_event_id, created_at)
-                VALUES (?, ?, ?, ?, ?, ?)
-                """, walletId, txType, amount, reservationId, associationEventId, now());
-        return balance(owner);
+        KeyHolder key = new GeneratedKeyHolder();
+        jdbc.update(con -> {
+            PreparedStatement ps = con.prepareStatement("""
+                    INSERT INTO wallet_tx (wallet_id, type, amount, reservation_id, association_event_id, created_at)
+                    VALUES (?, ?, ?, ?, ?, ?)
+                    """, Statement.RETURN_GENERATED_KEYS);
+            ps.setLong(1, walletId);
+            ps.setString(2, txType);
+            ps.setLong(3, amount);
+            ps.setObject(4, reservationId);
+            ps.setObject(5, associationEventId);
+            ps.setObject(6, now());
+            return ps;
+        }, key);
+        return key.getKey().longValue();
     }
 
     /**
@@ -120,8 +144,9 @@ public class WalletService {
     }
 
     private long ensureWallet(WalletOwner owner) {
-        // 동시에 처음 만들어도 uk_wallet_owner가 하나만 남긴다
-        jdbc.update("INSERT IGNORE INTO wallet (owner_type, owner_id) VALUES (?, ?)", owner.type(), owner.id());
+        // 동시에 처음 만들어도 uk_wallet_owner가 하나만 남긴다. 중복 말고 다른 오류는 그대로 던진다
+        jdbc.update("INSERT INTO wallet (owner_type, owner_id) VALUES (?, ?) ON DUPLICATE KEY UPDATE id = id",
+                owner.type(), owner.id());
         return jdbc.queryForObject("SELECT id FROM wallet WHERE owner_type = ? AND owner_id = ?",
                 Long.class, owner.type(), owner.id());
     }

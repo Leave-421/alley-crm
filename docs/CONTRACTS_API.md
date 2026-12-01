@@ -950,14 +950,14 @@ D2 ~ D18. 예약 신청 · 상태 · 승인 · 취소 · 변경 · 코스 예약
 - 요청: `{ "startAt": "2026-11-29T10:00:00Z", "partySize": 3 }` — 둘 중 하나 이상(바뀐 값이 없으면 `invalid`).
 - `confirmed`만, **가게 취소 마감 전까지**(기획 11-27). 새 시각 · 인원은 예약 신청과 같은 규칙(영업시간 · 휴무일 · 기간 · 자리 · 한 팀 최대 인원).
 - 결과: `status: "requested"`, 원래 `startAt` · `partySize`는 그대로, `pendingStartAt` · `pendingPartySize`에 바꿀 값(#1). 돈은 움직이지 않는다. 응답 `200`: `Reservation`.
-- 인원이 늘어 회원이 더 내야 하면 지금 잔액을 확인한다(모자라면 `insufficient_balance`, 충전 안내).
-- 실패: `invalid` · `not_found`(남의 예약) · `conflict`(확정이 아님 · 이미 변경 대기 · 마감 지남) · `slot_unavailable` · `insufficient_balance` · `unauthorized` · `forbidden_role` · `csrf_invalid`
+- 인원이 늘어 회원이 더 내야 하면 지금 잔액을 확인한다(모자라면 `insufficient_balance`, 충전 안내). 차액은 예약할 때의 1인 예약금으로 센다.
+- 실패: `invalid` · `not_found`(남의 예약) · `conflict`(확정이 아님 · 이미 변경 대기 · 마감 지남 · 같은 가게 같은 시각에 내 신청 · 확정 예약이 이미 있음(12-01)) · `slot_unavailable` · `insufficient_balance` · `unauthorized` · `forbidden_role` · `csrf_invalid`
 
 #### 사장님 처리 (D3 API 그대로)
 
 | 동작 | 변경 건이면 |
 | --- | --- |
-| `POST /api/v1/owner/reservations/{id}/confirm` | 자리를 다시 확인하고 예약금 차액을 정산(늘면 더 냄 · 줄면 돌려받음, 회원은 잔액 · 비회원은 전화번호 기록), 바꾼 값으로 `confirmed`(#2). 회원 잔액이 모자라면 `409 insufficient_balance` — 변경은 대기 그대로 |
+| `POST /api/v1/owner/reservations/{id}/confirm` | 자리를 다시 확인하고 예약금 차액을 정산(늘면 더 냄 · 줄면 돌려받음, 회원은 잔액 · 비회원은 전화번호 기록), 바꾼 값으로 `confirmed`(#2). 차액은 예약할 때의 1인 예약금(`depositAmount` ÷ `partySize`)으로 센다(그 뒤 가게가 바꾼 예약금은 쓰지 않음, 12-01). 더 내야 하는데 회원 잔액이 모자라면 변경을 거절하고 원래 값으로 `confirmed`(`200`, `change_rejected` 알림, 12-01) |
 | `POST /api/v1/owner/reservations/{id}/reject` | 원래 값으로 `confirmed` 유지, 돈은 그대로(#3). 취소가 아니다 |
 | 자동 거절(D7) | 원래 시각과 바뀐 시각 중 이른 쪽까지 승인이 없으면 변경만 거절, 원래 값 유지(#4) |
 
@@ -1154,7 +1154,7 @@ D2 ~ D18. 예약 신청 · 상태 · 승인 · 취소 · 변경 · 코스 예약
 | --- | --- | --- |
 | `autoRejectDue()` | `requested`이고 `startAt` ≤ 지금 | `canceled` · `store_rejected` (FR-RSV-03 #3, 거절과 같은 결과) |
 | `autoRejectDue()` (변경 건) | 변경 대기이고 원래 시각과 바뀐 시각 중 이른 쪽 ≤ 지금 | 변경만 자동 거절, 원래 값으로 `confirmed`(FR-RSV-07 #4) |
-| `autoCancelDue()` | `confirmed`이고 예약일(운영 시간대) 다음 날이 끝남 = `startAt` < (오늘 − 1일) 00:00 | `canceled` · `auto_canceled` (FR-RSV-02 #1) |
+| `autoCancelDue()` | `confirmed`이고 예약일(운영 시간대) 다음 날이 끝남 = `startAt` < (오늘 − 1일) 00:00 | `canceled` · `auto_canceled` (FR-RSV-02 #1). 예약 시각에 가게가 휴업 · 운영 중단이었으면(11-30 (2) 판단 기준) `store_rejected` — 가게 측 취소라 예약금 100% 환불, 늦은 방문 처리 대상 아님(12-01). 한 건씩 따로 커밋한다 |
 
 방문 처리된 예약은 바꾸지 않는다(FR-RSV-02 #2). 사장님 처리와 겹쳐도 행을 잠그고 상태를 다시 확인해 한 번만 바뀐다.
 
