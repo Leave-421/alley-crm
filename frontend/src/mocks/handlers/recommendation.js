@@ -58,10 +58,12 @@ function checkProposalRequest(baseReservationId) {
   const anonymous = rejectAnonymous();
   if (anonymous) return { blocked: anonymous };
   const account = getMockAccount();
-  if (account.role !== 'customer') return { blocked: errorResponse(403, 'forbidden_role', '손님만 볼 수 있어요.') };
+  // 회원 손님 · 비회원 제한 세션(PR #422, 계약 3.1). 사장님 · 상인회는 403
+  if (account.role !== 'customer' && account.role !== 'guest') return { blocked: errorResponse(403, 'forbidden_role', '손님만 볼 수 있어요.') };
   const reservation = baseReservationId ? findMockCustomerReservation(baseReservationId) : null;
+  const own = account.role === 'guest' ? Boolean(reservation?.guestPhone) && reservation.guestPhone === account.guestPhone : reservation?.accountId === account.id;
   // 없거나 남의 예약이면 404(존재를 숨김, IDOR)
-  if (!reservation || reservation.accountId !== account.id) return { blocked: errorResponse(404, 'not_found', '예약을 찾을 수 없어요.') };
+  if (!reservation || !own) return { blocked: errorResponse(404, 'not_found', '예약을 찾을 수 없어요.') };
   return { reservation };
 }
 
@@ -95,7 +97,7 @@ export const recommendationHandlers = [
     return HttpResponse.json({ items: storeIds.map((storeId) => ({ storeId, exposureId: `ex-${body.displayId.slice(0, 8)}-${storeId}` })) });
   }),
 
-  // GET /api/v1/course-proposals?baseReservationId=&page= (E7) — 회원 손님의 자기 예약만. 기준 가게 = 그 예약의 가게
+  // GET /api/v1/course-proposals?baseReservationId=&page= (E7) — 회원 손님 · 비회원 제한 세션의 자기 예약만. 기준 가게 = 그 예약의 가게
   http.get('/api/v1/course-proposals', ({ request }) => {
     const url = new URL(request.url);
     const page = Number(url.searchParams.get('page') ?? 0);

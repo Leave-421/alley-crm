@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ApiError } from '@/api/client.js';
-import { getRecommendations, recordRecommendationExposures, sendRecommendationFeedback } from '@/api/recommendations.js';
+import { getCourseProposals, getRecommendations, recordCourseProposals, recordRecommendationExposures, sendRecommendationFeedback } from '@/api/recommendations.js';
 import { groupRecommendationCards } from '@/pages/customer/reserve/recommendationCards.js';
 
 const NETWORK_RETRIES = 2; // 네트워크 실패면 같은 displayId로 다시 보낸다(3.11 리롤 순서 3, 서버가 한 번으로 친다)
@@ -25,8 +25,22 @@ async function recordWithRetry(body, isActive) {
  * 개발 모드의 이중 effect로 두 번 가도 같은 displayId라 서버가 한 번으로 친다(3.1 R-1).
  * 리롤(FR-CRS-06): 다음 묶음 조회 → 표시 → 새 displayId로 노출 기록 → 넘긴 묶음의 노출로 reroll 기록(3.11).
  * 거절: 그 카드를 이 묶음에서만 숨기고 채우지 않는다, 그 카드의 노출로 reject 기록. 사유는 묻지 않는다.
+ *
+ * proposalReservationId: 추천 알림으로 연 기준 예약(#425). 있으면 탐색 추천 대신 그 예약의 정식 코스 제안(3.1)을 조회 · 표시 기록하고
+ * 카드마다 courseProposalId(proposalId)를 붙인다 — 같은 조합은 서버가 1건으로 센다(FR-CRS-02 #3). 리롤은 서버 page만,
+ * 거절은 화면에서 숨기기만 한다(피드백은 탐색 노출 ID만 받음, 3.11). 제안을 못 열면(지난 · 취소된 예약 등) 탐색 추천으로 연다.
  */
-export function useStoreRecommendations(storeId) {
+function loadCards(storeId, proposalReservationId, page = 0) {
+  if (!proposalReservationId) return getRecommendations(storeId, page).then((data) => ({ data, formal: false }));
+  return getCourseProposals(proposalReservationId, page)
+    .then((data) => ({ data, formal: true }))
+    .catch((error) => {
+      console.warn('정식 코스 제안을 열지 못해 지도 추천으로 보여줘요.', error);
+      return getRecommendations(storeId, page).then((data) => ({ data, formal: false }));
+    });
+}
+
+export function useStoreRecommendations(storeId, proposalReservationId = null) {
   const [loaded, setLoaded] = useState(null); // { storeId, data, displayId, rerolledFrom? } | { storeId, error }
   const [rerolling, setRerolling] = useState(false);
   const [rejected, setRejected] = useState({ displayId: null, storeIds: [] });
@@ -34,15 +48,16 @@ export function useStoreRecommendations(storeId) {
   useEffect(() => {
     if (!storeId) return undefined;
     let active = true;
-    getRecommendations(storeId)
-      .then((data) => active && setLoaded({ storeId, data, displayId: crypto.randomUUID() }))
-      .catch((error) => active && setLoaded({ storeId, error }));
+    loadCards(storeId, proposalReservationId)
+      .then(({ data, formal }) => active && setLoaded({ storeId, proposalReservationId, data, formal, displayId: crypto.randomUUID() }))
+      .catch((error) => active && setLoaded({ storeId, proposalReservationId, error }));
     return () => {
       active = false;
     };
-  }, [storeId]);
+  }, [storeId, proposalReservationId]);
 
-  const current = loaded?.storeId === storeId ? loaded : null;
+  const current = loaded?.storeId === storeId && loaded.proposalReservationId === proposalReservationId ? loaded : null;
+  const [proposals, setProposals] = useState(null); // 정식 제안: { displayId, ids: { [storeId]: courseProposalId } }
   const [recorded, setRecorded] = useState(null); // { displayId, exposureIds: { [storeId]: exposureId } }
 
   useEffect(() => {
@@ -53,6 +68,15 @@ export function useStoreRecommendations(storeId) {
     // storeIds는 화면에 그린 순서(유형별 그룹 순, 3.1 '화면 순서대로')
     const storeIds = groupRecommendationCards(items).flatMap((group) => group.items.map((card) => card.store.id));
     const page = current.data.page;
+    if (current.formal) {
+      // 정식 제안 표시 기록(3.1, 조합당 1건). 방문자 기록 줄에 서지 않는다(3.13)
+      recordCourseProposals(current.proposalReservationId, storeIds)
+        .then((result) => active && setProposals({ displayId, ids: Object.fromEntries(result.items.map((item) => [item.storeId, item.courseProposalId])) }))
+        .catch((error) => console.warn('정식 코스 제안 기록 실패', error));
+      return () => {
+        active = false;
+      };
+    }
     recordWithRetry({ displayId, baseStoreId: current.storeId, page, storeIds }, () => active)
       .then((result) => {
         if (!active) return;
@@ -83,14 +107,18 @@ export function useStoreRecommendations(storeId) {
   // 추천을 못 불러왔으면(current.error) displayId가 없다 — 없는 값끼리 같다고 보면 안 된다(#339와 같은 실수)
   const exposureIds = current?.displayId && recorded?.displayId === current.displayId ? recorded.exposureIds : {};
   const rejectedIds = current?.displayId && rejected.displayId === current.displayId ? rejected.storeIds : [];
+  const proposalIds = current?.displayId && proposals?.displayId === current.displayId ? proposals.ids : {};
 
   function reroll() {
     const data = current?.data;
     if (rerolling || !data || data.pageCount <= 1) return;
     const rerolledFrom = Object.values(exposureIds);
     setRerolling(true);
-    getRecommendations(storeId, (data.page + 1) % data.pageCount)
-      .then((next) => setLoaded({ storeId, data: next, displayId: crypto.randomUUID(), rerolledFrom }))
+    const nextPage = (data.page + 1) % data.pageCount;
+    // 정식 제안은 서버 page만 넘긴다(리롤 피드백 없음, 3.11)
+    const request = current.formal ? getCourseProposals(proposalReservationId, nextPage) : getRecommendations(storeId, nextPage);
+    request
+      .then((next) => setLoaded({ storeId, proposalReservationId, formal: current.formal, data: next, displayId: crypto.randomUUID(), rerolledFrom: current.formal ? [] : rerolledFrom }))
       .catch((error) => console.warn('다른 추천을 불러오지 못했어요.', error)) // 지금 묶음을 그대로 둔다
       .finally(() => setRerolling(false));
   }
@@ -98,11 +126,15 @@ export function useStoreRecommendations(storeId) {
   function reject(cardStoreId) {
     if (!current?.displayId) return;
     setRejected({ displayId: current.displayId, storeIds: [...rejectedIds, cardStoreId] });
+    if (current.formal) return; // 정식 제안은 거절 피드백이 없다(3.11)
     const exposureId = exposureIds[cardStoreId];
     if (exposureId) sendRecommendationFeedback('reject', [exposureId]).catch((error) => console.warn('거절 기록 실패', error));
   }
 
   if (!current) return null;
-  const items = current.data?.items.filter((card) => !rejectedIds.includes(card.store.id));
+  // proposalId: 정식 제안을 기록해 받은 ID. 탐색 추천 · 기록 전은 null('다음 코스로 예약하기'가 소개 후보 없이 간다)
+  const items = current.data?.items
+    .filter((card) => !rejectedIds.includes(card.store.id))
+    .map((card) => ({ ...card, proposalId: proposalIds[card.store.id] ?? null }));
   return { ...current, items, allRejected: rejectedIds.length > 0 && items?.length === 0, canReroll: (current.data?.pageCount ?? 0) > 1, rerolling, reroll, reject };
 }

@@ -2,9 +2,9 @@ import { getCourseProposals, getRecommendations, recordCourseProposals } from '@
 
 /**
  * 예약 하나를 기준으로 '다음에 갈 곳' 카드 묶음을 불러온다(완료 화면 G-02 · G-03, 내 예약 G-04가 같이 쓴다).
- * - useProposals(회원의 자기 예약): 정식 코스 제안(E7)을 조회하고 그린 가게를 표시 기록해 가게마다 courseProposalId를 붙인다
+ * - useProposals(회원 · 비회원 제한 세션의 앞으로 갈 자기 예약): 정식 코스 제안(E7)을 조회하고 그린 가게를 표시 기록해 가게마다 courseProposalId를 붙인다
  *   — '다음 코스로 예약하기'가 그 ID를 달고 가야 소개 후보가 된다. 기준은 지도 추천과 같고 기준 시각만 그 예약 시각이다.
- * - 아니면(비회원 · 지난 예약 등) 그 가게 기준 지도 추천(기록 없음).
+ * - 아니면(지난 · 취소 예약, 제한 세션이 없는 비회원 완료 화면 등) 그 가게 기준 지도 추천(기록 없음).
  * 카드마다 proposalId(없으면 null)가 붙는다.
  */
 export async function loadRecommendationCards({ reservationId, storeId, useProposals }) {

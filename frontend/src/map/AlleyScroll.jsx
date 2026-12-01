@@ -41,7 +41,7 @@ function useFrameScale(ref) {
  * 데이터 층(useAlleyBoard) · 그리는 층(AlleyCorridor · alleyCamera · alleyIllustrations)은 사장님 O-07 ·
  * 상인회 A-03 화면도 같이 쓴다(FR-MAP-02).
  */
-export default function AlleyScroll({ alley, stores, initialSelectedId = null, backTo }) {
+export default function AlleyScroll({ alley, stores, initialSelectedId = null, proposalReservationId = null, backTo }) {
   const { storesInAlley, selectedStore, scrollDepth, setScrollDepth, selectStore, clearSelection } = useAlleyBoard({
     alley,
     stores,
@@ -57,7 +57,9 @@ export default function AlleyScroll({ alley, stores, initialSelectedId = null, b
   const [filterOpen, setFilterOpen] = useState(false);
   const alleyLabel = ALLEY_LABELS[alley] ?? alley;
   // 연 가게의 지도 추천 — 시트(카드)와 Spotlight(밝힐 가게)가 같은 묶음을 쓴다(숨긴 카드는 빠짐)
-  const recommendation = useStoreRecommendations(selectedStore?.id ?? null);
+  // 추천 알림으로 연 기준 가게만 그 예약의 정식 코스 제안, 다른 가게를 열면 탐색 추천(#425)
+  const formalReservationId = selectedStore && selectedStore.id === initialSelectedId ? proposalReservationId : null;
+  const recommendation = useStoreRecommendations(selectedStore?.id ?? null, formalReservationId);
   // Spotlight(FR-MAP-05): 기준 가게 + 추천 최대 3곳만 밝게. 선택을 풀면 null(모두 원래대로). 업종 필터가 생겨도 이것이 우선
   const spotlightIds = selectedStore ? [selectedStore.id, ...(recommendation?.items ?? []).map((card) => card.store.id)] : null;
 

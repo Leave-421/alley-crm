@@ -55,8 +55,12 @@ function customerText(type, payload, stores) {
         to: payload?.reservationId ? `/reservations/${encodeURIComponent(payload.reservationId)}/delay` : '/reservations',
       };
     case 'next_store_recommended':
-      // 기준 가게를 띄운 골목으로(그 가게 시트의 추천 3곳). 가게 목록을 아직 못 받았으면 골목 목록
-      return { badge: '추천', title: '다음에 들르기 좋은 가게를 추천해요.', to: storeFocusLink(stores, payload?.baseStoreId) ?? '/alleys' };
+    {
+      // 기준 가게를 띄운 골목으로. 기준 예약을 붙여 그 가게 시트가 정식 코스 제안을 연다(FR-CRS-02 #3, #425). 가게 목록을 아직 못 받았으면 골목 목록
+      const focus = storeFocusLink(stores, payload?.baseStoreId);
+      const reservation = payload?.reservationId ? `&reservation=${encodeURIComponent(payload.reservationId)}` : '';
+      return { badge: '추천', title: '다음에 들르기 좋은 가게를 추천해요.', to: focus ? `${focus}${reservation}` : '/alleys' };
+    }
     case 'coupon_status':
       return payload?.status === 'used'
         ? { badge: '쿠폰', tone: BADGE_TONES.COUPON, title: '쿠폰을 사용했어요.', to: '/my/coupons' }
