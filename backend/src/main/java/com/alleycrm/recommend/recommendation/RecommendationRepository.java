@@ -107,10 +107,21 @@ class RecommendationRepository {
                         rs.getObject("start_at", LocalDateTime.class)), reservationId).stream().findFirst();
     }
 
-    /** 회원 손님인지(다음 가게 추천 알림의 요청자 식별, 3.11). */
-    boolean isMember(long customerId) {
-        return jdbc.queryForList("SELECT type FROM customer WHERE id = ?", String.class, customerId).stream()
-                .anyMatch("member"::equals);
+    /**
+     * 기준 예약 손님의 식별(다음 가게 추천 알림의 요청자, 3.11): 회원이면 손님 ID, 파기되지 않은 비회원이면 예약 때 저장된 전화번호
+     * (C13 제한 세션이 예약번호와 함께 확인하는 값과 같다). 둘 다 아니면 null.
+     */
+    record CustomerIdentity(Long memberCustomerId, String guestPhone) {
+    }
+
+    Optional<CustomerIdentity> customerIdentity(long customerId) {
+        return jdbc.query("SELECT id, type, phone, purged_at FROM customer WHERE id = ?", (rs, n) -> {
+            boolean member = "member".equals(rs.getString("type"));
+            boolean liveGuest = "guest".equals(rs.getString("type")) && rs.getObject("purged_at") == null;
+            String phone = rs.getString("phone");
+            return new CustomerIdentity(member ? rs.getLong("id") : null,
+                    liveGuest && phone != null && !phone.isBlank() ? phone : null);
+        }, customerId).stream().findFirst();
     }
 
     long regionOf(long storeId) {

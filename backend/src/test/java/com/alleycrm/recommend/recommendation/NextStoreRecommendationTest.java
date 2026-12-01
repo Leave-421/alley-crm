@@ -144,6 +144,52 @@ class NextStoreRecommendationTest {
     }
 
     @Test
+    void 비회원도_그_예약의_전화번호로_같은_날_예약한_가게를_빼고_계산한다_3_11() {
+        long region = region();
+        long base = store(region, "기준 카페", "cafe");
+        long dessert = store(region, "구름 디저트", "dessert");
+        String phone = phone();
+        long guest = guest(phone, false);
+        reservation(dessert, guest(phone, false)); // 같은 전화번호의 다른 비회원 손님이 같은 날 디저트 예약
+        long reservation = reservation(base, guest);
+
+        listener.onRequested(new ReservationRequestedEvent(reservation, base, guest));
+
+        assertThat(events.stream(NextStoreRecommendedEvent.class)).isEmpty(); // 하나뿐인 후보가 빠짐
+    }
+
+    @Test
+    void 다른_전화번호의_같은_날_예약은_빼지_않는다() {
+        long region = region();
+        long base = store(region, "기준 카페", "cafe");
+        long dessert = store(region, "구름 디저트", "dessert");
+        reservation(dessert, guest(phone(), false));
+        long guest = guest(phone(), false);
+        long reservation = reservation(base, guest);
+
+        listener.onRequested(new ReservationRequestedEvent(reservation, base, guest));
+
+        assertThat(events.stream(NextStoreRecommendedEvent.class))
+                .containsExactly(new NextStoreRecommendedEvent(reservation, base, guest));
+    }
+
+    @Test
+    void 파기된_비회원은_식별하지_않고_계산한다() {
+        long region = region();
+        long base = store(region, "기준 카페", "cafe");
+        long dessert = store(region, "구름 디저트", "dessert");
+        String phone = phone();
+        reservation(dessert, guest(phone, false));
+        long purged = guest(phone, true);
+        long reservation = reservation(base, purged);
+
+        listener.onRequested(new ReservationRequestedEvent(reservation, base, purged));
+
+        assertThat(events.stream(NextStoreRecommendedEvent.class))
+                .containsExactly(new NextStoreRecommendedEvent(reservation, base, purged));
+    }
+
+    @Test
     void 계산할_수_없어도_예외를_밖으로_내지_않는다() {
         assertThatCode(() -> listener.onRequested(new ReservationRequestedEvent(999_999_999L, 1L, 1L)))
                 .doesNotThrowAnyException();
@@ -197,6 +243,17 @@ class NextStoreRecommendationTest {
                 INSERT INTO reservation (reservation_no, store_id, customer_id, start_at, party_size, status, requested_at)
                 VALUES (?, ?, ?, '2026-12-02 09:00:00', 2, 'requested', '2026-12-01 01:00:00')
                 """, "N" + UUID.randomUUID().toString().substring(0, 11), store, customer);
+        return jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
+    }
+
+    private static String phone() {
+        return "0107" + String.format("%07d", System.nanoTime() % 10_000_000);
+    }
+
+    /** 비회원 손님. 파기됐으면 파기 시각만 남긴다(전화번호 식별 대상이 아님). */
+    private long guest(String phone, boolean purged) {
+        jdbc.update("INSERT INTO customer (type, name, phone, purged_at) VALUES ('guest', '비회원', ?, ?)", phone,
+                purged ? "2026-11-01 00:00:00" : null);
         return jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
     }
 

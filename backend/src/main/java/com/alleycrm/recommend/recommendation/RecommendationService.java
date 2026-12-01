@@ -136,8 +136,12 @@ public class RecommendationService {
         if (base.isEmpty()) {
             return;
         }
-        // 회원은 같은 날 예약 제외 · 성별 · 연령대까지(3.1). 비회원은 지금 계산에서 식별하지 않는다
-        Requester requester = repository.isMember(r.customerId()) ? new Requester(r.customerId()) : Requester.UNIDENTIFIED;
+        // 요청자 = 그 손님(3.11). 회원은 손님 ID, 비회원은 그 예약의 전화번호로 같은 날 제외 · 성별 · 연령대를 정한다 —
+        // 비회원 제한 세션(C13)으로 여는 지도 추천 · 정식 코스 제안과 같은 식별이다(3.1 「손님 식별에 따른 차이」)
+        Requester requester = repository.customerIdentity(r.customerId())
+                .map(id -> id.memberCustomerId() != null ? new Requester(id.memberCustomerId())
+                        : id.guestPhone() != null ? Requester.guest(id.guestPhone()) : Requester.UNIDENTIFIED)
+                .orElse(Requester.UNIDENTIFIED);
         Ranking ranking = rankAt(base.get(), requester, r.startAt().toInstant(ZoneOffset.UTC), BASE_TIME_RESERVATION);
         if (!ranking.all().isEmpty()) {
             publisher.publishEvent(new NextStoreRecommendedEvent(r.id(), r.storeId(), r.customerId()));
