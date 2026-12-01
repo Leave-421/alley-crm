@@ -164,7 +164,7 @@ C2 ~ C21. 로그인 · 회원가입 · 역할 · 비회원 조회, 가게 가입
 #### `POST /api/v1/owner/store/withdrawal` — 탈퇴 신청 (C7)
 
 - 역할: 사장님(내 가게). 손님 · 상인회는 `403 forbidden_role`. `X-XSRF-TOKEN` 필요. 요청 본문 없음.
-- `approved`인 가게만 `withdraw_requested`로 바꾼다. **미정산이 있으면 거절**한다(FR-STO-03 #1). 미정산 = 그 가게가 낸 소개 수수료(`referral_fee.receiving_store_id`)가 있는 달 중 그 권역 `settlement`가 `confirmed`가 아닌 달(05-policy 「정산」).
+- `approved`인 가게만 `withdraw_requested`로 바꾼다. 남은 예약 · 미정산은 신청 때 보지 않고 아래 탈퇴 처리 때만 확인한다(#401). 신청 뒤에는 새 예약을 받지 않으므로 남은 예약은 줄기만 한다.
 - 신청 시각을 `withdrawRequestedAt`으로 남긴다.
 - 상인회가 처리하기 전까지 가게는 아직 탈퇴 상태가 아니다(FR-STO-03 #3). 목록 · 지도 · 가게 상세 · 쿠폰 상세 · 사장님 기능은 `withdraw_requested`를 `approved`와 같이 참여 가게로 본다(`StoreJoinStatus.isParticipating`).
 - 다만 **새 손님 유입은 막는다**(11-29 협의, D25 · E):
@@ -174,27 +174,37 @@ C2 ~ C21. 로그인 · 회원가입 · 역할 · 비회원 조회, 가게 가입
 - 기존 예약 · 받은 쿠폰 · 과거 기록(노출 · 제안 · 방문 · 소개)은 그대로이고, 기존 예약 · 발급된 쿠폰은 지금 규칙대로 끝난다. 미사용 쿠폰 적용 취소는 아래 탈퇴 처리 때만 한다.
 - 철회 API는 없다. 위 제한은 지금 가입 상태로 매번 판단하고 따로 저장하지 않으므로, 가입 상태가 `approved`로 돌아오면 그대로 풀린다.
 - 응답 `200`: `StoreJoin`(`joinStatus: "withdraw_requested"`)
-- 실패: `conflict`(승인된 가게가 아님 · 이미 신청함 · 미정산 있음) · `unauthorized` · `forbidden_role` · `csrf_invalid`
+- 실패: `conflict`(승인된 가게가 아님 · 이미 신청함) · `unauthorized` · `forbidden_role` · `csrf_invalid`
 
-#### `GET /api/v1/owner/store/withdrawal/fees` · `GET /api/v1/store-joins/{storeId}/fees` — 달별 소개 수수료 (C7 후속, O-16 · A-09)
+#### 최종 탈퇴 조건 (C7 후속 2 #401, 11-30 #329)
+
+탈퇴 처리는 아래 둘을 모두 만족해야 한다. 그래서 탈퇴한 가게의 예약에는 신고 · 정정 · 늦은 방문이 생기지 않는다(신고는 그 달 정산 확정 전까지만 받는다). 마지막 예약 뒤 최종 탈퇴까지 최대 5 ~ 6주 걸릴 수 있다(정산은 다음 달 8일부터 확정).
+
+1. **남은 예약 없음**: 그 가게 예약 중 `requested` · `confirmed`(예약 시각이 지났어도, 변경 요청 중이어도)가 없다. 사장님이 방문 처리하거나 자동 처리로 끝나야 한다.
+2. **관련 달 정산 확정**: 그 가게 예약이 있는 모든 달(취소 · 소개 수수료가 없는 달 포함)과 그 가게가 낸 소개 수수료가 있는 달의 그 권역 `settlement`가 `confirmed`다. 예약의 달은 귀속 월(아래 「귀속 월」, `SettlementMonth`)이다: 방문 처리된 예약은 방문 처리 달, 늦은 방문 · 방문하지 않은 예약은 예약 시작 달. 예: 11-30 23:00 시작 · 12-01 01:00 방문 처리 → 12월, 같은 시각 시작 · 자동 취소 → 11월(FR-STO-03 #8 · #9).
+
+예약이 하나도 없는 가게는 신청 뒤 바로 처리할 수 있다.
+
+#### `GET /api/v1/owner/store/withdrawal/fees` · `GET /api/v1/store-joins/{storeId}/fees` — 남은 예약 · 달별 소개 수수료 (C7 후속, O-16 · A-09)
 
 - 역할: 앞 경로는 사장님(내 가게), 뒤 경로는 상인회(자기 권역 가게, 다른 권역은 `404`). 다른 역할은 `403 forbidden_role`.
-- 응답 `200`: `{ "items": [ { "month": "2026-11", "fee": 2916, "confirmed": false } ] }`
-  - 그 가게가 낸 소개 수수료(`referral_fee.receiving_store_id`)가 있는 달마다 한 줄, 달 순. 없으면 빈 목록.
-  - `fee`: 그 달(`settlement_month`) 수수료 합계(원), 금액 신고 정정 차액 포함. 월 정산(A-04)과 같은 금액이다.
-  - `confirmed`: 그 권역 그 달 정산이 확정됐는지. `false`인 달이 있으면 탈퇴 신청 · 처리가 `conflict`로 거절된다(위 「미정산」과 같은 기준).
+- 응답 `200`: `{ "openReservationCount": 1, "items": [ { "month": "2026-11", "fee": 2916, "confirmed": false } ] }`
+  - `openReservationCount`: 남은 `requested` · `confirmed` 예약 수. 0보다 크면 탈퇴 처리가 `conflict`로 거절된다(위 조건 1).
+  - `items`: 위 조건 2의 관련 달마다 한 줄, 달 순. 예약도 수수료도 없으면 빈 목록.
+  - `fee`: 그 달(`settlement_month`) 그 가게가 낸 소개 수수료 합계(원), 금액 신고 정정 차액 포함. 월 정산(A-04)과 같은 금액이고, 수수료가 없는 달은 `0`.
+  - `confirmed`: 그 권역 그 달 정산이 확정됐는지. `false`인 달이 있으면 탈퇴 처리가 `conflict`로 거절된다(위 조건 2).
 - 실패: `not_found` · `unauthorized` · `forbidden_role`
 
 #### `POST /api/v1/store-joins/{storeId}/withdraw` — 탈퇴 처리 (C7)
 
 - 역할: 상인회. 자기 권역 가게만(다른 권역 가게는 `404`). 사장님 · 손님은 `403 forbidden_role`. `X-XSRF-TOKEN` 필요. 요청 본문 없음. 신청 목록은 `GET /api/v1/store-joins?status=withdraw_requested`.
-- `withdraw_requested`인 가게만 `withdrawn`으로 바꾼다. 미정산을 **다시 확인**해 있으면 거절한다(FR-STO-03 #1).
+- `withdraw_requested`인 가게만 `withdrawn`으로 바꾼다. 위 「최종 탈퇴 조건」을 확인해 하나라도 안 맞으면 거절한다(FR-STO-03 #1).
 - 같은 트랜잭션에서:
   - 그 가게 미사용 쿠폰을 `apply_canceled`로 바꾼다(`CouponStatusService.cancelUnusedForStore`, FR-CPN-07 #4).
   - `store.business_status_changed_at`을 지금 시각으로 남겨 30일 제한을 푼다(3.4 「휴업 뒤 제한 해제」와 같은 칸).
 - 탈퇴한 가게는 목록 · 지도 · 예약 · 추천 후보에서 빠지고 사장님 기능은 `403`이다. 방문 이력 · 수수료 기록은 지우지 않는다(집계에만 남음, FR-STO-03 #2). 이미 받은 예약은 바꾸지 않는다.
 - 응답 `200`: `StoreJoin`(`joinStatus: "withdrawn"`)
-- 실패: `not_found` · `conflict`(탈퇴 신청 상태가 아님 · 미정산 있음) · `unauthorized` · `forbidden_role` · `csrf_invalid`
+- 실패: `not_found` · `conflict`(탈퇴 신청 상태가 아님 · 남은 예약 있음 · 정산 확정 안 된 달 있음) · `unauthorized` · `forbidden_role` · `csrf_invalid`
 
 #### 서버 내부: 승인된 사장님 확인 (D · E가 씀)
 
@@ -541,7 +551,6 @@ C2 ~ C21. 로그인 · 회원가입 · 역할 · 비회원 조회, 가게 가입
 
 - `VisitReportService.findActionable(reportId)` → `Optional<Actionable(reservationId, type, acceptedAmount)>`: 그 신고가 `action_pending`이면 행을 잠가 돌려준다. 비어 있으면(없음 · 판정 전 · 불인정 · 이미 끝남) D가 `409`로 거절한다. 권역 확인은 D가 예약에서 한다.
 - `VisitReportService.completeAction(reportId)` → `boolean`: 조건부 UPDATE(`action_pending` → `done`, `actionCompletedAt`). 이미 끝났으면 `false`(D가 `409`). 같은 요청이 다시 오거나 동시에 와도 한 번만 반영된다. 커밋 뒤 회원 알림.
-- `VisitReportService.hasValidReport(reservationId, type)`: 사장님 경로(D22 · D23)가 아직 쓰는 예전 메서드(그 예약에 인정된 그 종류 신고가 있는지). D25가 사장님 경로를 없애면서 지운다.
 
 ### 분석 공통: 5명 미만 숨김 (C20)
 
