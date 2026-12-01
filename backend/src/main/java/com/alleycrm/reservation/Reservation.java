@@ -82,7 +82,7 @@ public class Reservation {
     @Column(name = "visit_amount")
     private Integer visitAmount;
 
-    /** 귀속 월 YYYY-MM(Asia/Seoul). 방문 처리 월, 늦은 방문이면 예약 시작 월. 방문 전이면 null(SettlementMonth) */
+    /** 귀속 월 YYYY-MM(Asia/Seoul). 방문 처리 월, 늦은 방문 · 취소면 예약 시작 월. 신청 · 확정 중이면 null(SettlementMonth) */
     @Column(name = "settlement_month", length = 7)
     private String settlementMonth;
 
@@ -113,6 +113,7 @@ public class Reservation {
         this.status = ReservationStatus.CANCELED;
         this.cancelReason = reason;
         this.canceledAt = now;
+        this.settlementMonth = ServiceTime.month(this.startAt); // 방문 없이 취소 = 예약 시작 달(12-01)
         this.pendingStartAt = null; // 변경 신청 중에 취소되면 바꿀 값은 버린다
         this.pendingPartySize = null;
     }

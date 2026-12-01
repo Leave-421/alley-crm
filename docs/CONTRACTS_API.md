@@ -1244,7 +1244,7 @@ D2 ~ D18. 예약 신청 · 상태 · 승인 · 취소 · 변경 · 코스 예약
 
 #### 귀속 월 (D, 기획 12-01)
 
-- `reservation.settlement_month` CHAR(7) `YYYY-MM`(Asia/Seoul). 방문 처리 때 방문 처리 월, 늦은 방문 처리 때 예약 시작 월을 저장한다. 금액 정정은 바꾸지 않는다. 방문하지 않은 예약은 `NULL`이고 예약 시작 월로 본다.
+- `reservation.settlement_month` CHAR(7) `YYYY-MM`(Asia/Seoul). 방문 처리 때 방문 처리 월, 늦은 방문 처리 · 취소(손님 취소 · 가게 거절 · 자동 거절 · 자동 취소) 때 예약 시작 월을 저장한다. 금액 정정은 바꾸지 않는다. 신청 · 확정 중인 예약은 `NULL`이고 예약 시작 월로 본다.
 - 수수료 정산 월(`referral_fee.settlement_month`)도 방문 처리 때 같은 규칙으로 정해지므로 항상 같다.
 - 읽는 쪽은 공용 식을 쓴다. Java `SettlementMonth.of(reservation)` · `SettlementMonth.of(stored, startAt)`, SQL `SettlementMonth.SQL`(예약 별칭 `r`) = `COALESCE(r.settlement_month, DATE_FORMAT(DATE_ADD(r.start_at, INTERVAL 9 HOUR), '%Y-%m'))`.
 - 쓰는 곳: 정산 확정의 미처리 신고 수 · 금액 정정 · 늦은 방문의 확정 달 확인(D), 신고 접수 · 신고 목록 · 내 신고의 달 · 최종 탈퇴 관련 월(C).

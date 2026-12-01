@@ -1,6 +1,6 @@
 -- 예약의 귀속 월(12-01 결정): 신고 접수 · 목록 · 정산 확정 차단 · 금액 정정 · 최종 탈퇴가 같은 달을 본다.
 -- 방문 처리 때 방문 처리 월, 늦은 방문 처리 때 예약 시작 월을 저장한다. 금액 정정은 바꾸지 않는다.
--- 방문하지 않은 예약은 NULL이고 읽는 쪽에서 예약 시작 월로 본다(SettlementMonth.SQL).
+-- 취소(손님 · 가게 거절 · 자동 거절 · 자동 취소)는 예약 시작 월. 신청 · 확정 중인 예약은 NULL이고 읽는 쪽에서 예약 시작 월로 본다(SettlementMonth.SQL).
 ALTER TABLE reservation
     ADD COLUMN settlement_month CHAR(7) NULL COMMENT '귀속 월 YYYY-MM(Asia/Seoul). NULL이면 예약 시작 월';
 
@@ -22,3 +22,8 @@ WHERE r.status = 'visited' AND r.settlement_month IS NULL
 UPDATE reservation r
 SET r.settlement_month = DATE_FORMAT(DATE_ADD(r.visited_at, INTERVAL 9 HOUR), '%Y-%m')
 WHERE r.status = 'visited' AND r.settlement_month IS NULL AND r.visited_at IS NOT NULL;
+
+-- 4. 방문 없이 취소된 예약은 예약 시작 월
+UPDATE reservation r
+SET r.settlement_month = DATE_FORMAT(DATE_ADD(r.start_at, INTERVAL 9 HOUR), '%Y-%m')
+WHERE r.status = 'canceled' AND r.settlement_month IS NULL;
