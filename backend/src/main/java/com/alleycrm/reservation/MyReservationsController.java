@@ -50,8 +50,9 @@ class MyReservationsController {
         Instant now = Instant.now(clock);
         List<MyReservation> rows = jdbc.query("""
                 SELECT r.id, r.reservation_no, r.store_id, s.name AS store_name, r.start_at, r.party_size, r.status,
-                       r.cancel_reason, r.requested_at, r.deposit_amount, r.refund_amount, r.visit_amount, r.visited_at,
-                       r.course_root_id
+                       r.cancel_reason, r.requested_at, r.deposit_amount, r.refund_amount,
+                """ + CurrentVisitAmount.SQL + """
+                        AS visit_amount, r.visited_at, r.course_root_id
                 FROM reservation r JOIN store s ON s.id = r.store_id
                 WHERE r.customer_id = ?
                 ORDER BY r.start_at, r.id
@@ -64,7 +65,7 @@ class MyReservationsController {
             boolean cancelable = ReservationStatus.REQUESTED.equals(status) || ReservationStatus.CONFIRMED.equals(status);
             Integer refundIfCanceled = cancelable ? states.customerCancelRefund(storeId, start, deposit, now) : null;
             Object root = rs.getObject("course_root_id");
-            Integer visitAmount = (Integer) rs.getObject("visit_amount");
+            Integer visitAmount = rs.getObject("visit_amount", Integer.class);
             // 방문 처리된 예약: 방문 금액 알림(D21)과 같은 값(FR-STL-07 #1)
             Integer couponDiscount = visitAmount == null ? null : couponVisit.discountFor(id, visitAmount)
                     .map(VisitCouponDiscount::discountAmount).orElse(0);

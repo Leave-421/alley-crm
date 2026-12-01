@@ -88,6 +88,9 @@ class CorrectionAndLateVisitTest {
 
         assertThat(jdbc.queryForObject("SELECT visit_amount FROM reservation WHERE id = ?", Integer.class, r)).isEqualTo(30000);
         assertThat(jdbc.queryForObject("SELECT fee_amount FROM referral_fee WHERE reservation_id = ?", Integer.class, r)).isEqualTo(1200);
+        // 원래 기록은 그대로지만, 손님 내 예약의 '지금 방문 금액'은 정정 뒤 금액이다(신고 목록은 VisitReportApiTest)
+        mvc.perform(get("/api/v1/reservations/mine").with(user("m1")))
+                .andExpect(jsonPath("$..reservations[?(@.id == '" + r + "')].visitAmount").value(org.hamcrest.Matchers.contains(40000)));
         assertThat(balance("store", storeB)).isEqualTo(-1600);
         assertThat(balance("fund", region)).isEqualTo(1600);
         assertThat(count("SELECT COUNT(*) FROM wallet_tx WHERE type IN ('fee_difference_charged', 'fee_difference_deposited')")).isEqualTo(2);

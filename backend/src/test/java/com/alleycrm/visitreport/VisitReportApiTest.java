@@ -104,6 +104,8 @@ class VisitReportApiTest {
     void clean() {
         clock.reset();
         jdbc.update("DELETE FROM notification WHERE type IN ('visit_report_check_requested', 'visit_report_updated')");
+        jdbc.update("DELETE FROM visit_amount_correction WHERE reservation_id IN (SELECT id FROM reservation WHERE store_id IN (?, ?))",
+                storeId, otherStoreId);
         jdbc.update("DELETE FROM visit_report WHERE reservation_id IN (SELECT id FROM reservation WHERE store_id IN (?, ?))",
                 storeId, otherStoreId);
         jdbc.update("DELETE FROM reservation WHERE store_id IN (?, ?)", storeId, otherStoreId);
@@ -283,6 +285,27 @@ class VisitReportApiTest {
                 .andExpect(jsonPath("$.acceptedAmount").value(30000))
                 .andExpect(jsonPath("$.actionCompletedAt").isNotEmpty());
         assertThat(tx.<java.util.Optional<VisitReportService.Actionable>>execute(t -> service.findActionable(reportId))).isEmpty(); // 대리 처리할 것이 없다
+        assertThat(jdbc.queryForObject("SELECT visit_amount FROM reservation WHERE id = ?", Integer.class, visited))
+                .isEqualTo(30000);
+    }
+
+    @Test
+    void 정정된_예약은_정정_뒤_금액이_지금_방문_금액이다() throws Exception {
+        long reportId = reportId(report(login(memberLogin), visited, Map.of("type", "amount")));
+        jdbc.update("""
+                INSERT INTO visit_amount_correction (reservation_id, report_id, original_amount, corrected_amount,
+                                                     fee_difference, settlement_month, created_at)
+                VALUES (?, ?, 30000, 18000, 0, '2026-11', NOW(6))
+                """, visited, reportId);
+        MockHttpSession association = login(associationLogin);
+        mvc.perform(get("/api/v1/association/visit-reports").session(association))
+                .andExpect(jsonPath("$.items[0].visitAmount").value(18000));
+        ownerCheck(association, reportId);
+
+        // 인정 금액이 정정 뒤 금액과 같으면 고칠 것이 없어 바로 끝난다
+        result(association, reportId, "valid", 18000)
+                .andExpect(jsonPath("$.status").value("done"))
+                .andExpect(jsonPath("$.visitAmount").value(18000));
         assertThat(jdbc.queryForObject("SELECT visit_amount FROM reservation WHERE id = ?", Integer.class, visited))
                 .isEqualTo(30000);
     }

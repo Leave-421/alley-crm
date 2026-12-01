@@ -3,6 +3,7 @@ package com.alleycrm.visitreport;
 import com.alleycrm.account.AccountPrincipal;
 import com.alleycrm.account.AccountRole;
 import com.alleycrm.common.error.ApiException;
+import com.alleycrm.reservation.CurrentVisitAmount;
 import com.alleycrm.common.error.ErrorCode;
 import com.alleycrm.customer.CustomerService;
 import com.alleycrm.reservation.CancelReason;
@@ -185,7 +186,7 @@ public class VisitReportService {
         if (!VisitReport.STATUS_OWNER_CHECK_REQUESTED.equals(report.getStatus())) {
             throw new ApiException(ErrorCode.CONFLICT, "사장님에게 확인을 요청한 신고만 판정할 수 있습니다.");
         }
-        Integer visitAmount = jdbc.queryForObject("SELECT visit_amount FROM reservation WHERE id = ?", Integer.class,
+        Integer visitAmount = jdbc.queryForObject("SELECT " + CurrentVisitAmount.SQL + " FROM reservation r WHERE r.id = ?", Integer.class,
                 report.getReservationId());
         boolean nothingToFix = valid && VisitReport.TYPE_AMOUNT.equals(report.getType()) && acceptedAmount.equals(visitAmount);
         report.decide(result, acceptedAmount, nothingToFix, now());
@@ -285,8 +286,8 @@ public class VisitReportService {
     private static final String DETAIL_SELECT = """
             SELECT v.id, v.type, v.status, v.result, v.accepted_amount, v.owner_reply, v.owner_evidence, v.owner_replied_at,
                    v.created_at, v.handled_at, v.action_completed_at, s.id AS store_id, s.name AS store_name,
-                   r.id AS reservation_id, r.reservation_no, r.start_at, r.visit_amount,
-            """ + MONTH_CONFIRMED;
+                   r.id AS reservation_id, r.reservation_no, r.start_at,
+            """ + CurrentVisitAmount.SQL + " AS visit_amount,\n" + MONTH_CONFIRMED;
 
     private static RowMapper<VisitReportResponses.Detail> detailMapper() {
         return (rs, i) -> {
@@ -296,7 +297,7 @@ public class VisitReportService {
                     String.valueOf(rs.getLong("store_id")), rs.getString("store_name"),
                     String.valueOf(rs.getLong("reservation_id")), rs.getString("reservation_no"),
                     instant(startAt), month(startAt), rs.getBoolean("month_confirmed"),
-                    (Integer) rs.getObject("visit_amount"), (Integer) rs.getObject("accepted_amount"),
+                    rs.getObject("visit_amount", Integer.class), (Integer) rs.getObject("accepted_amount"),
                     rs.getString("owner_reply"), rs.getString("owner_evidence"),
                     instant(rs.getObject("owner_replied_at", LocalDateTime.class)),
                     instant(rs.getObject("created_at", LocalDateTime.class)),
