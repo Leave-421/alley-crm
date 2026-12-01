@@ -3,6 +3,7 @@ import { CUSTOMER_MENU } from '@/layouts/menus.js';
 import AlleyScreen from '@/pages/customer/alley/AlleyScreen.jsx';
 import CouponOfferPage from '@/pages/customer/coupon/CouponOfferPage.jsx';
 import MyCouponsPage from '@/pages/customer/coupon/MyCouponsPage.jsx';
+import ActivityPage from '@/pages/customer/my/ActivityPage.jsx';
 import GuestReservationPage from '@/pages/customer/guest/GuestReservationPage.jsx';
 import AlleyPickPage from '@/pages/customer/alleys/AlleyPickPage.jsx';
 import HomePage from '@/pages/customer/home/HomePage.jsx';
@@ -39,6 +40,7 @@ export const customerRoutes = [
       // 마이(G-10)는 비회원에게도 '로그인하고 쿠폰 받기'를 보여줘서 가드를 걸지 않는다(회원 부분은 화면이 나눈다)
       { path: 'my', handle: { title: '마이' }, element: <MyPage /> }, // G-10 A14
       { path: 'my/coupons', handle: { title: '내 쿠폰' }, element: <MyCouponsPage /> }, // G-10 쿠폰함 A17
+      { path: 'my/activity', handle: { title: '활동 기록' }, element: <ActivityPage /> }, // G-16 A26
       { path: 'policy', handle: { title: '정책 · 개인정보' }, element: <PolicyPage /> }, // G-12 A16
       { path: 'notifications', handle: { title: '알림함' }, element: <NotificationsPage /> }, // G-11 A15(사장님 O-10과 같은 화면)
       // 비회원 예약 조회(G-13): 로그인 화면(G-08) · G-02 완료 화면에서 진입. 알림은 같은 알림함을 비회원 모드로 연다
