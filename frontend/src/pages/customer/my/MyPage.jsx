@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import buttonStyles from '@/components/Button/Button.module.css';
+import { logout } from '@/api/auth.js';
+import { ApiError } from '@/api/client.js';
 import { WALLET_TX_LABELS, chargeMyWallet, getMyWallet, getMyWalletTransactions } from '@/api/settlement.js';
-import { SESSION_STATUS, useSession } from '@/auth/session.js';
+import { ANONYMOUS_SESSION, SESSION_STATUS, useSession } from '@/auth/session.js';
 import styles from './MyPage.module.css';
 
 const CHARGE_AMOUNTS = Object.freeze([10_000, 30_000, 50_000]); // 목업의 충전 버튼(+10,000 · +30,000 · +50,000)
@@ -64,7 +66,46 @@ export default function MyPage() {
         <MenuLink to="/policy" label="정책 · 개인정보 안내" />
         <MenuLink to="/demo" label="시연 역할 전환" />
       </nav>
+      {loggedIn && <LogoutRow />}
     </main>
+  );
+}
+
+/** 로그아웃(POST만, C2). 서버 세션이 이미 끝났으면(401) 그대로 로그아웃 상태로 두고 홈으로 */
+function LogoutRow() {
+  const session = useSession();
+  const navigate = useNavigate();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+
+  async function signOut() {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await logout().catch((caught) => {
+        if (!(caught instanceof ApiError && caught.status === 401)) throw caught;
+      });
+      session.setSession(ANONYMOUS_SESSION);
+      navigate('/');
+    } catch (caught) {
+      console.warn('로그아웃하지 못했어요.', caught);
+      setError('로그아웃하지 못했어요. 잠시 뒤 다시 시도해 주세요.');
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className={`${styles.card} ${styles.menu}`}>
+      <button type="button" className={`${styles.menuRow} ${styles.logout}`} onClick={signOut} disabled={busy}>
+        <b className={styles.menuLabel}>{busy ? '로그아웃하는 중…' : '로그아웃'}</b>
+      </button>
+      {error && (
+        <p className={styles.cap} role="alert">
+          {error}
+        </p>
+      )}
+    </div>
   );
 }
 
