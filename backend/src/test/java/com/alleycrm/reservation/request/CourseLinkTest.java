@@ -87,6 +87,18 @@ class CourseLinkTest {
     }
 
     @Test
+    void 같은_전화번호_비회원이_둘이어도_기준_예약은_같은_손님의_것이다() throws Exception {
+        // 첫 신청이 동시에 들어와 같은 번호로 비회원 손님이 둘 생긴 경우: 기준 예약이 다른 쪽 손님 ID에 붙어 있다
+        long dup = insert("INSERT INTO customer (type, name, phone) VALUES ('guest', '손님', '01012345678')");
+        jdbc.update("UPDATE reservation SET customer_id = ? WHERE id = ?", dup, base);
+
+        request(storeB, "2026-11-27T11:00:00Z", base, null, "01012345678")
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.courseRootId").value(String.valueOf(base)));
+        request(storeB, "2026-11-27T12:00:00Z", base, null, "01099999999").andExpect(status().isNotFound());
+    }
+
+    @Test
     void FR_RSV_11_3_신청_상태_기준_예약에_코스로_연결() throws Exception {
         request(storeB, "2026-11-27T11:00:00Z", base, null, "01012345678")
                 .andExpect(status().isCreated())

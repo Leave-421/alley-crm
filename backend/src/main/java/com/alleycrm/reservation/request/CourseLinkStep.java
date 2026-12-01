@@ -36,6 +36,22 @@ class CourseLinkStep implements ReservationRequestStep {
         return COURSE;
     }
 
+    /**
+     * 기준 예약이 이 손님의 것인가. 같은 손님 ID이거나, 둘 다 파기되지 않은 비회원이고 전화번호가 같으면 같은 손님으로 본다.
+     * 첫 신청이 동시에 들어오면 한 전화번호에 비회원 손님이 둘 생길 수 있어서, 비회원 예약 조회(C13)와 같은 기준을 쓴다.
+     */
+    private boolean sameOwner(long baseCustomerId, long customerId) {
+        if (baseCustomerId == customerId) {
+            return true;
+        }
+        Integer n = jdbc.queryForObject("""
+                SELECT COUNT(*) FROM customer a JOIN customer b ON b.phone = a.phone
+                WHERE a.id = ? AND b.id = ? AND a.type = 'guest' AND b.type = 'guest'
+                  AND a.purged_at IS NULL AND b.purged_at IS NULL
+                """, Integer.class, baseCustomerId, customerId);
+        return n != null && n > 0;
+    }
+
     @Override
     public void apply(ReservationRequestContext ctx) {
         Long rootId = ctx.getCourseRootId();
@@ -47,7 +63,7 @@ class CourseLinkStep implements ReservationRequestStep {
         }
         List<Map<String, Object>> rows = jdbc.queryForList(
                 "SELECT store_id, customer_id, start_at, status FROM reservation WHERE id = ?", rootId);
-        if (rows.isEmpty() || ((Number) rows.get(0).get("customer_id")).longValue() != ctx.getCustomerId()) {
+        if (rows.isEmpty() || !sameOwner(((Number) rows.get(0).get("customer_id")).longValue(), ctx.getCustomerId())) {
             throw new ApiException(ErrorCode.NOT_FOUND);
         }
         Map<String, Object> base = rows.get(0);
