@@ -1,0 +1,3 @@
+# run.sh가 만드는 사람용 표. 커밋은 그래프용 TSV와 집계 조건만 한다
+results/*.txt
+!results/00-context.txt
