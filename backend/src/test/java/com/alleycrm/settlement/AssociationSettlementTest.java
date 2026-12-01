@@ -131,9 +131,9 @@ class AssociationSettlementTest {
 
     @Test
     void 신고의_달은_수수료가_있으면_수수료의_정산_달이다() throws Exception {
-        // 11월 30일 밤(서울) 예약을 12월에 방문 처리 → 수수료는 12월. 이 예약의 신고는 11월이 아니라 12월 확정을 막는다
-        long r = insert("INSERT INTO reservation (reservation_no, store_id, customer_id, start_at, party_size, status, requested_at, visit_amount)"
-                + " VALUES ('REPORT02', " + storeB + ", " + customer + ", '2026-11-30 14:00:00', 2, 'visited', '2026-11-29 00:00:00', 10000)");
+        // 11월 30일 밤(서울) 예약을 12월에 방문 처리 → 수수료 · 귀속 월은 12월. 이 예약의 신고는 11월이 아니라 12월 확정을 막는다
+        long r = insert("INSERT INTO reservation (reservation_no, store_id, customer_id, start_at, party_size, status, requested_at, visit_amount, settlement_month)"
+                + " VALUES ('REPORT02', " + storeB + ", " + customer + ", '2026-11-30 14:00:00', 2, 'visited', '2026-11-29 00:00:00', 10000, '2026-12')");
         jdbc.update("""
                 INSERT INTO referral_fee (reservation_id, receiving_store_id, sender_store_id, visit_amount, coupon_discount,
                                           fee_base, fee_rate, fee_amount, coupon_cost, settlement_month)
@@ -143,6 +143,23 @@ class AssociationSettlementTest {
 
         mvc.perform(get("/api/v1/association/settlements/2026-11").with(user("assoc1")))
                 .andExpect(jsonPath("$.unprocessedReportCount").value(0));
+        mvc.perform(get("/api/v1/association/settlements/2026-12").with(user("assoc1")))
+                .andExpect(jsonPath("$.unprocessedReportCount").value(1));
+    }
+
+    @Test
+    void 수수료가_없으면_신고의_달은_방문_처리한_달이고_방문_전이면_예약_시작_달이다() throws Exception {
+        // 일반 예약: 11월 30일 밤 예약을 12월에 방문 처리 → 귀속 월 12월(12-01)
+        long visited = insert("INSERT INTO reservation (reservation_no, store_id, customer_id, start_at, party_size, status, requested_at, visit_amount, settlement_month)"
+                + " VALUES ('REPORT03', " + storeB + ", " + customer + ", '2026-11-30 14:00:00', 2, 'visited', '2026-11-29 00:00:00', 10000, '2026-12')");
+        // 미방문 자동 취소: 귀속 월 없음 → 예약 시작 달 11월
+        long canceled = insert("INSERT INTO reservation (reservation_no, store_id, customer_id, start_at, party_size, status, cancel_reason, requested_at)"
+                + " VALUES ('REPORT04', " + storeB + ", " + customer + ", '2026-11-30 14:00:00', 2, 'canceled', 'auto_canceled', '2026-11-29 00:00:00')");
+        jdbc.update("INSERT INTO visit_report (reservation_id, customer_id, type, status, created_at) VALUES (?, ?, 'amount', 'received', NOW(6))", visited, customer);
+        jdbc.update("INSERT INTO visit_report (reservation_id, customer_id, type, status, created_at) VALUES (?, ?, 'not_processed', 'received', NOW(6))", canceled, customer);
+
+        mvc.perform(get("/api/v1/association/settlements/2026-11").with(user("assoc1")))
+                .andExpect(jsonPath("$.unprocessedReportCount").value(1));
         mvc.perform(get("/api/v1/association/settlements/2026-12").with(user("assoc1")))
                 .andExpect(jsonPath("$.unprocessedReportCount").value(1));
     }

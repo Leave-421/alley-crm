@@ -131,11 +131,11 @@ function ReportCard({ report, onChanged }) {
           <dd>{report.reservationNo}</dd>
         </div>
         <div>
-          <dt>방문 일시</dt>
+          <dt>예약 일시</dt>
           <dd>{formatDateTime(report.startAt)}</dd>
         </div>
         <div>
-          <dt>정산 달</dt>
+          <dt>정산 귀속 월</dt>
           <dd>
             {formatMonth(report.month)}
             {report.monthConfirmed ? ' · 확정됨' : ''}
@@ -166,12 +166,12 @@ function ReportCard({ report, onChanged }) {
       {report.status === 'owner_check_requested' && !report.monthConfirmed && <ReplyForm report={report} onChanged={onChanged} />}
       {report.status === 'action_pending' && (
         <p className={styles.warning}>
-          상인회가 인정했어요. 상인회가 인정 금액으로 {action.object} 하면 처리가 끝나고 {formatMonth(report.month)} 정산에 반영돼요. 사장님이 따로 할 일은 없어요.
+          상인회가 인정했어요. 상인회가 인정 금액으로 {action.object} 하면 처리가 끝나고 정산 귀속 월 {formatMonth(report.month)} 정산에 반영돼요. 사장님이 따로 할 일은 없어요.
         </p>
       )}
       {report.status === 'done' && report.result === 'valid' && (
         <p className={styles.hint}>
-          인정된 신고의 {action.subject} 끝났어요{report.actionCompletedAt ? `(${formatDateTime(report.actionCompletedAt)})` : ''}. {formatMonth(report.month)} 정산에 반영돼요.
+          인정된 신고의 {action.subject} 끝났어요{report.actionCompletedAt ? `(${formatDateTime(report.actionCompletedAt)})` : ''}. 정산 귀속 월 {formatMonth(report.month)} 정산에 반영돼요.
         </p>
       )}
       {report.status === 'done' && report.result === 'invalid' && <p className={styles.hint}>상인회가 불인정으로 판정했어요. 금액 · 예약은 그대로예요.</p>}
