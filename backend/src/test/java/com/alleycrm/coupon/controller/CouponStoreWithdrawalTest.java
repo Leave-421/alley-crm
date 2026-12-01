@@ -101,10 +101,14 @@ class CouponStoreWithdrawalTest {
     void 탈퇴_처리하면_그_가게의_다운로드됨과_예약에_적용됨_쿠폰은_적용_취소되고_사용_완료와_다른_가게_쿠폰은_그대로_FR_CPN_07_4()
             throws Exception {
         long downloaded = coupon(event, store, "downloaded", null);
-        long applied = coupon(event, store, "applied", reservation(store, "confirmed"));
+        // 최종 탈퇴는 남은 신청 · 확정 예약이 없어야 하므로(#401) 방문 처리 뒤 사용 확인 전인 적용 쿠폰
+        long applied = coupon(event, store, "applied", reservation(store, "visited"));
         long used = coupon(event, store, "used", reservation(store, "visited"));
         long otherDownloaded = coupon(otherEvent, otherStore, "downloaded", null);
         long otherApplied = coupon(otherEvent, otherStore, "applied", reservation(otherStore, "confirmed"));
+        // 예약이 있는 달의 정산도 확정돼야 한다(#401)
+        jdbc.update("INSERT INTO settlement (region_id, month, status, confirmed_at) VALUES (?, '2026-12', 'confirmed', ?)",
+                region, NOW_UTC);
 
         requestWithdrawal().andExpect(status().isOk());
         withdraw().andExpect(status().isOk()).andExpect(jsonPath("$.joinStatus").value("withdrawn"));

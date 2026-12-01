@@ -28,7 +28,7 @@ import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
-/** C7 가게 탈퇴: 사장님 신청 → 상인회가 미정산 확인 후 처리 (FR-STO-03). */
+/** C7 가게 탈퇴: 사장님 신청 → 상인회가 남은 예약 · 정산 확정을 확인하고 처리 (FR-STO-03, #401). */
 @SpringBootTest
 @AutoConfigureMockMvc
 @Import(TestcontainersConfiguration.class)
@@ -109,10 +109,13 @@ class StoreWithdrawalApiTest {
     }
 
     @Test
-    void 탈퇴_화면은_수수료가_있는_달별_금액과_확정_여부를_본다_O_16_A_09() throws Exception {
+    void 탈퇴_화면은_남은_예약_수와_예약이_있는_달별_수수료_확정_여부를_본다_O_16_A_09() throws Exception {
         referralFee("2026-10");
         referralFee("2026-11");
         referralFee("2026-11");
+        reservation("canceled", "2026-09-15T03:00:00Z");  // 수수료 없는 달도 0원으로 보인다
+        reservation("requested", "2026-12-02T03:00:00Z"); // 남은 예약
+        reservation("confirmed", "2026-12-03T03:00:00Z");
         jdbc.update("INSERT INTO settlement (region_id, month, status, confirmed_at) VALUES (?, '2026-10', 'confirmed', ?)",
                 regionId, utc(NOW));
         jdbc.update("INSERT INTO settlement (region_id, month, status) VALUES (?, '2026-11', 'aggregated')", regionId);
@@ -121,16 +124,23 @@ class StoreWithdrawalApiTest {
                 get("/api/v1/store-joins/{id}/fees", storeId).session(login(associationLogin)))) {
             mvc.perform(request)
                     .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.items.length()").value(2))
-                    .andExpect(jsonPath("$.items[0].month").value("2026-10"))
-                    .andExpect(jsonPath("$.items[0].fee").value(1500))
-                    .andExpect(jsonPath("$.items[0].confirmed").value(true))
-                    .andExpect(jsonPath("$.items[1].month").value("2026-11"))
-                    .andExpect(jsonPath("$.items[1].fee").value(3000))
-                    .andExpect(jsonPath("$.items[1].confirmed").value(false));
+                    .andExpect(jsonPath("$.openReservationCount").value(2))
+                    .andExpect(jsonPath("$.items.length()").value(4))
+                    .andExpect(jsonPath("$.items[0].month").value("2026-09"))
+                    .andExpect(jsonPath("$.items[0].fee").value(0))
+                    .andExpect(jsonPath("$.items[0].confirmed").value(false))
+                    .andExpect(jsonPath("$.items[1].month").value("2026-10"))
+                    .andExpect(jsonPath("$.items[1].fee").value(1500))
+                    .andExpect(jsonPath("$.items[1].confirmed").value(true))
+                    .andExpect(jsonPath("$.items[2].month").value("2026-11"))
+                    .andExpect(jsonPath("$.items[2].fee").value(3000))
+                    .andExpect(jsonPath("$.items[2].confirmed").value(false))
+                    .andExpect(jsonPath("$.items[3].month").value("2026-12"))
+                    .andExpect(jsonPath("$.items[3].fee").value(0));
         }
-        // 수수료를 낸 적 없는 가게(보낸 가게)는 빈 목록
+        // 예약이 없는 가게는 남은 예약 0, 빈 목록
         mvc.perform(get("/api/v1/store-joins/{id}/fees", senderStoreId).session(login(associationLogin)))
+                .andExpect(jsonPath("$.openReservationCount").value(0))
                 .andExpect(jsonPath("$.items.length()").value(0));
     }
 
@@ -145,23 +155,38 @@ class StoreWithdrawalApiTest {
     }
 
     @Test
-    void FR_STO_03_1_미정산_수수료가_있으면_신청도_처리도_거절() throws Exception {
+    void FR_STO_03_1_신청은_받고_남은_예약이나_확정_안_된_달이_있으면_최종_처리를_거절() throws Exception {
         referralFee("2026-11");
+        reservation("canceled", "2026-10-15T03:00:00Z"); // 수수료 없는 달
+        long open = reservation("confirmed", "2026-12-02T03:00:00Z");
 
-        requestWithdrawal(login(ownerLogin)).andExpect(status().isConflict())
+        // 신청은 남은 예약 · 미정산이 있어도 받는다(최종 처리에서 확인)
+        requestWithdrawal(login(ownerLogin)).andExpect(status().isOk());
+
+        withdraw(login(associationLogin)).andExpect(status().isConflict())
                 .andExpect(jsonPath("$.error.code").value("conflict"));
-        assertThat(joinStatus()).isEqualTo("approved");
-
-        // 신청 뒤에 생긴 미정산도 처리할 때 다시 확인한다
-        jdbc.update("UPDATE store SET join_status = 'withdraw_requested' WHERE id = ?", storeId);
+        jdbc.update("UPDATE reservation SET status = 'visited', visited_at = start_at WHERE id = ?", open);
+        jdbc.update("INSERT INTO settlement (region_id, month, status, confirmed_at) VALUES (?, '2026-11', 'confirmed', ?)",
+                regionId, utc(NOW));
+        jdbc.update("INSERT INTO settlement (region_id, month, status) VALUES (?, '2026-12', 'aggregated')", regionId);
+        // 예약이 끝나도 확정 안 된 달(수수료 없는 10월 · 집계만 된 12월)이 있으면 거절
+        withdraw(login(associationLogin)).andExpect(status().isConflict());
+        jdbc.update("INSERT INTO settlement (region_id, month, status, confirmed_at) VALUES (?, '2026-10', 'confirmed', ?)",
+                regionId, utc(NOW));
         withdraw(login(associationLogin)).andExpect(status().isConflict());
         assertThat(joinStatus()).isEqualTo("withdraw_requested");
 
-        // 상인회가 그 달 정산을 확정하면 처리된다(집계만 된 달은 미정산)
-        jdbc.update("INSERT INTO settlement (region_id, month, status) VALUES (?, '2026-11', 'aggregated')", regionId);
-        withdraw(login(associationLogin)).andExpect(status().isConflict());
-        jdbc.update("UPDATE settlement SET status = 'confirmed', confirmed_at = ? WHERE region_id = ?", utc(NOW), regionId);
+        jdbc.update("UPDATE settlement SET status = 'confirmed', confirmed_at = ? WHERE region_id = ? AND month = '2026-12'",
+                utc(NOW), regionId);
         withdraw(login(associationLogin)).andExpect(status().isOk());
+        assertThat(joinStatus()).isEqualTo("withdrawn");
+    }
+
+    @Test
+    void 예약이_없는_가게는_신청_뒤_바로_탈퇴_처리된다() throws Exception {
+        requestWithdrawal(login(ownerLogin)).andExpect(status().isOk());
+        withdraw(login(associationLogin)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.joinStatus").value("withdrawn"));
     }
 
     @Test
@@ -218,18 +243,25 @@ class StoreWithdrawalApiTest {
         return jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
     }
 
+    /** 그 달 15일에 방문 처리된 소개 예약과 수수료 1,500원 */
     private void referralFee(String month) {
-        jdbc.update("""
-                INSERT INTO reservation (reservation_no, store_id, customer_id, start_at, party_size, status, requested_at, visited_at)
-                VALUES (?, ?, ?, ?, 2, 'visited', ?, ?)
-                """, "W" + System.nanoTime() % 1_000_000_000L, storeId, customerId, utc(NOW.minusSeconds(86_400 * 10)),
-                utc(NOW.minusSeconds(86_400 * 11)), utc(NOW.minusSeconds(86_400 * 10)));
-        long reservationId = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
+        long reservationId = reservation("visited", month + "-15T03:00:00Z");
+        jdbc.update("UPDATE reservation SET visited_at = start_at WHERE id = ?", reservationId);
         jdbc.update("""
                 INSERT INTO referral_fee (reservation_id, receiving_store_id, sender_store_id, visit_amount, fee_base, fee_rate,
                                           fee_amount, settlement_month)
                 VALUES (?, ?, ?, 30000, 30000, 0.0500, 1500, ?)
                 """, reservationId, storeId, senderStoreId, month);
+    }
+
+    private long reservation(String status, String startAt) {
+        Instant start = Instant.parse(startAt);
+        jdbc.update("""
+                INSERT INTO reservation (reservation_no, store_id, customer_id, start_at, party_size, status, requested_at)
+                VALUES (?, ?, ?, ?, 2, ?, ?)
+                """, "W" + System.nanoTime() % 1_000_000_000L, storeId, customerId, utc(start), status,
+                utc(start.minusSeconds(86_400)));
+        return jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
     }
 
     private long coupon(String status) {

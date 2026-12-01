@@ -92,8 +92,8 @@ public class StoreJoinService {
     }
 
     /**
-     * 사장님: 탈퇴 신청. 승인된 가게만, 미정산이 있으면 409. 상인회가 처리하기 전까지 사장님 기능과 기존 예약은 그대로이고,
-     * 새 예약 · 예약 변경(D25) · 추천 · 새 쿠폰 발급(E)은 받지 않는다.
+     * 사장님: 탈퇴 신청. 승인된 가게만. 남은 예약 · 정산은 최종 처리에서만 본다(#401). 상인회가 처리하기 전까지
+     * 사장님 기능과 기존 예약은 그대로이고, 새 예약 · 예약 변경(D25) · 추천 · 새 쿠폰 발급(E)은 받지 않는다.
      */
     @Transactional
     public Store requestWithdrawal(AccountPrincipal me) {
@@ -101,13 +101,13 @@ public class StoreJoinService {
         if (!StoreJoinStatus.APPROVED.equals(store.getJoinStatus())) {
             throw new ApiException(ErrorCode.CONFLICT, "승인된 가게만 탈퇴를 신청할 수 있습니다.");
         }
-        requireSettled(store);
         store.requestWithdrawal(Instant.now(clock));
         return store;
     }
 
     /**
-     * 상인회: 자기 권역의 탈퇴 신청을 처리한다. 미정산을 다시 확인하고(FR-STO-03 #1), 같은 트랜잭션에서
+     * 상인회: 자기 권역의 탈퇴 신청을 처리한다. 남은 신청 · 확정 예약이 없고 예약이 있는 모든 달의 정산이 확정돼야 한다
+     * (FR-STO-03 #1, 11-30 #329). 그래야 탈퇴 뒤에 신고 · 정정 · 늦은 방문이 생기지 않는다. 같은 트랜잭션에서
      * 그 가게 미사용 쿠폰을 적용 취소한다(FR-CPN-07 #4). 다른 권역 가게는 404.
      */
     @Transactional
@@ -119,58 +119,66 @@ public class StoreJoinService {
         if (!StoreJoinStatus.WITHDRAW_REQUESTED.equals(store.getJoinStatus())) {
             throw new ApiException(ErrorCode.CONFLICT, "탈퇴 신청 중인 가게만 탈퇴 처리할 수 있습니다.");
         }
-        requireSettled(store);
+        Withdrawal w = withdrawal(store);
+        if (w.openReservationCount() > 0) {
+            throw new ApiException(ErrorCode.CONFLICT, "끝나지 않은 신청 · 확정 예약이 있습니다.");
+        }
+        if (w.items().stream().anyMatch(m -> !m.confirmed())) {
+            throw new ApiException(ErrorCode.CONFLICT, "정산이 확정되지 않은 달이 있습니다.");
+        }
         store.withdraw(Instant.now(clock));
         coupons.cancelUnusedForStore(store.getId());
         return store;
     }
 
-    /** 사장님: 내 가게가 낸 소개 수수료의 달별 금액 · 확정 여부(O-16) */
+    /** 사장님: 내 가게의 남은 예약 수와 예약이 있는 달별 수수료 · 확정 여부(O-16) */
     @Transactional(readOnly = true)
-    public List<MonthFee> myFees(AccountPrincipal me) {
-        Store store = mine(me);
-        return fees(store);
+    public Withdrawal myWithdrawal(AccountPrincipal me) {
+        return withdrawal(mine(me));
     }
 
-    /** 상인회: 자기 권역 가게가 낸 소개 수수료의 달별 금액 · 확정 여부(A-09). 다른 권역 가게는 404 */
+    /** 상인회: 자기 권역 가게의 남은 예약 수와 달별 수수료 · 확정 여부(A-09). 다른 권역 가게는 404 */
     @Transactional(readOnly = true)
-    public List<MonthFee> fees(AccountPrincipal me, long storeId) {
+    public Withdrawal withdrawal(AccountPrincipal me, long storeId) {
         me.requireRole(AccountRole.ASSOCIATION);
         Store store = stores.findById(storeId)
                 .filter(s -> s.getRegionId().equals(me.regionId()))
                 .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
-        return fees(store);
+        return withdrawal(store);
     }
 
-    /** 수수료가 있는 달마다 금액(금액 신고 정정 차액 포함, 월 정산과 같은 금액)과 그 권역 정산 확정 여부, 달 순 */
-    private List<MonthFee> fees(Store store) {
-        return jdbc.query("""
-                SELECT f.settlement_month AS month,
-                       SUM(f.fee_amount + COALESCE((SELECT SUM(x.fee_difference) FROM visit_amount_correction x
-                                                    WHERE x.reservation_id = f.reservation_id), 0)) AS fee,
+    /**
+     * 최종 탈퇴 조건 두 가지: 남은 신청 · 확정 예약 수, 그 가게 예약이 있는 달(+ 수수료 달)마다 수수료 합계(정정 차액 포함,
+     * 월 정산과 같은 금액, 없으면 0)와 그 권역 정산 확정 여부. 달 순.
+     */
+    private Withdrawal withdrawal(Store store) {
+        Integer open = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM reservation WHERE store_id = ? AND status IN ('requested', 'confirmed')",
+                Integer.class, store.getId());
+        List<MonthFee> months = jdbc.query("""
+                SELECT m.month,
+                       COALESCE((SELECT SUM(f.fee_amount + COALESCE((SELECT SUM(x.fee_difference) FROM visit_amount_correction x
+                                                                    WHERE x.reservation_id = f.reservation_id), 0))
+                                 FROM referral_fee f
+                                 WHERE f.receiving_store_id = ? AND f.settlement_month = m.month), 0) AS fee,
                        EXISTS (SELECT 1 FROM settlement s
-                               WHERE s.region_id = ? AND s.month = f.settlement_month AND s.status = 'confirmed') AS confirmed
-                FROM referral_fee f
-                WHERE f.receiving_store_id = ?
-                GROUP BY f.settlement_month
-                ORDER BY f.settlement_month
+                               WHERE s.region_id = ? AND s.month = m.month AND s.status = 'confirmed') AS confirmed
+                FROM (SELECT\s""" + RESERVATION_MONTH + """
+                       AS month FROM reservation r WHERE r.store_id = ?
+                      UNION
+                      SELECT f.settlement_month FROM referral_fee f WHERE f.receiving_store_id = ?) m
+                ORDER BY m.month
                 """, (rs, i) -> new MonthFee(rs.getString("month"), rs.getLong("fee"), rs.getBoolean("confirmed")),
-                store.getRegionId(), store.getId());
+                store.getId(), store.getRegionId(), store.getId(), store.getId());
+        return new Withdrawal(open == null ? 0 : open, months);
+    }
+
+    /** 예약의 귀속 달(운영 시간대). shortcut: 예약 시작 달, D #427(settlement_month) 머지 뒤 공용 식으로 바꾼다 */
+    private static final String RESERVATION_MONTH = "DATE_FORMAT(DATE_ADD(r.start_at, INTERVAL 9 HOUR), '%Y-%m')";
+
+    public record Withdrawal(int openReservationCount, List<MonthFee> items) {
     }
 
     public record MonthFee(String month, long fee, boolean confirmed) {
-    }
-
-    /** 미정산 = 그 가게가 낸 소개 수수료가 있는 달 중 상인회가 확정하지 않은 달(05-policy 「정산」, 11-24) */
-    private void requireSettled(Store store) {
-        Boolean unsettled = jdbc.queryForObject("""
-                SELECT EXISTS (SELECT 1 FROM referral_fee f
-                               WHERE f.receiving_store_id = ?
-                                 AND NOT EXISTS (SELECT 1 FROM settlement s
-                                                 WHERE s.region_id = ? AND s.month = f.settlement_month AND s.status = 'confirmed'))
-                """, Boolean.class, store.getId(), store.getRegionId());
-        if (Boolean.TRUE.equals(unsettled)) {
-            throw new ApiException(ErrorCode.CONFLICT, "정산이 확정되지 않은 소개 수수료가 있습니다.");
-        }
     }
 }
