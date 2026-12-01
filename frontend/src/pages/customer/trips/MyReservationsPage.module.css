@@ -1,5 +1,7 @@
 /* 확정 목업 GuestTrips: 예정 · 지난 탭, 날짜별 묶음(코스면 '방문 코스 N곳'), 예약 카드, 그 가게 다음에 많이 찾은 곳 */
 .page {
+  word-break: keep-all; /* 한글 단어 중간에서 줄이 끊기지 않게(가독성) */
+  overflow-wrap: break-word;
   max-width: 720px;
   margin: 0 auto;
   padding: var(--space-2) var(--layout-gutter) 0;

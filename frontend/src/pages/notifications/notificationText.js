@@ -40,12 +40,20 @@ function customerText(type, payload, stores) {
       return {
         badge: '거절',
         title: '가게가 예약을 받지 못했어요.',
-        caption: kept > 0 ? `이 예약에 이어 잡은 다음 코스 예약 ${kept}건은 그대로예요.` : null,
+        // 가게 거절은 예약금 100% 환불(CONTRACTS_API 환불 표) — 손님이 먼저 걱정하는 것을 먼저 말한다
+        caption: `예약금을 냈다면 모두 돌려드렸어요.${kept > 0 ? ` 이 예약에 이어 잡은 다음 코스 예약 ${kept}건은 그대로예요.` : ''}`,
         to: '/reservations',
       };
     }
     case 'reservation_canceled':
-      return { badge: '취소', title: '예약이 자동으로 취소됐어요.', caption: '방문 처리가 되지 않은 예약이에요.', to: '/reservations' };
+      // 방문했는데 처리되지 않았다면 내 예약(G-04)의 그 예약에서 미처리 신고를 할 수 있다(C24) — 다음에 할 일을 알려 준다
+      return {
+        badge: '취소',
+        title: '예약이 자동으로 취소됐어요.',
+        caption: '방문 처리가 되지 않은 예약이에요. 방문했다면 내 예약에서 신고할 수 있어요.',
+        guestCaption: '방문 처리가 되지 않은 예약이에요.', // 비회원은 신고할 수 없다(회원만, FR-STL-08)
+        to: payload?.reservationId ? `/reservations?focus=${encodeURIComponent(payload.reservationId)}` : '/reservations',
+      };
     case 'reminder':
       // 리마인드 → G-07 늦을 것 같아요(화면 명세 G-11 이동)
       return {

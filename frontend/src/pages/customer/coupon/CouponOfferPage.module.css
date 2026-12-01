@@ -1,5 +1,7 @@
 /* 추천 예약 혜택 — 확정 목업 GuestCoupon.dc.html */
 .page {
+  word-break: keep-all; /* 한글 단어 중간에서 줄이 끊기지 않게(가독성) */
+  overflow-wrap: break-word;
   max-width: 560px;
   margin: 0 auto;
   padding: 8px var(--layout-gutter) 24px;
@@ -31,8 +33,8 @@
 .cap {
   margin: 6px 0 0;
   color: var(--color-ink-500);
-  font-size: 12px;
-  line-height: 18px;
+  font-size: 13px;
+  line-height: 19px;
 }
 
 .center {
@@ -94,8 +96,8 @@
 
 .statusSub {
   margin-top: 6px;
-  font-size: 12px;
-  line-height: 18px;
+  font-size: 13px;
+  line-height: 19px;
 }
 
 .error {

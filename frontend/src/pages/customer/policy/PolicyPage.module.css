@@ -1,6 +1,8 @@
 /* 확정 목업 GuestPolicy: 안내 한 줄 + 펼치는 카드 7개(모서리 20, 머리 56px · 15px 굵게, 본문 14/22) */
 /* 글 읽는 화면이라 넓은 화면에서도 720px 안쪽으로 줄이고 가운데에 둔다 */
 .page {
+  word-break: keep-all; /* 한글 단어 중간에서 줄이 끊기지 않게(가독성) */
+  overflow-wrap: break-word;
   max-width: 720px;
   margin: 0 auto;
   padding: var(--space-2) var(--layout-gutter) 0;

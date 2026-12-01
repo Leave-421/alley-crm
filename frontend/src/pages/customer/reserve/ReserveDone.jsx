@@ -86,7 +86,7 @@ export default function ReserveDone({ store, alley, reservation, isMember, isCou
             {`${isCourse ? '이어서 볼 곳' : '다음 코스 추천'}${items.length > 0 ? ` ${items.length}곳` : ''}`}
           </h2>
           {!recommendation && <p className={styles.notice}>추천을 불러오는 중이에요…</p>}
-          {recommendation?.error && <p className={styles.notice}>추천을 불러오지 못했어요.</p>}
+          {recommendation?.error && <p className={styles.notice}>추천을 불러오지 못했어요. 예약은 그대로 신청됐어요.</p>}
           {recommendation?.data && items.length === 0 && <p className={styles.notice}>지금은 추천할 가게가 없어요.</p>}
           {/* 유형별 그룹(방문 데이터 기반 → 지역 인기), 통합 순위 숫자 없음(11-29 정책 2) */}
           {groupRecommendationCards(items).map((group) => (

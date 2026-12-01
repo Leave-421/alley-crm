@@ -44,12 +44,11 @@
 }
 
 .dates {
-  display: flex;
-  gap: 8px;
-  margin: 0 -16px;
-  padding: 2px 16px;
-  overflow-x: auto;
-  scrollbar-width: none;
+  /* 7일을 폭 안에 나눠 담는다 — 가로로 넘쳐 오른쪽 끝에서 잘려 보이지 않게 */
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+  padding: 2px 0;
 }
 
 .date {
@@ -59,7 +58,7 @@
   align-items: center;
   justify-content: center;
   gap: 1px;
-  width: 56px;
+  min-width: 0;
   height: 62px;
   padding: 0;
   border: 1.5px solid #e3d3dc;
@@ -132,6 +131,6 @@
 .hint {
   margin-top: 8px;
   color: var(--color-ink-500);
-  font-size: 12px;
+  font-size: 13px;
   line-height: 18px;
 }
