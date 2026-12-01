@@ -69,20 +69,21 @@ export function rejectStoreJoin(storeId) {
   return api.post(`/api/v1/store-joins/${encodeURIComponent(storeId)}/reject`);
 }
 
-/** 탈퇴 처리(C7, 상인회): withdraw_requested → withdrawn. 미정산이 있으면 409 conflict. 응답은 StoreJoin. */
+/** 탈퇴 처리(C7, 상인회): withdraw_requested → withdrawn. 최종 탈퇴 조건(남은 예약 없음 · 관련 달 정산 확정, #401)이 하나라도 안 맞으면 409 conflict. 응답은 StoreJoin. */
 export function withdrawStore(storeId) {
   return api.post(`/api/v1/store-joins/${encodeURIComponent(storeId)}/withdraw`);
 }
 
-/** 탈퇴 신청(C7, 사장님 내 가게): approved → withdraw_requested. 미정산이 있으면 409 conflict. 응답은 StoreJoin. */
+/** 탈퇴 신청(C7, 사장님 내 가게): approved → withdraw_requested. 승인된 가게면 언제나 받는다(남은 예약 · 정산은 처리 때만 확인, #401). 응답은 StoreJoin. */
 export function requestStoreWithdrawal() {
   return api.post('/api/v1/owner/store/withdrawal');
 }
 
 /**
- * 달별 소개 수수료(C7 후속 #380). 그 가게가 낸 소개 수수료가 있는 달마다 한 줄, 달 순. fee는 정정 차액을 포함해 월 정산(A-04)과 같은 금액.
- * confirmed: false인 달이 있으면 탈퇴 신청 · 처리가 409로 거절된다(미정산).
- * @returns {Promise<{ items: { month: string, fee: number, confirmed: boolean }[] }>}
+ * 남은 예약 · 달별 소개 수수료(C7 후속 #380 → C7 후속 2 #401). openReservationCount: 남은 신청 · 확정 예약 수(0보다 크면 탈퇴 처리 409).
+ * items: 그 가게 예약이 있는 달 · 소개 수수료를 낸 달마다 한 줄, 달 순. 수수료가 없는 달은 fee 0. fee는 정정 차액을 포함해 월 정산(A-04)과 같은 금액.
+ * confirmed: false인 달(확정을 기다리는 달)이 있으면 탈퇴 처리가 409로 거절된다. 예약도 수수료도 없으면 빈 목록.
+ * @returns {Promise<{ openReservationCount: number, items: { month: string, fee: number, confirmed: boolean }[] }>}
  */
 export function getMyWithdrawalFees() {
   return api.get('/api/v1/owner/store/withdrawal/fees');

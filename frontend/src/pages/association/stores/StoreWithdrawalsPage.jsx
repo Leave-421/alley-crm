@@ -12,8 +12,8 @@ const PAGE_SIZE = 20;
 
 /**
  * A-09 탈퇴 처리(B21). 기준: 07-screens A-09, FR-STO-03, FR-CPN-04 · 07, CONTRACTS_API.md C7.
- * 사장님이 신청한 탈퇴(withdraw_requested)를 처리한다. 확정하지 않은 정산 달이 있으면 서버가 409로 거절하고, 그 사유를 보여 준다.
- * 신청마다 신청일(StoreJoin.withdrawRequestedAt)과 달별 소개 수수료 · 확정 여부(C7 후속 #380)를 보여 준다.
+ * 사장님이 신청한 탈퇴(withdraw_requested)를 처리한다. 최종 탈퇴 조건(남은 예약 없음 · 관련 달 정산 확정, #401)이 안 맞으면 서버가 409로 거절하고, 그 사유를 보여 준다.
+ * 신청마다 신청일(StoreJoin.withdrawRequestedAt), 남은 예약 수와 달별 소개 수수료 · 확정 여부(#434)를 보여 준다. 예약이 없는 가게는 바로 처리할 수 있다.
  */
 export default function StoreWithdrawalsPage() {
   const [reloadCount, setReloadCount] = useState(0);
@@ -128,7 +128,7 @@ function WithdrawalCard({ join, onDone }) {
         </div>
       </dl>
       <div>
-        <h4 className={styles.label}>달별 소개 수수료</h4>
+        <h4 className={styles.label}>남은 예약 · 달별 정산</h4>
         <WithdrawalFees storeId={join.storeId} showAll />
       </div>
       {error && (

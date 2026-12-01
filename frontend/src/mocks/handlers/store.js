@@ -47,17 +47,22 @@ let stores = [
 const WITHDRAW_REQUESTED_AT = { 4: '2026-11-27T01:00:00Z', 15: null };
 stores = stores.map((item) => (item.id in WITHDRAW_REQUESTED_AT ? { ...item, joinStatus: 'withdraw_requested', withdrawRequestedAt: WITHDRAW_REQUESTED_AT[item.id] } : item));
 
-// 미정산 = 낸 소개 수수료가 있는 달 중 확정되지 않은 달이 있는 가게(C7). 월 정산 목(settlement.js)의 확정 전 달과 맞춘 고정 값
+// 최종 탈퇴 조건(C7 후속 2 #401 · #434): ① 남은 신청 · 확정 예약 없음 ② 그 가게 예약이 있는 달 · 소개 수수료를 낸 달 정산이 모두 확정.
+// 월 정산 목(settlement.js)의 확정 전 달(2026-11)과 맞춘 고정 값. 탈퇴 신청은 언제나 받고 두 조건은 처리 때만 본다.
 const UNSETTLED_STORE_IDS = new Set(['2', '3', '4']);
-const UNSETTLED_MESSAGE = '상인회가 확정하지 않은 정산 달이 있어 탈퇴할 수 없어요.';
+const OPEN_RESERVATIONS = { 3: 2, 4: 1 };
 
-/** 달별 소개 수수료(C7 후속 #380): 수수료가 있는 달마다, 달 순. 미정산 가게는 확정 전 달(2026-11)이 있다 */
+/** 남은 예약 · 달별 소개 수수료: 예약이 있는 달 · 수수료를 낸 달마다, 달 순. 수수료가 없는 달은 fee 0. 5의 배수 가게는 예약 · 수수료가 없다 */
 function feesOf(id) {
   const n = Number(id);
-  if (n % 5 === 0) return []; // 낸 수수료가 없는 가게
-  const items = [{ month: '2026-10', fee: 1200 + n * 130, confirmed: true }];
-  if (UNSETTLED_STORE_IDS.has(id)) items.push({ month: '2026-11', fee: 900 + n * 210, confirmed: false });
-  return items;
+  const openReservationCount = OPEN_RESERVATIONS[id] ?? 0;
+  if (n % 5 === 0) return { openReservationCount, items: [] };
+  const items = [
+    { month: '2026-09', fee: 0, confirmed: true }, // 예약은 있었지만 소개 수수료가 없는 달
+    { month: '2026-10', fee: 1200 + n * 130, confirmed: true },
+  ];
+  if (UNSETTLED_STORE_IDS.has(id)) items.push({ month: '2026-11', fee: n === 4 ? 0 : 900 + n * 210, confirmed: false });
+  return { openReservationCount, items };
 }
 
 const isParticipating = (item) => item.joinStatus === 'approved' || item.joinStatus === 'withdraw_requested';
@@ -120,7 +125,9 @@ function withdrawStoreHandler(info) {
   const found = stores.find((item) => item.id === info.params.storeId && item.regionId === getMockAccount().regionId);
   if (!found) return errorResponse(404, 'not_found', '가게를 찾을 수 없어요.');
   if (found.joinStatus !== 'withdraw_requested') return errorResponse(409, 'conflict', '탈퇴 신청 상태가 아니에요.');
-  if (UNSETTLED_STORE_IDS.has(found.id)) return errorResponse(409, 'conflict', UNSETTLED_MESSAGE);
+  const { openReservationCount, items } = feesOf(found.id);
+  if (openReservationCount > 0) return errorResponse(409, 'conflict', `남은 신청 · 확정 예약이 ${openReservationCount}건 있어 탈퇴를 처리할 수 없어요.`);
+  if (items.some((item) => !item.confirmed)) return errorResponse(409, 'conflict', '정산이 확정되지 않은 달이 있어 탈퇴를 처리할 수 없어요.');
   const updated = { ...found, joinStatus: 'withdrawn' };
   stores = stores.map((item) => (item.id === found.id ? updated : item));
   return HttpResponse.json(toStoreJoin(updated));
@@ -133,7 +140,6 @@ function requestWithdrawalHandler(info) {
   if (account.role !== 'owner') return errorResponse(403, 'forbidden_role', '사장님만 할 수 있어요.');
   const found = stores.find((item) => item.id === account.storeId);
   if (!found || found.joinStatus !== 'approved') return errorResponse(409, 'conflict', found?.joinStatus === 'withdraw_requested' ? '이미 탈퇴를 신청했어요.' : '승인된 가게가 아니에요.');
-  if (UNSETTLED_STORE_IDS.has(found.id)) return errorResponse(409, 'conflict', UNSETTLED_MESSAGE);
   const updated = { ...found, joinStatus: 'withdraw_requested', withdrawRequestedAt: new Date().toISOString() };
   stores = stores.map((item) => (item.id === found.id ? updated : item));
   return HttpResponse.json(toStoreJoin(updated));
@@ -240,7 +246,7 @@ export const storeHandlers = [
     if (blocked) return blocked;
     const account = getMockAccount();
     if (account.role !== 'owner') return errorResponse(403, 'forbidden_role', '사장님만 볼 수 있어요.');
-    return HttpResponse.json({ items: feesOf(account.storeId) });
+    return HttpResponse.json(feesOf(account.storeId));
   }),
   // GET /api/v1/store-joins/{storeId}/fees (C7 후속 #380) — 상인회, 자기 권역 가게(다른 권역 404)
   http.get('/api/v1/store-joins/:storeId/fees', ({ params }) => {
@@ -248,7 +254,7 @@ export const storeHandlers = [
     if (blocked) return blocked;
     const found = stores.find((item) => item.id === params.storeId && item.regionId === getMockAccount().regionId);
     if (!found) return errorResponse(404, 'not_found', '가게를 찾을 수 없어요.');
-    return HttpResponse.json({ items: feesOf(found.id) });
+    return HttpResponse.json(feesOf(found.id));
   }),
 ];
 
