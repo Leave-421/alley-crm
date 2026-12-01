@@ -5,6 +5,7 @@ import {
   ACCEPTED_AMOUNT_MAX,
   getAssociationVisitReports,
   processVisitReportAction,
+  REASON_MAX_LENGTH,
   recordVisitReportResult,
   requestOwnerCheck,
   VISIT_REPORT_RESULT_LABELS,
@@ -34,6 +35,8 @@ const FILTERS = [
  * 금액 신고를 지금 방문 금액 그대로 인정하면 바로 처리 완료. 그 달 정산이 확정되면(monthConfirmed) 읽기 전용.
  * 인정 · 처리 대기(action_pending) 신고는 상인회가 대리 처리한다(D25 POST …/action, 인정 금액으로 금액 정정 · 늦은 방문 처리).
  * 신고 없음 · 불인정 예약에는 처리 버튼이 없다(카드 자체가 action_pending일 때만). 실패(기금 부족 등)는 카드에 남기고 다시 처리할 수 있다.
+ * 12-01 결정: 판정에 판단 근거(reason) 필수(인정 · 불인정 모두, 앞뒤 공백 뺀 1 ~ 1,000자). 화면 검사는 입력 편의용이고 서버(400 invalid)가 최종 기준.
+ * 판단 근거(associationReason)는 상인회 응답에만 있어 이 화면에서만 보인다. 라벨은 '예약 일시'(startAt) · '정산 귀속 월'(month).
  */
 export default function VisitReportsPage() {
   const [filter, setFilter] = useState(null);
@@ -79,7 +82,7 @@ export default function VisitReportsPage() {
       </header>
 
       <p className={styles.warning}>
-        신고는 그 예약 달의 월 정산을 확정하기 전에 처리해야 해요. 처리되지 않은 신고(인정 뒤 처리 대기 포함)가 있는 달은 확정할 수 없어요.{' '}
+        신고는 정산 귀속 월의 월 정산을 확정하기 전에 처리해야 해요. 처리되지 않은 신고(인정 뒤 처리 대기 포함)가 있는 달은 확정할 수 없어요.{' '}
         <Link to="/association/settlement">월 정산 ›</Link>
       </p>
 
@@ -154,22 +157,29 @@ function ReportCard({ report, onChanged }) {
   const id = useId();
   const [confirming, setConfirming] = useState(null); // 'valid' | 'invalid'
   const [amountText, setAmountText] = useState(report.visitAmount != null ? String(report.visitAmount) : '');
+  const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const label = `${report.storeName} ${report.reservationNo}`;
+  const trimmedReason = reason.trim();
   const action = report.type === 'amount' ? '금액 정정' : '늦은 방문 처리';
   const actionDone = report.type === 'amount' ? '금액 정정이' : '늦은 방문 처리가'; // 조사까지
   const amount = parseAmount(amountText);
   const sameAmount = report.type === 'amount' && amount !== null && amount === report.visitAmount;
   const readOnly = report.monthConfirmed;
 
-  function startValid() {
-    if (amount === null) {
+  /** 판정 확인 단계로: 판단 근거는 인정 · 불인정 모두 필수, 인정은 금액도 */
+  function start(kind) {
+    if (trimmedReason.length < 1 || trimmedReason.length > REASON_MAX_LENGTH) {
+      setError(`판단 근거를 1 ~ ${REASON_MAX_LENGTH.toLocaleString('ko-KR')}자로 넣어 주세요.`);
+      return;
+    }
+    if (kind === 'valid' && amount === null) {
       setError(`인정 금액을 0 ~ ${formatWon(ACCEPTED_AMOUNT_MAX)} 사이로 넣어 주세요.`);
       return;
     }
     setError(null);
-    setConfirming('valid');
+    setConfirming(kind);
   }
 
   async function run(kind) {
@@ -181,14 +191,14 @@ function ReportCard({ report, onChanged }) {
         await requestOwnerCheck(report.id);
         onChanged(`${label} 신고를 사장님에게 확인 요청했어요. 사장님에게 알림이 가요.`);
       } else if (kind === 'invalid') {
-        await recordVisitReportResult(report.id, 'invalid');
+        await recordVisitReportResult(report.id, 'invalid', undefined, trimmedReason);
         onChanged(`${label} 신고를 불인정으로 판정했어요. 금액 · 예약은 그대로예요.`);
       } else {
-        const saved = await recordVisitReportResult(report.id, 'valid', amount);
+        const saved = await recordVisitReportResult(report.id, 'valid', amount, trimmedReason);
         onChanged(
           saved.status === 'done'
             ? `${label} 신고를 지금 금액 그대로 인정했어요. 고칠 것이 없어 바로 처리 완료됐어요.`
-            : `${label} 신고를 ${formatWon(amount)}으로 인정했어요. ${actionDone} 끝나야 처리 완료되고, 그 전에는 ${formatMonth(report.month)} 정산을 확정할 수 없어요.`,
+            : `${label} 신고를 ${formatWon(amount)}으로 인정했어요. ${actionDone} 끝나야 처리 완료되고, 그 전에는 정산 귀속 월(${formatMonth(report.month)}) 정산을 확정할 수 없어요.`,
         );
       }
     } catch (caught) {
@@ -217,11 +227,11 @@ function ReportCard({ report, onChanged }) {
           <dd>{report.reservationNo}</dd>
         </div>
         <div>
-          <dt>방문 일시</dt>
+          <dt>예약 일시</dt>
           <dd>{formatDateTime(report.startAt)}</dd>
         </div>
         <div>
-          <dt>정산 달</dt>
+          <dt>정산 귀속 월</dt>
           <dd>
             {formatMonth(report.month)}
             {report.monthConfirmed ? ' · 확정됨' : ''}
@@ -247,12 +257,18 @@ function ReportCard({ report, onChanged }) {
             <dd>{report.ownerEvidence}</dd>
           </div>
         )}
+        {report.associationReason && (
+          <div>
+            <dt>판단 근거</dt>
+            <dd>{report.associationReason}</dd>
+          </div>
+        )}
       </dl>
 
       {report.status === 'action_pending' && !readOnly && <ActionPanel report={report} label={label} action={action} actionDone={actionDone} onChanged={onChanged} />}
       {report.status === 'done' && report.result === 'valid' && (
         <p className={styles.hint}>
-          {action}까지 끝났어요{report.actionCompletedAt ? `(${formatDateTime(report.actionCompletedAt)})` : ''}. {formatMonth(report.month)} 정산에 반영돼요.
+          {action}까지 끝났어요{report.actionCompletedAt ? `(${formatDateTime(report.actionCompletedAt)})` : ''}. 정산 귀속 월 {formatMonth(report.month)} 정산에 반영돼요.
         </p>
       )}
       {readOnly && <p className={styles.hint}>{formatMonth(report.month)} 정산이 확정돼 읽기 전용이에요.</p>}
@@ -278,6 +294,7 @@ function ReportCard({ report, onChanged }) {
                   ? `지금 금액 ${formatWon(amount)} 그대로 인정할까요? 고칠 것이 없어 바로 처리 완료되고, 되돌릴 수 없어요.`
                   : `${formatWon(amount)}으로 인정할까요? 인정 뒤 ${actionDone} 끝나야 처리 완료돼요. 되돌릴 수 없어요.`}
             </p>
+            <p className={styles.hint}>판단 근거: {trimmedReason}</p>
             <div className={styles.actions}>
               <Button variant="secondary" onClick={() => setConfirming(null)} disabled={busy}>
                 돌아가기
@@ -301,12 +318,27 @@ function ReportCard({ report, onChanged }) {
                   : '사장님 답변 · 근거를 보고 손님이 실제로 낸 금액을 정해요.'
               }
             />
+            <label htmlFor={`${id}-reason`} className={styles.label}>
+              판단 근거(필수)
+            </label>
+            <textarea
+              id={`${id}-reason`}
+              rows={3}
+              value={reason}
+              maxLength={REASON_MAX_LENGTH}
+              placeholder="예: 사장님이 보낸 카드 승인 내역으로 25,000원을 확인했어요."
+              aria-describedby={`${id}-reason-hint`}
+              onChange={(event) => setReason(event.target.value)}
+            />
+            <p id={`${id}-reason-hint`} className={styles.hint}>
+              {trimmedReason.length} / {REASON_MAX_LENGTH.toLocaleString('ko-KR')}자 · 인정 · 불인정 모두 적어요. 상인회 화면에서만 보이고 사장님 · 손님에게는 보이지 않아요. 손님 이름 · 연락처는 적지 마세요.
+            </p>
             <p className={styles.hint}>사장님 답변이 없어도 판정할 수 있어요. 답변이 없다고 자동으로 인정하지 않아요.</p>
             <div className={styles.actions}>
-              <Button variant="secondary" onClick={() => setConfirming('invalid')}>
+              <Button variant="secondary" onClick={() => start('invalid')}>
                 불인정
               </Button>
-              <Button onClick={startValid}>인정</Button>
+              <Button onClick={() => start('valid')}>인정</Button>
             </div>
           </div>
         ))}
@@ -315,7 +347,7 @@ function ReportCard({ report, onChanged }) {
 }
 
 /**
- * 인정된 신고 대리 처리(D25): 확인 단계 → 처리. 성공하면 처리 결과(바뀐 금액 · 수수료 차액 · 정산 달)를 알리고 목록을 다시 읽는다.
+ * 인정된 신고 대리 처리(D25): 확인 단계 → 처리. 성공하면 처리 결과(바뀐 금액 · 수수료 차액 · 정산 귀속 월)를 알리고 목록을 다시 읽는다.
  * 실패는 카드에 남긴다: 기금 부족(insufficient_balance)은 아무것도 반영되지 않아 그대로 다시 처리할 수 있고,
  * 이미 처리됐거나 상태가 바뀐 경우(conflict · not_found)는 목록을 다시 읽는다. 연타로 두 번 보내지 않는다.
  */
@@ -338,7 +370,7 @@ function ActionPanel({ report, label, action, actionDone, onChanged }) {
             : `금액 ${formatWon(result.beforeAmount)} → ${formatWon(result.afterAmount)}`
           : `방문 금액 ${formatWon(result.afterAmount)}으로 늦은 방문 처리`;
       const fee = result.feeDifference === 0 ? '수수료 차액 없음' : `수수료 차액 ${formatSignedWon(result.feeDifference)}`;
-      onChanged(`${label} 신고 처리를 마쳤어요 · ${change} · ${fee} · ${formatMonth(result.settlementMonth)} 정산에 반영돼요.`);
+      onChanged(`${label} 신고 처리를 마쳤어요 · ${change} · ${fee} · 정산 귀속 월 ${formatMonth(result.settlementMonth)} 정산에 반영돼요.`);
     } catch (caught) {
       if (caught instanceof ApiError && caught.code === 'insufficient_balance') {
         setFailure(`처리하지 못했어요. ${caught.message} 아무것도 바뀌지 않았고, 기금을 채운 뒤 다시 처리할 수 있어요.`);
@@ -368,8 +400,8 @@ function ActionPanel({ report, label, action, actionDone, onChanged }) {
         <>
           <p>
             {report.type === 'amount'
-              ? `방문 금액을 ${formatWon(report.visitAmount ?? 0)}에서 ${amount}으로 정정할까요? 원래 기록은 두고 정정 기록과 수수료 차액이 ${formatMonth(report.month)} 정산에 더해져요.`
-              : `자동 취소된 예약을 방문 금액 ${amount}으로 늦은 방문 처리할까요? ${formatMonth(report.month)} 정산에 들어가요.`}{' '}
+              ? `방문 금액을 ${formatWon(report.visitAmount ?? 0)}에서 ${amount}으로 정정할까요? 원래 기록은 두고 정정 기록과 수수료 차액이 정산 귀속 월 ${formatMonth(report.month)} 정산에 더해져요.`
+              : `자동 취소된 예약을 방문 금액 ${amount}으로 늦은 방문 처리할까요? 정산 귀속 월 ${formatMonth(report.month)} 정산에 들어가요.`}{' '}
             되돌릴 수 없어요.
           </p>
           <div className={styles.actions}>
