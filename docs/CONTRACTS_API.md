@@ -859,6 +859,7 @@ D2 ~ D18. 예약 신청 · 상태 · 승인 · 취소 · 변경 · 코스 예약
   - `invalid`: 필수 값 없음, `shareConsent`가 `true`가 아님, 비회원 `guest` 없음, 인원이 1 미만이거나 가게 한 팀 최대 인원 초과
   - `not_found`: 없는 가게 · 쿠폰 · 기준 예약(남의 것 포함)
   - `slot_unavailable`: 예약을 받을 수 없는 시각 — 지난 시각, 예약 가능 기간 밖, 영업시간 밖 · 휴무일, 슬롯이 다 참, 가게가 휴업 · 중단 · 예약 받기 멈춤
+  - `conflict`: 같은 손님(회원 = 계정, 비회원 = 전화번호)이 같은 가게 · 같은 시작 시각에 신청 · 확정 예약을 이미 갖고 있음(12-01 결정, 중복 신청 막기). 다른 시각 · 다른 손님은 자리가 있으면 된다
   - `insufficient_balance`: 회원 잔액이 예약금보다 적음(화면은 충전 안내, FR-RSV-08)
   - `conflict`: 다음 코스의 기준 예약이 취소 · 거절됨, 같은 날 기준 예약 시각과 같거나 이름, 기준 예약과 같은 가게, 정식 제안이 그 기준 예약 · 그 가게 것이 아님(D12, 기획 11-26 (2)), 쓸 수 없는 쿠폰
   - `forbidden_role` · `csrf_invalid`
@@ -1803,7 +1804,7 @@ DB가 막지 않는 것(유형별 필수 칸, 확정 뒤 변경 금지, 중단�
 
 ### 3.3 탐색 기록 · 익명 방문자 (E3 #79 · 계약 #144)
 
-> 상태: **계약.** 구현은 #79에서 한다. 지도 추천 노출 · 정식 코스 제안 기록의 엔드포인트는 3.1에 있고 여기서 다시 정의하지 않는다.
+> 상태: **계약.** 구현은 #79에서 한다. 지도 추천 노출 · 정식 코스 제안 기록의 엔드포인트는 3.1에 있고 여기서 다시 정의하지 않는다. 쿠키 없이 로그인한 회원의 탐색 연결 · 기록 순서 · 여러 탭 한계는 #329 후속(실제 연동 검증 12-01)으로 더했다.
 > 기준: 기획 저장소 `03-requirements.md` FR-CRS-07 · 11, `06-data.md` VISITOR · STORE_CLICK · COURSE_PREVIEW_EVENT, 결정 기록 11-23 (5) · 11-23 (8). 표는 D19 `visitor` · `store_click` · `course_preview_event` · `recommendation_exposure` · `course_proposal`.
 
 로그인 전 행동(가게 클릭 · 추천 노출 · 오늘의 코스)은 브라우저의 **익명 방문자 ID**로 기록하고, 같은 브라우저에서 로그인하거나 비회원 예약을 하면 그 손님에 잇는다. 다른 기기에서 한 예약은 잇지 않는다(FR-CRS-07). 모두 탐색 기록이고 소개 판정 · 수락률에 쓰지 않는다(3.1 「기록과 집계 기준」).
@@ -1816,7 +1817,7 @@ DB가 막지 않는 것(유형별 필수 칸, 확정 뒤 변경 금지, 중단�
 | 값 | 서버가 만든 UUID. `visitor.anon_id`에 저장 |
 | 수명 | 90일(`Max-Age=7776000`). 기록할 때마다 늘리지 않는다 |
 | 속성 | `Path=/` · `HttpOnly` · `SameSite=Lax`, HTTPS에서 `Secure`(세션 쿠키와 같은 설정 `SESSION_COOKIE_SECURE`) |
-| 발급 | 탐색 기록 `POST`(3.1 `POST /api/v1/recommendation-exposures`, 아래 두 엔드포인트)에서 쿠키가 없으면 그 응답에서 발급하고 새 ID로 기록한다 |
+| 발급 | 탐색 기록 `POST`(3.1 `POST /api/v1/recommendation-exposures`, 아래 두 엔드포인트, 3.11 `POST /api/v1/recommendation-feedback`)에서 쿠키가 없으면 그 응답에서 발급하고 새 ID로 기록한다. 조회(`GET`)는 발급하지 않는다. 이 요청이 로그인한 회원 손님이면 그 손님에 이어서 발급한다(아래 「방문자를 손님에 잇기」) |
 | 다시 발급 | 쿠키 값이 UUID가 아니거나 서버에 없는 ID면 없는 것으로 보고 새로 발급한다. 클라이언트가 정한 ID로 방문자를 만들지 않는다 |
 
 프론트는 이 쿠키를 읽거나 보내는 코드를 따로 두지 않는다(`HttpOnly`, 같은 출처라 브라우저가 붙인다).
@@ -1828,15 +1829,28 @@ DB가 막지 않는 것(유형별 필수 칸, 확정 뒤 변경 금지, 중단�
 | 로그인 성공 | C2 (#24) | 이 요청의 방문자를 로그인한 회원의 손님에 잇는다 |
 | 예약 신청 (회원 · 비회원) | C4 (#38) 신청 단계 20 「손님 식별」 | 손님을 정한 뒤 이 요청의 방문자를 그 손님에 잇는다 |
 | 로그아웃 | C2 (#24) | 방문자 쿠키를 지운다(`Max-Age=0`). 이후 탐색은 새 익명 방문자로 기록된다 |
+| 탐색 기록 때 새로 발급(쿠키가 없거나 서버에 없는 ID) | E3 `currentVisitorId()` | 이 요청이 로그인한 회원 손님이면 새 방문자를 그 손님에 이어(`customer_id` · `linked_at`) 만든다. 쿠키 없이 로그인한 뒤(새 브라우저 · 로그아웃 뒤 다시 로그인)의 탐색이 이 경우다. 회원은 인증된 세션에서만 정하고 요청 값으로 받지 않는다 |
 
 - C 쪽 호출 세 곳(로그인 · 신청 단계 20 · 로그아웃)은 **반영됨**(#307). 로그인은 회원(손님) 계정일 때만 잇는다(사장님 · 상인회는 손님이 없다).
+- **비회원 제한 세션 · 사장님 · 상인회 · 로그인 안 함**은 새로 발급할 때 잇지 않는다. 비회원은 예약 신청(단계 20) 때만 그 예약의 손님에 잇는다. 비회원 조회(`POST /guest/lookup`)는 잇지도 쿠키를 지우지도 않는다.
+- 이미 있는 방문자의 연결은 탐색 기록에서 바꾸지 않는다(로그인 · 신청 단계 20만 바꾼다).
 - E3가 `com.alleycrm.recommend.visitor.VisitorService`를 제공한다. 부르는 쪽은 손님 ID만 넘긴다: `linkCurrentBrowser(long customerId)`, `forgetCurrentBrowser()`. 쿠키를 읽고 쓰는 일은 E3가 현재 요청 · 응답에서 한다. 그래서 D2 신청 컨텍스트에 칸을 더하지 않는다.
 - 잇는 규칙:
-  - 쿠키가 없거나 서버에 없는 ID면 아무것도 하지 않는다(이을 탐색 기록이 없다).
+  - 쿠키가 없거나 서버에 없는 ID면 아무것도 하지 않는다(이을 탐색 기록이 없다). 로그인 뒤 첫 탐색 기록이 그 회원에 이어 발급한다(위 표).
   - 아직 손님이 없는 방문자면 `customer_id` · `linked_at`을 채운다. 이미 같은 손님이면 그대로 둔다.
   - **다른 손님에 이미 이어진 방문자면** 기존 연결은 바꾸지 않고, 이 브라우저에 새 방문자 ID를 발급해 새 손님에 잇는다. 지난 탐색 기록이 다른 손님 것으로 옮겨 가지 않게 한다(같은 브라우저를 여러 사람이 쓰는 경우).
 - 한 손님에 방문자가 여럿일 수 있다(브라우저 · 기기마다). 다른 기기의 방문자는 그 기기에서 로그인하거나 예약하기 전까지 잇지 않는다(FR-CRS-07 #3).
 - 예약 신청이 실패해 롤백되면 연결도 남지 않는다(같은 트랜잭션). 새로 발급한 쿠키는 응답에 실려도 서버에 없는 ID라 다음 요청에서 다시 발급된다.
+- 같은 브라우저에서 손님이 바뀌어도 기록이 섞이지 않는다: 회원 A의 방문자 · 기록은 A에 그대로 남고, 로그아웃(쿠키 삭제) 뒤 생긴 익명 방문자는 다음에 로그인한 회원 B에 이어진다. 쿠키 없이 로그인한 B의 탐색은 B의 새 방문자다.
+
+#### 기록 순서 · 요청자 변경 (프론트 공통 큐, #395)
+
+쿠키가 없는 상태에서 탐색 기록이 동시에 여러 개 나가면 응답마다 새 방문자가 생긴다(서버는 막지 않는다). 그래서 프론트는 `frontend/src/api/browsing.js` 공통 큐로 보낸다.
+
+- 탐색 기록(가게 클릭 · 오늘의 코스 노출 · 클릭 · 지도 추천 노출 · 거절 · 리롤)은 **탭 하나 안에서 한 줄로 차례로** 보낸다. 앞 요청의 응답 처리가 끝나야(쿠키가 반영돼야) 다음 요청을 보낸다. 정식 코스 제안 기록(`POST /course-proposals`)은 방문자가 아니라 손님으로 기록하므로 이 줄에 서지 않는다.
+- **실패한 요청**은 뒤 요청을 막지 않는다. 실패한 기록은 다시 보내지 않으며 남지 않는다. 첫 기록이 실패해 쿠키를 받지 못했으면 다음 기록의 응답에서 받는다(방문자는 1명). 지도 추천 노출 기록이 실패하면 그 묶음의 노출 ID가 없어 그 묶음의 거절 · 리롤 기록도 보내지 않는다.
+- **로그인 · 로그아웃 · 비회원 조회**는 같은 줄에 선다. 이미 보내고 있던 기록 1건은 이전 손님으로 끝나고, 그 뒤에 줄 서 있던 기록은 보내지 않고 버린다. 이 요청이 끝난 뒤의 기록부터 새 손님으로 보낸다.
+- **여러 탭의 한계**: 줄은 탭마다 따로다. 같은 브라우저의 여러 탭이 쿠키 없이 **같은 순간에** 첫 기록을 보내면 탭마다 방문자가 생길 수 있다(**방문자가 하나라는 것을 보장하지 않는다**). 브라우저에는 마지막에 받은 쿠키만 남아, 로그인 · 예약 때는 그 방문자만 이어지고 다른 탭의 방문자 기록은 익명으로 남는다. 탐색 기록이라 소개 판정 · 수락률에는 영향이 없다.
 
 ### `POST /api/v1/store-clicks` — 가게 클릭 기록
 
@@ -1895,7 +1909,7 @@ DB가 막지 않는 것(유형별 필수 칸, 확정 뒤 변경 금지, 중단�
 
 ### 3.4 쿠폰 상세 · 다운로드 (E12 #25 · 계약 #154)
 
-> 상태: **계약.** 구현은 #25에서, 동시 요청 검증은 E9(#106)에서 한다. 프론트 목(A6 #26)은 이 절을 따른다. 추천 없이 받기(일반 발급)는 E21(#330, 11-29)에서 더했다. 요청을 `storeId`로 통일하고 쿠폰의 추천 출처 기록을 멈춘 것은 E23(#361)이다.
+> 상태: **계약.** 구현은 #25에서, 동시 요청 검증은 E9(#106)에서 한다. 프론트 목(A6 #26)은 이 절을 따른다. 추천 없이 받기(일반 발급)는 E21(#330, 11-29)에서 더했다. 요청을 `storeId`로 통일하고 쿠폰의 추천 출처 기록을 멈춘 것은 E23(#361)이다. 회원 본인의 쿠폰 전체 목록(`GET /api/v1/coupons/mine`)은 E24(#403)에서 더했다.
 > 기준: 기획 저장소 `05-policy.md` 「추천 쿠폰」 「발급 제한」, `03-requirements.md` FR-CPN-02 · 03 · 04 · 10, `06-data.md` COUPON, 결정 기록 11-25(30일 제한은 행사 단위) · 11-29(가게 쿠폰 발급 대상 확대). 표는 `coupon` · `coupon_policy`(D #134). 행사는 3.2, 추천 노출은 3.1 · 3.3.
 
 쿠폰은 **로그인한 회원만** 받는다. 추천을 받았는지와 상관없이 추천 카드나 일반 가게 화면의 '쿠폰 다운로드'를 누를 때만 발급하고, 가게 클릭 · 추천 노출로는 발급하지 않는다(FR-CPN-03, 11-29). 다운로드는 **대상 가게 ID만** 받는다. 받을 수 있는지는 로그인한 손님 계정과 발급 조건만으로 정하고, **쿠폰에 추천 출처(추천 기준 가게 · 노출)를 남기지 않는다**(E23 #361). 추천 노출 기록을 읽지도 새로 만들지도 않으며, 다운로드 · 적용은 소개 · 수수료를 만들지 않는다.
@@ -2000,6 +2014,110 @@ DB가 막지 않는 것(유형별 필수 칸, 확정 뒤 변경 금지, 중단�
 - 한 트랜잭션에서 **발급 수 조건부 UPDATE를 먼저** 한다(3.2 「다른 이슈가 쓰는 규칙」): `UPDATE coupon_policy SET issued_count = issued_count + 1 WHERE id = ? AND stopped_at IS NULL AND issued_count < total_quantity`. 바뀐 행이 0이면 `409`. 이 UPDATE가 행사 행을 잠가, 같은 행사의 다운로드가 커밋까지 한 줄로 선다.
 - 그다음 회원별 조건(30일 · 미사용 적용)을 **잠그는 읽기**로 확인한다. 걸리면 예외로 트랜잭션 전체(발급 수 포함)를 되돌린다.
 - 그래서 같은 회원의 동시 요청도, 총수량을 넘는 동시 요청도 1건만 발급된다(NFR-09). 검증 테스트는 E9(#106).
+
+### `GET /api/v1/coupons/mine` — 회원 쿠폰 목록 (E24 #403, A17 G-10 · A26 G-16)
+
+회원 본인의 쿠폰을 상태와 상관없이 모아 준다. 가게 쿠폰과 상인회 쿠폰을 같은 목록에 담는다. 기록하지 않는 조회이고 쿠폰 저장값을 바꾸지 않는다.
+
+- 역할: **회원 손님만**. 비로그인 `401 unauthorized`, 사장님 · 상인회 · 비회원 제한 세션 `403 forbidden_role`. 손님은 세션 계정에서만 정하고 요청에서 받지 않는다(다른 회원 쿠폰은 나오지 않는다).
+- 쿼리(선택, 쉼표로 여러 값):
+  - `status`: `CONTRACTS.md` 「3」 `coupon.status` 5개 중. **아래 화면 기준 상태로 거른다.**
+  - `issuerKind`: `store` · `association`.
+  - 모르는 값이나 빈 값(`status=` · `status=used,`)이면 `400 invalid`. 페이지는 없다(회원 한 명의 쿠폰 수).
+- 응답 `200`(`Cache-Control: no-store`):
+
+  ```json
+  {
+    "serverTime": "2026-11-30T03:00:00.338511Z",
+    "items": [
+      {
+        "couponId": "640",
+        "issuerKind": "association",
+        "eventId": null,
+        "associationCouponEventId": "3",
+        "storeId": null,
+        "store": null,
+        "associationEvent": { "id": "3", "title": "연말 골목 쿠폰", "validStartAt": "2026-12-01T00:00:00Z", "validEndAt": "2026-12-31T15:00:00Z" },
+        "status": "downloaded",
+        "benefitType": "percent_discount",
+        "discountAmount": null,
+        "discountPercent": 10,
+        "maxDiscountAmount": 5000,
+        "serviceName": null,
+        "conditions": null,
+        "downloadedAt": "2026-11-29T03:00:00Z",
+        "expiresAt": "2026-12-31T15:00:00Z",
+        "usedAt": null,
+        "discountApplied": null,
+        "reservation": null
+      },
+      {
+        "couponId": "501",
+        "issuerKind": "store",
+        "eventId": "12",
+        "associationCouponEventId": null,
+        "storeId": "7",
+        "store": { "id": "7", "name": "구름 디저트", "joinStatus": "approved" },
+        "associationEvent": null,
+        "status": "used",
+        "benefitType": "fixed_discount",
+        "discountAmount": 3000,
+        "discountPercent": null,
+        "maxDiscountAmount": null,
+        "serviceName": null,
+        "conditions": "2인 이상",
+        "downloadedAt": "2026-11-10T03:00:00Z",
+        "expiresAt": "2026-11-17T03:00:00Z",
+        "usedAt": "2026-11-16T10:35:00Z",
+        "discountApplied": 3000,
+        "reservation": {
+          "id": "88", "reservationNo": "R1A2B3C4", "storeId": "7", "startAt": "2026-11-16T09:00:00Z",
+          "status": "visited", "requestedAt": "2026-11-15T03:00:00Z", "canceledAt": null, "visitedAt": "2026-11-16T10:30:00Z"
+        }
+      }
+    ],
+    "stores": [
+      { "storeId": "7", "downloadStatus": "waiting", "nextDownloadableAt": "2026-12-10T03:00:00Z" }
+    ]
+  }
+  ```
+
+  | 필드 | 타입 | `null`일 때 | 뜻 |
+  | --- | --- | --- | --- |
+  | `serverTime` | Instant | 없음 | 이 응답의 기준 시각(서버 시계, 시연 시계 포함). 한 요청 안에서 한 번 읽어 `status` · `stores` 판단에 같이 쓴다. 남은 기간 = `expiresAt − serverTime` |
+  | `items[]` | 배열 | — | 본인 쿠폰(필터 뒤). `downloadedAt` 늦은 것부터, 같으면 `couponId` 큰 것부터 |
+  | `couponId` · `issuerKind` · `eventId` · `associationCouponEventId` · `storeId` · 혜택 칸(`benefitType` ~ `conditions`) · `downloadedAt` · `expiresAt` | — | 3.4 Coupon · 3.10과 같음 | 3.4 `Coupon`과 같은 뜻. 상인회 쿠폰은 `eventId` · `storeId` · `serviceName` · `conditions`가 `null` |
+  | `store` | 객체 | 상인회 쿠폰 | 대상 가게 `id` · `name` · `joinStatus`(`CONTRACTS.md` 「3」 `store.joinStatus`). **탈퇴 · 탈퇴 신청 중 가게도 준다** |
+  | `associationEvent` | 객체 | 가게 쿠폰 | 상인회 행사 `id` · `title` · `validStartAt` · `validEndAt`. 쓸 수 있는 가게는 3.9 행사 카드의 `stores` |
+  | `status` | enum | 없음 | **화면 기준 상태**(아래 「상태」) |
+  | `usedAt` | Instant | `used`가 아님 | 사장님 사용 확인 시각(저장값). 예약 응답 `coupon.usedAt`(3.6 S-1)과 같은 값 |
+  | `discountApplied` | int | 방문 처리 전 · 할인 없음 | 방문 처리 때 실제로 깎은 금액(원, 저장값, 3.6 「방문 할인」) |
+  | `reservation` | 객체 | 예약에 이어진 적 없음 | 쿠폰이 이어진 **본인** 예약의 저장값(다른 손님 예약은 붙이지 않는다): `id` · `reservationNo` · `storeId` · `startAt` · `status` · `requestedAt` · `canceledAt` · `visitedAt` |
+  | `stores[]` | 배열 | — | 가게 쿠폰이 하나라도 있는 가게마다(**필터와 상관없음**, 가게 ID 순) 지금 그 가게 쿠폰을 받을 수 있는지. `downloadStatus` · `nextDownloadableAt`은 3.4 쿠폰 상세와 같은 뜻 · 같은 계산 |
+
+- **상태**: 저장값(`coupon.status`)을 그대로 주되, 저장값이 `downloaded`이고 `serverTime ≥ expiresAt`이면 `expired`로 준다.
+  - 3.5 사용 가능 목록 · 3.4 `myCoupons`가 기한으로 거르는 것, 만료 작업(`expiresAt ≤ 지금`을 만료)과 같은 경계다. 그래서 만료 작업 전후 응답이 같다.
+  - 이 조회는 저장값을 바꾸지 않는다(만료 작업이 바꾼다).
+  - `applied`는 기한이 지나도 `applied`다(FR-CPN-05 #3). `used` · `expired` · `apply_canceled`는 저장값 그대로다.
+  - `status` 필터도 이 화면 기준 상태로 건다: `status=expired`면 기한이 지난 `downloaded`도 나오고, `status=downloaded`면 기한이 남은 것만 나온다.
+- **다시 받기(`stores[]`)**: 3.4 `GET /coupon-offers/{storeId}`와 같은 순서로 판단한다.
+  - `unavailable`: 손님에게 보이지 않는 가게(탈퇴 등. 3.4 쿠폰 상세는 이 가게를 `404`로 답한다) · 진행 중 행사 없음 · 수량 끝 · 영업 중 아님(휴업 · 운영 중단) · 탈퇴 신청 중.
+  - 그 밖은 그 행사에서 이 회원이 받은 쿠폰 **전부**(목록 필터와 상관없음, 영업 상태가 바뀐 뒤 받은 것만)로 판단한다: 같은 행사의 미사용 적용 → `applied_unused`, 가장 최근 다운로드 + 30 × 24시간 전 → `waiting` + `nextDownloadableAt`, 아니면 `available`.
+  - 행사가 바뀌면 이전 행사 쿠폰과 상관없이 새 행사로 판단한다(행사 단위 제한).
+  - 상인회 쿠폰은 넣지 않는다. 행사당 한 사람 1장이고, 받을 수 있는지는 3.9 행사 카드가 답한다.
+- **활동 기록(A26)에 쓸 수 있는 시각**:
+
+  | 활동 | 시각 | 언제 보이나 |
+  | --- | --- | --- |
+  | 받음 | `downloadedAt` | 모든 쿠폰 |
+  | 처음 적용 | `reservation.requestedAt` | 쿠폰이 예약에 이어진 적 있을 때(`applied` · `used` · 예약에서 적용 취소된 `apply_canceled`). 적용은 예약 신청 단계 90 한 곳에서 예약 저장과 같은 트랜잭션으로만 일어나고, `requested_at`은 예약을 만들 때만 정해진다 |
+  | 사용 | `usedAt` | `used` |
+  | 방문 할인 | `reservation.visitedAt` · `discountApplied` | 방문 처리된 예약 |
+  | 만료 | `expiresAt` | **`status`가 `expired`일 때만**(저장값 `expired`이거나 기한이 지난 `downloaded`). `applied` · `used`의 `expiresAt`은 만료 활동이 아니다. 실제 만료 처리 시각은 저장하지 않는다 |
+  | 적용 취소 · 늦은 방문 복원 | **주지 않음** | 쿠폰에 그 시각 · 이력이 저장되지 않는다. 적용 취소 사유도 예약 취소 · 거절 · 자동 취소와 가게 휴업 · 운영 중단 · 탈퇴로 나뉜다. `reservation.canceledAt`은 예약 취소 시각일 뿐 쿠폰 적용 취소 시각이 아니다 |
+
+- 행사가 끝났거나 중단됐어도, 가게가 탈퇴했어도 본인 쿠폰은 그대로 나온다.
+- 구현: 조회 전용 트랜잭션. 쿠폰 · 가게 행사 · 상인회 행사 · 가게 · 예약 · 진행 중 행사 · 지난 다운로드를 각각 한 번씩 읽어, 쿠폰 수가 늘어도 쿼리 수가 같다.
 
 #### 정책에 따라 정한 것 (3.4)
 

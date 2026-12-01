@@ -48,6 +48,16 @@ public class StoreSlotReader {
         return n == null ? 0 : n;
     }
 
+    /** 같은 손님이 이 가게 · 이 시작 시각에 신청 · 확정 예약을 이미 갖고 있는지(12-01 결정, 중복 신청 막기) */
+    public boolean hasActiveOf(long storeId, long customerId, Instant startAt) {
+        Integer n = jdbc.queryForObject("""
+                SELECT COUNT(*) FROM reservation
+                WHERE store_id = ? AND customer_id = ? AND start_at = ? AND status IN (?, ?)
+                """, Integer.class, storeId, customerId, utc(startAt), ReservationStatus.REQUESTED,
+                ReservationStatus.CONFIRMED);
+        return n != null && n > 0;
+    }
+
     /** [from, to) 구간의 시작 시각별 신청 · 확정 예약 수 */
     public Map<Instant, Integer> takenBetween(long storeId, Instant from, Instant to) {
         Map<Instant, Integer> counts = new HashMap<>();

@@ -9,7 +9,7 @@ import styles from './HomePage.module.css';
 // 바로 가기(G-14 「이동」): 내 예약 → G-04, 내 쿠폰 → G-10 쿠폰함
 const SHORTCUTS = Object.freeze([
   { to: '/reservations', label: '내 예약' },
-  { to: '/my', label: '내 쿠폰' },
+  { to: '/my/coupons', label: '내 쿠폰' },
 ]);
 
 /**

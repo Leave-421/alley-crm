@@ -16,6 +16,9 @@ import org.springframework.data.repository.query.Param;
 
 public interface CouponRepository extends JpaRepository<Coupon, Long> {
 
+    /** 회원의 쿠폰 전부(회원 쿠폰 목록, E24). 받은 시각이 늦은 것부터, 같으면 ID가 큰 것부터. 잠그지 않는다. */
+    List<Coupon> findByCustomerIdOrderByDownloadedAtDescIdDesc(Long customerId);
+
     /** 회원이 가진 한 가게의 쿠폰. 회원 조건을 함께 건다(다른 회원 쿠폰은 찾지 못한다). */
     List<Coupon> findByCustomerIdAndTargetStoreIdAndStatusInOrderByDownloadedAtDesc(
             Long customerId, Long targetStoreId, Collection<CouponStatus> statuses);
