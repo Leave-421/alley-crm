@@ -43,6 +43,8 @@ class VisitReportApiTest {
     /** 2026-11-20 19:00 KST — 11월 예약 */
     static final String REASON = "사장님 카드 승인 내역과 신고 내용을 비교했습니다.";
     static final Instant NOVEMBER_VISIT = Instant.parse("2026-11-20T10:00:00Z");
+    /** 2026-11-30 23:00 Asia/Seoul: 시작은 11월, 2시간 뒤 방문 처리하면 12월 */
+    static final Instant MONTH_BOUNDARY = Instant.parse("2026-11-30T14:00:00Z");
     static final String MEMBER_NAME = "신고회원이름";
 
     @Autowired
@@ -405,6 +407,58 @@ class VisitReportApiTest {
     }
 
     @Test
+    void FR_STL_05_14_월_경계_일반_방문은_방문_처리_달로_신고를_받고_그_달_확정을_막는다() throws Exception {
+        // 11-30 23:00 시작 · 12-01 01:00 방문 처리(Asia/Seoul) → 귀속 월 12월(방문 처리 때 저장, D #427)
+        long boundary = reservation("visited", null, 30000, MONTH_BOUNDARY);
+        jdbc.update("UPDATE reservation SET visited_at = ?, settlement_month = '2026-12' WHERE id = ?",
+                utc(MONTH_BOUNDARY.plusSeconds(7200)), boundary);
+        jdbc.update("INSERT INTO settlement (region_id, month, status, confirmed_at) VALUES (?, '2026-11', 'confirmed', ?)",
+                regionId, utc(NOW));
+
+        // 11월이 확정됐어도 12월이 열려 있으면 받는다
+        report(login(memberLogin), boundary, Map.of("type", "amount")).andExpect(status().isCreated());
+        mvc.perform(get("/api/v1/association/visit-reports").session(login(associationLogin)))
+                .andExpect(jsonPath("$.items[0].reservationId").value(String.valueOf(boundary)))
+                .andExpect(jsonPath("$.items[0].month").value("2026-12"))
+                .andExpect(jsonPath("$.items[0].monthConfirmed").value(false));
+        // 끝나지 않은 신고는 11월이 아니라 12월 확정을 막는다(정산 확정 쪽 계산, D)
+        mvc.perform(get("/api/v1/association/settlements/2026-12").session(login(associationLogin)))
+                .andExpect(jsonPath("$.unprocessedReportCount").value(1));
+
+        jdbc.update("INSERT INTO settlement (region_id, month, status, confirmed_at) VALUES (?, '2026-12', 'confirmed', ?)",
+                regionId, utc(NOW));
+        mvc.perform(get("/api/v1/visit-reports/mine").session(login(memberLogin)))
+                .andExpect(jsonPath("$.items[0].monthConfirmed").value(true));
+    }
+
+    @Test
+    void FR_STL_05_16_월_경계_미방문_자동_취소는_예약_시작_달로_신고를_받는다() throws Exception {
+        // 11-30 23:00 시작, 방문 처리 없이 자동 취소 → 귀속 월 11월(예약 시작 달)
+        long first = reservation("canceled", "auto_canceled", null, MONTH_BOUNDARY);
+        long second = reservation("canceled", "auto_canceled", null, MONTH_BOUNDARY);
+
+        report(login(memberLogin), first, Map.of("type", "not_processed")).andExpect(status().isCreated());
+        mvc.perform(get("/api/v1/association/visit-reports").session(login(associationLogin)))
+                .andExpect(jsonPath("$.items[0].reservationId").value(String.valueOf(first)))
+                .andExpect(jsonPath("$.items[0].month").value("2026-11"));
+
+        // 11월이 확정되면 12월이 열려 있어도 받지 않는다
+        jdbc.update("INSERT INTO settlement (region_id, month, status, confirmed_at) VALUES (?, '2026-11', 'confirmed', ?)",
+                regionId, utc(NOW));
+        report(login(memberLogin), second, Map.of("type", "not_processed")).andExpect(status().isConflict());
+    }
+
+    @Test
+    void FR_STL_09_15_휴업_자동_취소_가게_측_취소_예약은_미처리_신고를_받지_않는다() throws Exception {
+        // 휴업 중 자동 취소는 가게 측 취소(store_rejected, D #423)로 남고 예약금을 전액 돌려준다
+        long closed = reservation("canceled", "store_rejected", null);
+        report(login(memberLogin), closed, Map.of("type", "not_processed")).andExpect(status().isConflict());
+        assertThat(count()).isZero();
+        assertThat(jdbc.queryForObject("SELECT status FROM reservation WHERE id = ?", String.class, closed))
+                .isEqualTo("canceled");
+    }
+
+    @Test
     void 역할_로그인_입력_검사() throws Exception {
         mvc.perform(post("/api/v1/reservations/{id}/visit-reports", visited).with(TestCsrf.csrf(mvc))
                         .contentType(MediaType.APPLICATION_JSON).content("{\"type\":\"amount\"}"))
@@ -438,12 +492,16 @@ class VisitReportApiTest {
     }
 
     private long reservation(String status, String cancelReason, Integer visitAmount) {
+        return reservation(status, cancelReason, visitAmount, NOVEMBER_VISIT);
+    }
+
+    private long reservation(String status, String cancelReason, Integer visitAmount, Instant startAt) {
         jdbc.update("""
                 INSERT INTO reservation (reservation_no, store_id, customer_id, start_at, party_size, status, cancel_reason,
                                          requested_at, visit_amount)
                 VALUES (?, ?, ?, ?, 2, ?, ?, ?, ?)
-                """, "V" + System.nanoTime() % 1_000_000_000L, storeId, customerId, utc(NOVEMBER_VISIT), status, cancelReason,
-                utc(NOVEMBER_VISIT.minusSeconds(86_400)), visitAmount);
+                """, "V" + System.nanoTime() % 1_000_000_000L, storeId, customerId, utc(startAt), status, cancelReason,
+                utc(startAt.minusSeconds(86_400)), visitAmount);
         return jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
     }
 

@@ -8,13 +8,12 @@ import com.alleycrm.common.error.ErrorCode;
 import com.alleycrm.customer.CustomerService;
 import com.alleycrm.reservation.CancelReason;
 import com.alleycrm.reservation.ReservationStatus;
+import com.alleycrm.reservation.SettlementMonth;
 import com.alleycrm.settlement.SettlementLock;
 import com.alleycrm.store.StoreService;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDateTime;
-import java.time.YearMonth;
-import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
@@ -37,8 +36,6 @@ public class VisitReportService {
 
     /** 판단 근거 최대 길이(UTF-16 단위, DB 칸과 같다) */
     static final int MAX_REASON = 1000;
-
-    static final ZoneId SERVICE_ZONE = ZoneId.of("Asia/Seoul");
 
     private final VisitReportRepository reports;
     private final CustomerService customers;
@@ -77,7 +74,7 @@ public class VisitReportService {
         settlementLock.lockRegion(regions.get(0));
         // 같은 예약에 동시에 신고해도 한 건만 남도록 예약 행을 잠근다
         List<Map<String, Object>> rows = jdbc.queryForList("""
-                SELECT r.customer_id, r.status, r.cancel_reason, r.start_at, s.region_id
+                SELECT r.customer_id, r.status, r.cancel_reason, r.start_at, r.settlement_month, s.region_id
                 FROM reservation r JOIN store s ON s.id = r.store_id
                 WHERE r.id = ? FOR UPDATE
                 """, reservationId);
@@ -92,7 +89,9 @@ public class VisitReportService {
             throw new ApiException(ErrorCode.CONFLICT, VisitReport.TYPE_AMOUNT.equals(type)
                     ? "방문 처리된 예약만 금액을 신고할 수 있습니다." : "자동 취소된 예약만 '방문했어요'를 신고할 수 있습니다.");
         }
-        if (settlementLock.isConfirmed(((Number) r.get("region_id")).longValue(), month((LocalDateTime) r.get("start_at")))) {
+        String month = SettlementMonth.of((String) r.get("settlement_month"),
+                ((LocalDateTime) r.get("start_at")).toInstant(ZoneOffset.UTC));
+        if (settlementLock.isConfirmed(((Number) r.get("region_id")).longValue(), month)) {
             throw new ApiException(ErrorCode.CONFLICT, "그 달 정산이 확정돼 신고를 받을 수 없습니다.");
         }
         if (reports.existsByReservationIdAndType(reservationId, type)) {
@@ -285,18 +284,17 @@ public class VisitReportService {
             FROM visit_report v
             JOIN reservation r ON r.id = v.reservation_id JOIN store s ON s.id = r.store_id
             """;
-    /** 그 달(예약 시작 달, 운영 시간대 Asia/Seoul = UTC+9, 서머타임 없음) 권역 정산이 확정됐는지 */
+    /** 그 예약의 귀속 월(SettlementMonth, 12-01) 권역 정산이 확정됐는지 */
     private static final String MONTH_CONFIRMED = """
                    EXISTS (SELECT 1 FROM settlement st
                            WHERE st.region_id = s.region_id AND st.status = 'confirmed'
-                             AND st.month = DATE_FORMAT(DATE_ADD(r.start_at, INTERVAL 9 HOUR), '%Y-%m')) AS month_confirmed
-            """;
+                             AND st.month =\s""" + SettlementMonth.SQL + ") AS month_confirmed\n";
     private static final String DETAIL_SELECT = """
             SELECT v.id, v.type, v.status, v.result, v.accepted_amount, v.association_reason,
                    v.owner_reply, v.owner_evidence, v.owner_replied_at,
                    v.created_at, v.handled_at, v.action_completed_at, s.id AS store_id, s.name AS store_name,
                    r.id AS reservation_id, r.reservation_no, r.start_at,
-            """ + CurrentVisitAmount.SQL + " AS visit_amount,\n" + MONTH_CONFIRMED;
+            """ + SettlementMonth.SQL + " AS month,\n" + CurrentVisitAmount.SQL + " AS visit_amount,\n" + MONTH_CONFIRMED;
 
     private static RowMapper<VisitReportResponses.Detail> detailMapper() {
         return (rs, i) -> {
@@ -305,7 +303,7 @@ public class VisitReportService {
                     String.valueOf(rs.getLong("id")), rs.getString("type"), rs.getString("status"), rs.getString("result"),
                     String.valueOf(rs.getLong("store_id")), rs.getString("store_name"),
                     String.valueOf(rs.getLong("reservation_id")), rs.getString("reservation_no"),
-                    instant(startAt), month(startAt), rs.getBoolean("month_confirmed"),
+                    instant(startAt), rs.getString("month"), rs.getBoolean("month_confirmed"),
                     rs.getObject("visit_amount", Integer.class), (Integer) rs.getObject("accepted_amount"),
                     rs.getString("owner_reply"), rs.getString("owner_evidence"),
                     instant(rs.getObject("owner_replied_at", LocalDateTime.class)),
@@ -319,11 +317,6 @@ public class VisitReportService {
     private static RowMapper<VisitReportResponses.AssociationDetail> associationMapper() {
         RowMapper<VisitReportResponses.Detail> detail = detailMapper();
         return (rs, i) -> new VisitReportResponses.AssociationDetail(detail.mapRow(rs, i), rs.getString("association_reason"));
-    }
-
-    /** 정산 달 = 예약 시작 달(운영 시간대), 월 정산(D17)과 같은 기준. DB 시각은 UTC 벽시계 */
-    static String month(LocalDateTime startAtUtc) {
-        return YearMonth.from(startAtUtc.toInstant(ZoneOffset.UTC).atZone(SERVICE_ZONE)).toString();
     }
 
     private static Instant instant(LocalDateTime utc) {
