@@ -4,7 +4,6 @@ import com.alleycrm.account.AccountPrincipal;
 import com.alleycrm.common.error.ApiException;
 import com.alleycrm.common.error.ErrorCode;
 import jakarta.validation.Valid;
-import java.util.List;
 import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -30,13 +29,12 @@ class VisitReportController {
     @ResponseStatus(HttpStatus.CREATED)
     VisitReportResponses.Mine create(@AuthenticationPrincipal AccountPrincipal me, @PathVariable long reservationId,
                                      @Valid @RequestBody VisitReportRequests.Create body) {
-        return VisitReportResponses.Mine.of(service.create(me, reservationId, body.type(), body.claimedAmount()));
+        return VisitReportResponses.Mine.created(service.create(me, reservationId, body.type()));
     }
 
     @GetMapping("/api/v1/visit-reports/mine")
     Map<String, Object> mine(@AuthenticationPrincipal AccountPrincipal me) {
-        List<VisitReportResponses.Mine> items = service.mine(me).stream().map(VisitReportResponses.Mine::of).toList();
-        return Map.of("items", items);
+        return Map.of("items", service.mine(me));
     }
 
     @GetMapping("/api/v1/association/visit-reports")
@@ -60,7 +58,7 @@ class VisitReportController {
     @PostMapping("/api/v1/association/visit-reports/{reportId}/result")
     VisitReportResponses.Detail recordResult(@AuthenticationPrincipal AccountPrincipal me, @PathVariable long reportId,
                                              @Valid @RequestBody VisitReportRequests.Result body) {
-        service.recordResult(me, reportId, body.result());
+        service.recordResult(me, reportId, body.result(), body.acceptedAmount());
         return service.associationDetail(me, reportId);
     }
 
@@ -75,7 +73,7 @@ class VisitReportController {
     @PostMapping("/api/v1/owner/visit-reports/{reportId}/reply")
     VisitReportResponses.Detail reply(@AuthenticationPrincipal AccountPrincipal me, @PathVariable long reportId,
                                       @Valid @RequestBody VisitReportRequests.Reply body) {
-        service.reply(me, reportId, body.reply());
+        service.reply(me, reportId, body.reply(), body.evidence());
         return service.ownerDetail(me, reportId);
     }
 

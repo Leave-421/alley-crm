@@ -10,18 +10,17 @@ import jakarta.validation.constraints.Size;
 /** 신고 API 요청 본문들 */
 final class VisitReportRequests {
 
-    /** 회원 신고. claimedAmount는 금액 신고에서만 쓰고 선택이다 */
-    record Create(
-            @NotNull @Pattern(regexp = VisitReport.TYPES) String type,
-            @Min(0) @Max(10_000_000) Integer claimedAmount) {
+    /** 회원 신고. 손님은 금액을 적지 않는다(11-29). 예전 claimedAmount 칸이 와도 읽지 않는다 */
+    record Create(@NotNull @Pattern(regexp = VisitReport.TYPES) String type) {
     }
 
-    /** 상인회 결과 기록 */
-    record Result(@NotNull @Pattern(regexp = VisitReport.RESULTS) String result) {
+    /** 상인회 판정. 인정이면 인정 금액 필수, 불인정이면 없어야 한다(서비스에서 확인) */
+    record Result(@NotNull @Pattern(regexp = VisitReport.RESULTS) String result,
+                  @Min(0) @Max(10_000_000) Integer acceptedAmount) {
     }
 
-    /** 사장님 답변 */
-    record Reply(@NotBlank @Size(max = 200) String reply) {
+    /** 사장님 답변과 확인 근거(텍스트, 생략 가능) */
+    record Reply(@NotBlank @Size(max = 200) String reply, @Size(max = 1000) String evidence) {
     }
 
     private VisitReportRequests() {

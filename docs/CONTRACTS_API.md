@@ -401,50 +401,62 @@ C2 ~ C21. 로그인 · 회원가입 · 역할 · 비회원 조회, 가게 가입
 - **트랜잭션 커밋 뒤에 만든다.** 기능 쪽은 이벤트를 내보내고, C14가 `@TransactionalEventListener`(커밋 뒤)로 받아 알림을 만든다. 롤백된 일에는 알림이 남지 않는다.
 - 생성 시각은 서버 시계(D18)를 따른다.
 
-### 방문 신고 (C23)
+### 방문 신고 (C23 · C24)
 
-회원의 '금액이 달라요'(금액 신고)와 '방문했어요'(미처리 신고)를 받아, 상인회가 사장님에게 확인을 요청하고 결과를 기록한다(FR-STL-08, 05-policy 「방문 금액 확인 · 신고」). 표는 `visit_report`, 값은 `CONTRACTS.md` 「3」 `visitReport.*`. 결과가 '맞음'인 뒤의 금액 정정 · 늦은 방문 처리는 D22 · D23이 한다.
+회원의 '금액이 달라요'(금액 신고)와 '방문했어요'(미처리 신고)를 받아, 상인회가 사장님에게 확인을 요청하고, 사장님 답변 · 근거를 보고 인정 여부와 인정 금액을 판정한다(FR-STL-08, 05-policy 「방문 금액 확인 · 신고」). 인정된 신고의 금액 정정 · 늦은 방문 처리는 상인회만 한다(D25 `POST /api/v1/association/visit-reports/{reportId}/action`, 11-30 ①). 표는 `visit_report`, 값은 `CONTRACTS.md` 「3」 `visitReport.*`. 결정: 기획 저장소 `docs/reviews/decision-meeting-2026-11-29.md` · `decision-meeting-2026-11-30.md`, 계약 합의 #334.
 
-> **11-29 정책 변경 예정 — #334 (C24) · #335 (D25), 아직 구현 전.** 아래 본문은 지금 구현된 계약이다. 최종 필드 이름 · 상태 enum · 경로 · 에러는 각 이슈가 구현 PR에서 이 절과 `CONTRACTS.md` 「3」을 함께 고칠 때 정한다(기획 저장소 `docs/reviews/decision-meeting-2026-11-29.md`).
-> - 정한 것:
->   - 신고하기 요청에서 `claimedAmount`를 뺀다(손님은 금액을 적지 않음).
->   - 사장님은 답변과 확인 근거(텍스트)를 낸다. 기존 `ownerReply`를 넓힐지 근거 필드를 따로 둘지는 협의한다.
->   - 상인회 결과 기록은 인정 · 불인정과, 인정이면 인정 금액(쿠폰 할인 전 방문 금액)을 받는다.
->   - 불인정은 판정으로 끝난다. 인정은 금액 정정 · 늦은 방문 처리가 성공해야 끝난다. 지금처럼 결과 기록 즉시 `done`이 되지 않는다.
->   - 사장님 무응답 · 근거 부족은 자동 인정하지 않는다.
->   - 상인회 · 사장님 응답에 손님 이름 · 연락처를 넣지 않는 것은 그대로다.
-> - 변경 제안(협의 필요):
->   - 상태: `received` · `owner_check_requested` · (인정 뒤) 조치 대기 · `done`. 이름 · 전이와 조치 실패 뒤 다시 처리하는 방법은 정해야 한다.
->   - `VisitReport`에서 `claimedAmount`를 빼고, 확인 근거 · 인정 금액 · 조치 완료 시각을 더한다.
->   - `unprocessedReportCount`에 '인정 후 조치 미완료'를 넣는다.
-
-- 상태: `received` 접수 → (상인회) `owner_check_requested` 사장님 확인 요청 → (상인회) `done` 처리 완료 + `result`(`valid` 맞음 · `invalid` 아님). 되돌리지 않는다. 허위 신고 페널티는 없다.
-- **그 달**: 신고된 예약의 시작 시각이 속한 달(운영 시간대 Asia/Seoul). 월 정산(D17)과 같은 기준이다. 그 달 정산이 확정되면 신고를 받지 않고, 처리 완료되지 않은 신고가 있으면 그 달을 확정할 수 없다(`unprocessedReportCount`).
-- **상인회 · 사장님 응답에는 손님 이름 · 연락처 · 손님 ID를 넣지 않는다**(FR-STL-08 #5, NFR-03의 신고 건 예외).
+- 상태(되돌리지 않는다):
+  - `received` 접수 → (상인회) `owner_check_requested` 사장님 확인 요청 → (상인회 판정)
+    - 불인정 → `done` + `result: invalid`
+    - 인정 → `action_pending`(인정 · 조치 대기) + `result: valid` → (D25 대리 처리 성공) `done`
+    - 인정 + 금액 신고의 인정 금액이 지금 방문 금액과 같음 → 고칠 것이 없어 바로 `done`(11-30 ③, 정정 기록 · 차액 거래 없음)
+  - 인정된 신고는 정정 · 늦은 방문 처리가 실제로 성공해야 `done`이다. 실패하면(기금 부족 등) 통째로 되돌아가 `action_pending`에 남고 같은 경로로 다시 처리한다.
+  - 사장님 무응답 · 근거 부족을 자동으로 인정하지 않는다. 허위 신고 페널티는 없다.
+- **그 달**: 신고된 예약의 시작 시각이 속한 달(운영 시간대 Asia/Seoul). 월 정산(D17)과 같은 기준이다. 그 달 정산이 확정되면 신고를 받지 않고, `done`이 아닌 신고가 있으면 그 달을 확정할 수 없다(`unprocessedReportCount`, D25). 확정된 달의 신고는 읽기 전용 이력으로 보인다(`monthConfirmed`, 11-30 ⑥).
+- **신고 접수는 그 권역을 먼저 잠근다**(`SettlementLock.lockRegion`, 11-30 ⑧). 정산 확정과 동시에 와도 한쪽만 반영된다. 잠금 순서는 권역 → 예약(D25 대리 처리: 권역 → 신고 → 예약).
+- **상인회 · 사장님 응답에는 손님 이름 · 연락처 · 손님 ID를 넣지 않는다**(FR-STL-08 #5, NFR-03의 신고 건 예외). 수수료도 넣지 않는다.
 
 **신고 건 `VisitReport`** (상인회 · 사장님)
 
 ```json
 {
-  "id": "string", "type": "amount", "status": "owner_check_requested", "result": null,
+  "id": "string", "type": "amount", "status": "action_pending", "result": "valid",
   "storeId": "string", "storeName": "string", "reservationId": "string", "reservationNo": "string",
-  "startAt": "2026-11-20T10:00:00Z", "month": "2026-11", "visitAmount": 30000, "claimedAmount": 25000,
-  "ownerReply": "string | null", "ownerRepliedAt": null, "createdAt": "2026-12-02T01:00:00Z", "handledAt": null
+  "startAt": "2026-11-20T10:00:00Z", "month": "2026-11", "monthConfirmed": false,
+  "visitAmount": 30000, "acceptedAmount": 25000,
+  "ownerReply": "string | null", "ownerEvidence": "string | null", "ownerRepliedAt": null,
+  "createdAt": "2026-12-02T01:00:00Z", "handledAt": "2026-12-03T01:00:00Z", "actionCompletedAt": null
 }
 ```
 
-- `startAt`: 예약(방문) 일시. `month`: 정산에 들어가는 달 `YYYY-MM`.
-- `visitAmount`: 사장님이 넣은 방문 금액(쿠폰 할인 전). 방문 처리되지 않은 예약(미처리 신고)이면 `null`.
-- `claimedAmount`: 손님이 신고한 금액. 금액 신고에서만, 선택. 미처리 신고는 `null`.
+- `startAt`: 예약(방문) 일시. `month`: 정산에 들어가는 달 `YYYY-MM`. `monthConfirmed`: 그 달 권역 정산이 확정됐는지(`true`면 화면은 처리 버튼 없이 읽기 전용).
+- `visitAmount`: 사장님이 넣은 지금 방문 금액(쿠폰 할인 전). 방문 처리되지 않은 예약(미처리 신고)이면 `null`. 상인회가 인정 금액을 정할 때 비교하는 값이다.
+- `acceptedAmount`: 인정 금액(원, 쿠폰 할인 전). 인정된 신고만, 판정 전 · 불인정은 `null`.
+- `ownerEvidence`: 사장님 확인 근거(텍스트). 없으면 `null`.
+- `handledAt`: 판정 시각. `actionCompletedAt`: 인정된 신고가 끝난 시각(대리 처리 성공 · 같은 금액으로 바로 완료). 그 밖은 `null`.
+- 11-29 결정으로 `claimedAmount`(손님이 적은 금액)는 없다.
 
-**내 신고 `MyVisitReport`** (회원) — `{ "id", "reservationId", "type", "claimedAmount", "status", "result", "createdAt", "handledAt" }`. 사장님 답변은 넣지 않는다.
+**내 신고 `MyVisitReport`** (회원)
+
+```json
+{
+  "id": "string", "reservationId": "string", "type": "amount", "status": "done", "result": "valid",
+  "acceptedAmount": 25000, "monthConfirmed": true,
+  "createdAt": "2026-12-02T01:00:00Z", "handledAt": "2026-12-03T01:00:00Z", "actionCompletedAt": "2026-12-03T02:00:00Z"
+}
+```
+
+- `acceptedAmount`: 인정된 신고만(11-30 ⑤), 판정 전 · 불인정은 `null`. 사장님 답변 · 근거 · 수수료는 넣지 않는다.
+- 아직 신고하지 않은 예약의 '정산 확정으로 신고 불가'는 신고 요청의 `409 conflict`로 안다(내 예약 API는 바꾸지 않음).
+
+**회원 알림** `visit_report_updated` (11-30 ④): 판정 때(불인정 `done` · 인정 `action_pending` · 같은 금액 `done`)와 대리 처리 성공 때(`done`) 신고한 회원에게, 커밋 뒤 남긴다. payload `{ "visitReportId", "reservationId", "status", "result" }`. 수수료는 넣지 않는다. 화면은 누르면 G-04의 그 예약으로 보낸다.
 
 #### `POST /api/v1/reservations/{reservationId}/visit-reports` — 신고하기 (회원)
 
 - 역할: 회원(손님 계정), 자기 예약만(남의 예약 · 없는 예약은 `404`). 비회원 제한 세션 · 사장님 · 상인회는 `403 forbidden_role`. `X-XSRF-TOKEN` 필요.
-- 요청: `{ "type": "amount", "claimedAmount": 25000 }` — `type`은 `amount` · `not_processed`. `claimedAmount`는 0 ~ 10,000,000, 금액 신고에서만 쓰고 생략 가능(미처리 신고에서는 무시).
+- 요청: `{ "type": "amount" }` — `amount` · `not_processed`. 손님은 금액을 적지 않는다(11-29). 예전 `claimedAmount` 칸이 와도 읽지 않는다.
 - 받는 예약: 금액 신고는 `visited`, 미처리 신고는 `canceled` + `auto_canceled`만(FR-STL-08 #3).
-- 같은 예약 · 같은 종류 신고는 1건이다(처리 완료 뒤에도 다시 낼 수 없다).
+- 같은 예약 · 같은 종류 신고는 1건이다(끝난 뒤에도 다시 낼 수 없다).
 - 응답 `201`: `MyVisitReport`(`status: "received"`)
 - 실패: `invalid` · `not_found` · `conflict`(받을 수 없는 예약 상태 · 그 달 정산 확정됨 · 이미 신고함) · `unauthorized` · `forbidden_role` · `csrf_invalid`
 
@@ -457,7 +469,7 @@ C2 ~ C21. 로그인 · 회원가입 · 역할 · 비회원 조회, 가게 가입
 #### `GET /api/v1/association/visit-reports` — 신고 목록 (상인회, A-11)
 
 - 역할: 상인회. 자기 권역 가게 예약의 신고만.
-- 쿼리: `status`(선택, 없으면 전부) + 페이지네이션(공통 규칙). 오래된 신고부터(처리할 순서).
+- 쿼리: `status`(선택, 없으면 전부. `received` · `owner_check_requested` · `action_pending` · `done`) + 페이지네이션(공통 규칙). 오래된 신고부터(처리할 순서).
 - 응답 `200`: 공통 페이지, `items[]` = `VisitReport`
 - 실패: `invalid`(status 값 · page · size) · `unauthorized` · `forbidden_role`
 
@@ -468,30 +480,41 @@ C2 ~ C21. 로그인 · 회원가입 · 역할 · 비회원 조회, 가게 가입
 - 응답 `200`: `VisitReport`
 - 실패: `not_found` · `conflict`(접수 상태가 아님) · `unauthorized` · `forbidden_role` · `csrf_invalid`
 
-#### `POST /api/v1/association/visit-reports/{reportId}/result` — 결과 기록 (상인회)
+#### `POST /api/v1/association/visit-reports/{reportId}/result` — 판정 (상인회)
 
 - 역할: 상인회. 다른 권역 신고는 `404`. `X-XSRF-TOKEN` 필요.
-- 요청: `{ "result": "valid" }` — `valid` 맞음 · `invalid` 아님.
-- `owner_check_requested`만 `done`으로 바꾸고 `result` · `handledAt`을 남긴다. 사장님 답변이 없어도 기록할 수 있다. 금액 · 예약은 바꾸지 않는다(FR-STL-08 #4).
+- 요청: `{ "result": "valid", "acceptedAmount": 25000 }`
+  - `result`: `valid` 인정 · `invalid` 불인정.
+  - `acceptedAmount`: 인정이면 필수, 0 ~ 10,000,000 정수(쿠폰 할인 전 방문 금액). 미처리 신고는 늦은 방문 처리 때 방문 금액이 된다. 불인정이면 넣지 않는다(넣으면 `invalid`).
+- `owner_check_requested`인 신고만 판정한다. 사장님 답변 · 근거가 없어도 판정할 수 있다. 판정만으로는 금액 · 예약을 바꾸지 않는다(정정 · 늦은 방문 처리는 D25).
+  - 불인정 → `done`. 인정 → `action_pending`. 금액 신고이고 `acceptedAmount` = 지금 `visitAmount` → 바로 `done`(`actionCompletedAt` = 판정 시각).
+  - 커밋 뒤 회원 알림 `visit_report_updated`.
 - 응답 `200`: `VisitReport`
-- 실패: `invalid` · `not_found` · `conflict`(확인 요청 상태가 아님 · 이미 처리됨) · `unauthorized` · `forbidden_role` · `csrf_invalid`
+- 실패: `invalid`(결과 값 · 인정 금액 없음 · 범위 밖 · 불인정에 금액) · `not_found` · `conflict`(확인 요청 상태가 아님 · 이미 판정됨) · `unauthorized` · `forbidden_role` · `csrf_invalid`
 
 #### `GET /api/v1/owner/visit-reports` — 내 가게 신고 (사장님, O-10 · O-13)
 
-- 역할: 사장님(`requireApprovedOwnStore`). 확인 요청을 받은 신고(`owner_check_requested` · `done`)만. 접수만 된 신고는 보이지 않는다.
+- 역할: 사장님(`requireApprovedOwnStore`). 확인 요청을 받은 신고(`owner_check_requested` · `action_pending` · `done`)만. 접수만 된 신고는 보이지 않는다. 인정 금액 · 처리 결과(`acceptedAmount` · `actionCompletedAt`)도 본다.
 - 페이지네이션(공통 규칙), 최근 것부터. 응답 `200`: 공통 페이지, `items[]` = `VisitReport`
 - 실패: `invalid` · `unauthorized` · `forbidden_role`
 
-#### `POST /api/v1/owner/visit-reports/{reportId}/reply` — 사장님 답변
+#### `POST /api/v1/owner/visit-reports/{reportId}/reply` — 사장님 답변 · 확인 근거
 
 - 역할: 사장님, 내 가게 신고만(다른 가게는 `404`). `X-XSRF-TOKEN` 필요.
-- 요청: `{ "reply": "string" }` — 앞뒤 공백을 빼고 1 ~ 200자. `owner_check_requested`인 동안만, 다시 보내면 고쳐 쓴다. 상인회가 `ownerReply`로 본다.
+- 요청: `{ "reply": "string", "evidence": "string" }`
+  - `reply`: 앞뒤 공백을 빼고 1 ~ 200자.
+  - `evidence`: 확인 근거(텍스트, v1), 0 ~ 1,000자, 생략 가능(비우면 `null`).
+- `owner_check_requested`인 동안만, 다시 보내면 둘 다 고쳐 쓴다. 상인회가 `ownerReply` · `ownerEvidence`로 본다.
 - 응답 `200`: `VisitReport`
 - 실패: `invalid` · `not_found` · `conflict`(확인 요청 상태가 아님) · `unauthorized` · `forbidden_role` · `csrf_invalid`
 
-#### 서버 내부: `VisitReportService.hasValidReport(reservationId, type)` (D22 · D23이 씀)
+#### 서버 내부: D25 대리 처리가 쓰는 메서드 (C24)
 
-- 그 예약에 상인회가 '맞음'(`valid`)으로 기록한 그 종류 신고가 있으면 `true`. 금액 정정(D22)은 `"amount"`, 늦은 방문 처리(D23)는 `"not_processed"`로 확인하고, 없으면 거절한다(FR-STL-09 #4). 상수는 `VisitReport.TYPE_AMOUNT` · `VisitReport.TYPE_NOT_PROCESSED`.
+둘 다 D25 대리 처리 트랜잭션 안에서만 부른다(`Propagation.MANDATORY`, 트랜잭션 밖이면 예외). 잠금 순서: 권역(`SettlementLock.lockRegion`) → `findActionable` → 예약.
+
+- `VisitReportService.findActionable(reportId)` → `Optional<Actionable(reservationId, type, acceptedAmount)>`: 그 신고가 `action_pending`이면 행을 잠가 돌려준다. 비어 있으면(없음 · 판정 전 · 불인정 · 이미 끝남) D가 `409`로 거절한다. 권역 확인은 D가 예약에서 한다.
+- `VisitReportService.completeAction(reportId)` → `boolean`: 조건부 UPDATE(`action_pending` → `done`, `actionCompletedAt`). 이미 끝났으면 `false`(D가 `409`). 같은 요청이 다시 오거나 동시에 와도 한 번만 반영된다. 커밋 뒤 회원 알림.
+- `VisitReportService.hasValidReport(reservationId, type)`: 사장님 경로(D22 · D23)가 아직 쓰는 예전 메서드(그 예약에 인정된 그 종류 신고가 있는지). D25가 사장님 경로를 없애면서 지운다.
 
 ### 분석 공통: 5명 미만 숨김 (C20)
 
@@ -1448,6 +1471,10 @@ E1 ~ E17. 추천 API(E7은 계산보다 계약을 먼저), 노출 · 코스 제�
   | 로그인 안 함 (익명 방문자) | 빼고 가중치 다시 맞춤 | 하지 않음 (식별 안 됨) |
   | 회원 | 회원정보의 성별 · 연령대 (없으면 뺌) | 계정의 예약으로 |
   | 비회원 제한 세션 | 예약 때 고른 성별 · 연령대 (없으면 뺌) | 그 전화번호의 예약으로 |
+
+  - 비회원 제한 세션의 전화번호는 C13(`POST /api/v1/guest/lookup`, 예약번호 + 전화번호 확인)으로 시작한 세션 값만 쓴다. 요청 인자로 받지 않는다(#377).
+  - 성별 · 연령대는 그 전화번호의 파기되지 않은 비회원 중 첫 손님 값이고, 상인회 공유 설정을 따른다(FR-CUS-06 #1). 그 가게에 예약이 있으면 기준 시각도 그 예약 시각이다(R-6).
+  - 지도 추천 조회(`GET`)와 표시 기록(`POST /recommendation-exposures`)은 같은 기준으로 요청자를 정한다. 그래서 조회에서 빠진 가게는 표시 기록에서도 후보가 아니다(`409`).
   | 사장님 · 상인회 | 빼고 계산 | 하지 않음 |
 
 - **탈퇴 신청 중인 가게**(`withdraw_requested`): 새 예약을 받지 않으므로(D25) 후보에서 뺀다. 지도 추천 · 정식 코스 제안 · 다음 가게 추천 알림(3.11)이 같은 후보를 쓴다.
@@ -2667,10 +2694,14 @@ DB가 막지 않는 것(유형별 필수 칸, 확정 뒤 변경 금지, 중단�
 - 노출은 **이 요청자의 것**이어야 한다: 이 브라우저의 방문자(3.3 쿠키)의 노출이거나 로그인한 회원에 이어진 방문자의 노출(3.3 방문자 연결). 아니면 `404 not_found`(존재 숨김)이고 아무것도 기록하지 않는다.
 - **중복 방지 보장 범위**
   - **순차 재전송**(앞 요청이 끝난 뒤 같은 (노출, 종류)를 다시 보냄): 새 행을 만들지 않고 `204`다.
-  - **동시 요청**(같은 (노출, 종류)가 동시에 들어옴): **한 번만 남는다고 보장하지 않는다.**
-    - `recommendation_feedback`에 (노출, 종류) 유일 제약이 없고, 서버는 "있는지 확인한 뒤 저장"한다. 그래서 동시 요청이면 2건이 남을 수 있다.
-    - 피드백은 순위 · 묶음에 쓰지 않으므로 기능에는 영향이 없고, 피드백 건수만 늘 수 있다.
-    - 화면은 요청 중 버튼을 잠근다(아래 「리롤 순서」 1). 서버 쪽 보장은 미확정 N-3.
+  - **동시 요청**(같은 (노출, 종류)가 동시에 들어옴): **한 번만 남는다**(#377, N-3).
+    - 서버는 노출이 모두 이 요청자의 것인지 먼저 확인한다(아니면 `404`, 잠그지도 기록하지도 않음).
+    - 그다음 요청의 노출 행을 **ID 오름차순으로 쓰기 잠금**(`SELECT … FOR UPDATE`)하고, 잠근 뒤에 (노출, 종류) 기록이 있는지 본다.
+    - 이 트랜잭션은 **READ COMMITTED**다. 잠금을 기다린 요청도 앞 요청이 커밋한 기록을 보고 새 행을 만들지 않는다.
+    - 노출 여러 개를 서로 다른 순서로 보내도 같은 순서로 잠그므로 교착이 생기지 않는다.
+    - 종류가 다르면(거절 · 리롤) 같은 노출이라도 종류마다 한 번씩 남는다.
+    - (노출, 종류) 유일 제약은 없다(스키마 변경 없음). 위 보장은 이 경로로 남기는 기록에만 해당한다.
+    - 화면은 요청 중 버튼을 잠근다(아래 「리롤 순서」 1).
 - **순위 · 후보에 쓰지 않는다**(FR-CRS-06 #3). 같은 조건으로 다시 조회하면 순위가 같다.
 - 응답 `204`. 쿠키가 없었으면 `Set-Cookie: alley_vid=…`(3.3).
 - 실패: `invalid`(type 값 · exposureIds 0개 · 3개 초과 · 중복 · 숫자 아님) · `not_found` · `csrf_invalid`
@@ -2736,4 +2767,4 @@ DB가 막지 않는 것(유형별 필수 칸, 확정 뒤 변경 금지, 중단�
 | --- | --- | --- | --- |
 | N-1 | C14 리스너: `NextStoreRecommendedEvent` → 손님(회원 계정 · 비회원 예약)에게 `next_store_recommended` 알림, 1절 표 줄 | **반영됨**(#298) | C (C14) |
 | N-2 | 이 절의 `POST` 경로를 로그인 없이 여는 보안 설정(3.1 R-10 · 3.3 V-2와 함께) | **반영됨**(#298). CSRF 토큰은 계속 필요 | C |
-| N-3 | 같은 (노출, 종류) 피드백의 동시 요청 중복 방지. `recommendation_feedback (exposure_id, type)` 유일 제약(마이그레이션) 또는 다른 방법 | 순차 재전송만 한 번 기록. 동시 요청은 2건이 남을 수 있음(순위 · 묶음 영향 없음). 화면은 요청 중 버튼 잠금 | D(마이그레이션) · E (#329 후속) |
+| N-3 | 같은 (노출, 종류) 피드백의 동시 요청 중복 방지 | **반영됨**(#377): 노출 행을 ID 오름차순으로 쓰기 잠금 + READ COMMITTED로 잠금 뒤 다시 확인. 동시 요청도 한 번만 남는다. 유일 제약 마이그레이션은 하지 않음 | E (#329 후속) |

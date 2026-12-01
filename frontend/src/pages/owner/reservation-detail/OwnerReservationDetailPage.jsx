@@ -25,7 +25,14 @@ function progressSteps(reservation) {
       done: status === 'visited',
       sub: status === 'visited' && reservation.visitedAt ? `${DATE_TIME.format(new Date(reservation.visitedAt))} · 방문 금액 ${formatWon(reservation.visitAmount ?? 0)}(쿠폰 할인 전)` : '예약 시각 이후 · 방문 금액(쿠폰 할인 전)을 입력해요',
     },
-    ...(reservation.coupon ? [{ key: 'coupon', title: '쿠폰 사용 확인', done: false, separate: true, sub: '방문 처리와 따로 확인해요 · 미방문은 사용 완료가 되지 않아요' }] : []),
+    // 쿠폰 사용 확인: coupon.status · usedAt(S-1 #390). used면 완료와 사용 확인 시각
+    ...(reservation.coupon
+      ? [
+          reservation.coupon.status === 'used'
+            ? { key: 'coupon', title: '쿠폰 사용 확인', done: true, separate: true, sub: reservation.coupon.usedAt ? `${DATE_TIME.format(new Date(reservation.coupon.usedAt))} · 사용 완료` : '사용 완료' }
+            : { key: 'coupon', title: '쿠폰 사용 확인', done: false, separate: true, sub: '방문 처리와 따로 확인해요 · 미방문은 사용 완료가 되지 않아요' },
+        ]
+      : []),
   ];
 }
 
@@ -124,7 +131,7 @@ export default function OwnerReservationDetailPage() {
         </div>
         <div className={styles.row}>
           <span className={styles.muted}>쿠폰</span>
-          <b>{reservation.coupon ? '예약에 적용됨' : '없음'}</b>
+          <b>{reservation.coupon ? (reservation.coupon.status === 'used' ? '사용 완료' : '예약에 적용됨') : '없음'}</b>
         </div>
         {status === 'visited' && (
           <div className={styles.row}>

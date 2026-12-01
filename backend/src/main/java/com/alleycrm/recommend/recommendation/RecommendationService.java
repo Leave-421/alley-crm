@@ -57,11 +57,20 @@ public class RecommendationService {
     static final String BASE_TIME_RESERVATION = "reservation";
 
     /**
-     * 요청자(세션으로 정함, 3.1 「손님 식별에 따른 차이」). 회원이면 손님 ID와 회원정보의 성별 · 연령대, 익명 · 사장님 · 상인회는 식별 안 됨.
+     * 요청자(세션으로 정함, 3.1 「손님 식별에 따른 차이」). 회원이면 손님 ID와 회원정보의 성별 · 연령대, 비회원 제한 세션(C13)이면 그
+     * 전화번호의 비회원 예약과 예약 때 고른 성별 · 연령대, 익명 · 사장님 · 상인회는 식별 안 됨. 전화번호는 예약번호로 확인된 세션 값만 쓴다.
      */
-    public record Requester(Long memberCustomerId) {
+    public record Requester(Long memberCustomerId, String guestPhone) {
 
-        public static final Requester UNIDENTIFIED = new Requester(null);
+        public static final Requester UNIDENTIFIED = new Requester(null, null);
+
+        public Requester(Long memberCustomerId) {
+            this(memberCustomerId, null);
+        }
+
+        public static Requester guest(String phone) {
+            return new Requester(null, CandidateRequester.guest(phone).guestPhone());
+        }
     }
 
     private static final Logger log = LoggerFactory.getLogger(RecommendationService.class);
@@ -243,9 +252,9 @@ public class RecommendationService {
     /** 점수 순서: 최종 점수 내림차순, 동점은 가게 ID 오름차순(3.1 「구현 기준」). 쿠폰 행사는 순위에 쓰지 않는다(FR-CPN-02). */
     Ranking rank(StoreInfo base, Requester requester) {
         Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
-        if (requester.memberCustomerId() != null) {
+        if (requester.memberCustomerId() != null || requester.guestPhone() != null) {
             Optional<LocalDateTime> upcoming = repository.nearestUpcomingReservation(requester.memberCustomerId(),
-                    base.id(), LocalDateTime.ofInstant(now, ZoneOffset.UTC));
+                    requester.guestPhone(), base.id(), LocalDateTime.ofInstant(now, ZoneOffset.UTC));
             if (upcoming.isPresent()) {
                 return rankAt(base, requester, upcoming.get().toInstant(ZoneOffset.UTC), BASE_TIME_RESERVATION);
             }
@@ -262,6 +271,11 @@ public class RecommendationService {
             // 상인회가 성별 · 연령대 공유를 끄면 쓰지 않는다(FR-CUS-06 #1, C11). 다른 손님 방문 기록의 성별 · 연령대 비교도 빠진다
             if (sharePolicy.isShared(regionOf(base.id()), ShareConsentService.GENDER_AGE_GROUP)) {
                 profile = repository.memberProfile(requester.memberCustomerId());
+            }
+        } else if (requester.guestPhone() != null) {
+            candidateRequester = CandidateRequester.guest(requester.guestPhone());
+            if (sharePolicy.isShared(regionOf(base.id()), ShareConsentService.GENDER_AGE_GROUP)) {
+                profile = repository.guestProfile(requester.guestPhone());
             }
         }
         List<Long> candidateIds = candidates.findCandidates(base.id(), baseTime, candidateRequester);

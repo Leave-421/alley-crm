@@ -74,7 +74,11 @@ export default function ReservationCard({ reservation, referralFeeRate, onDecide
       </p>
 
       {/* 적용된 쿠폰 표시(FR-CPN-08). 글자 + 앞 표시로도 구분(NFR-11) */}
-      {reservation.coupon && <p className={styles.couponTag}>{describeAppliedCoupon(reservation.coupon)}</p>}
+      {reservation.coupon && (
+        <p className={styles.couponTag}>
+          {describeAppliedCoupon(reservation.coupon)} · {reservation.coupon.status === 'used' ? '사용 완료' : '적용됨'}
+        </p>
+      )}
 
       {status === 'visited' && reservation.visitAmount != null && (
         <p className={styles.cardMeta}>방문 금액 {formatWon(reservation.visitAmount)}(쿠폰 할인 전)</p>
@@ -229,7 +233,7 @@ function VisitPreview({ reservation, referralFeeRate, amount }) {
 
 /**
  * 방문 처리된 예약의 쿠폰 사용 확인(B8, FR-CPN-08, E14). 쿠폰이 있는 방문 예약에만 보인다(FR-CPN-08 #2).
- * 목록 쿠폰에는 사용 여부가 없어서, 이미 확인했으면 서버의 409로 알려 준다.
+ * 쿠폰의 status · usedAt(S-1 #390)으로 이미 확인한 쿠폰은 버튼 대신 '쿠폰 사용 완료 · 시각'을 보여 준다. 확인하면 목록의 그 쿠폰도 used로 바꾼다.
  */
 function CouponUseAction({ reservation, onDecided }) {
   const [busy, setBusy] = useState(false);
@@ -241,13 +245,21 @@ function CouponUseAction({ reservation, onDecided }) {
     try {
       const result = await confirmCouponUse(reservation.id);
       const discount = result.discountAmount > 0 ? `할인 ${formatWon(result.discountAmount)}` : '서비스 제공 쿠폰';
-      onDecided(null, `${reservation.maskedName ?? '손님'}님 쿠폰 사용을 확인했어요 · ${discount}.`);
-      setMessage('사용 확인됨');
+      onDecided({ ...reservation, coupon: { ...reservation.coupon, status: 'used', usedAt: result.usedAt } }, `${reservation.maskedName ?? '손님'}님 쿠폰 사용을 확인했어요 · ${discount}.`);
     } catch (caught) {
       setMessage(caught instanceof ApiError && caught.code === 'conflict' ? caught.message : '쿠폰 사용을 확인하지 못했어요.');
     } finally {
       setBusy(false);
     }
+  }
+
+  const { status: couponStatus, usedAt } = reservation.coupon;
+  if (couponStatus === 'used') {
+    return (
+      <p className={styles.cardMeta} role="status">
+        쿠폰 사용 완료{usedAt ? ` · ${describeWhen(usedAt, reservation.startAt)}` : ''}
+      </p>
+    );
   }
 
   return (
