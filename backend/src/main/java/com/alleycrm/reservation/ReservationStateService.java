@@ -27,8 +27,13 @@ import java.util.List;
 import java.util.Map;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * 예약 상태를 바꾸는 단 하나의 곳(D3 승인 · 거절 · 자동 거절, D4 자동 취소).
@@ -36,6 +41,8 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Service
 public class ReservationStateService {
+
+    private static final Logger log = LoggerFactory.getLogger(ReservationStateService.class);
 
     private final ReservationRepository reservations;
     private final JdbcTemplate jdbc;
@@ -46,10 +53,14 @@ public class ReservationStateService {
     private final WalletService wallets;
     private final SettlementLock settlementLocks;
     private final FundBudgetService fundBudgets;
+    private final TransactionTemplate perRow;
 
     public ReservationStateService(ReservationRepository reservations, JdbcTemplate jdbc, Clock clock,
             ApplicationEventPublisher events, SettingService settings,
-            StoreSlotReader slots, WalletService wallets, SettlementLock settlementLocks, FundBudgetService fundBudgets) {
+            StoreSlotReader slots, WalletService wallets, SettlementLock settlementLocks, FundBudgetService fundBudgets,
+            PlatformTransactionManager txManager) {
+        this.perRow = new TransactionTemplate(txManager);
+        this.perRow.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         this.settlementLocks = settlementLocks;
         this.fundBudgets = fundBudgets;
         this.reservations = reservations;
@@ -200,35 +211,50 @@ public class ReservationStateService {
     /**
      * 자동 거절(FR-RSV-03 #3): 예약 시각이 된 신청 예약 → 취소(가게 거절). D7이 주기적으로 부른다.
      *
+     * 한 건씩 따로 커밋한다. 한 건이 실패해도 나머지는 처리하고, 실패한 건은 다음 회차에 다시 본다.
+     *
      * @return 바꾼 건수
      */
-    @Transactional
     public int autoRejectDue() {
         Instant now = now();
         List<Long> ids = jdbc.queryForList("""
                 SELECT id FROM reservation
                 WHERE status = ? AND (start_at <= ? OR pending_start_at <= ?) ORDER BY id
                 """, Long.class, ReservationStatus.REQUESTED, utc(now), utc(now));
-        int n = 0;
-        for (Long id : ids) {
+        return eachInOwnTx(ids, "자동 거절", id -> {
             Reservation r = reservations.findForUpdate(id).orElseThrow();
             // 잠그는 사이에 사장님이 처리했으면 건너뛴다
             if (!ReservationStatus.REQUESTED.equals(r.getStatus())) {
-                continue;
+                return false;
             }
             if (r.hasPendingChange()) {
                 // 변경만 자동 거절: 원래 시각과 바뀐 시각 중 이른 쪽까지 승인 없음 → 원래 예약 유지(FR-RSV-07 #4)
                 if (!changeDeadline(r).isAfter(now)) {
                     r.revertChange();
                     publish(r, ReservationStatus.REQUESTED, true, ReservationStatusChangedEvent.CHANGE_REJECTED);
-                    n++;
+                    return true;
                 }
-                continue;
+                return false;
             }
             if (!r.getStartAt().isAfter(now)) {
                 r.cancel(CancelReason.STORE_REJECTED, now);
                 publish(r, ReservationStatus.REQUESTED, true);
-                n++;
+                return true;
+            }
+            return false;
+        });
+    }
+
+    /** 자동 작업의 한 건 = 한 트랜잭션. 실패한 건은 로그만 남기고 넘어간다(다음 회차에 다시 대상이 된다) */
+    private int eachInOwnTx(List<Long> ids, String job, java.util.function.LongPredicate one) {
+        int n = 0;
+        for (Long id : ids) {
+            try {
+                if (Boolean.TRUE.equals(perRow.execute(t -> one.test(id)))) {
+                    n++;
+                }
+            } catch (RuntimeException ex) {
+                log.error("{} 실패: reservation {}", job, id, ex);
             }
         }
         return n;
@@ -238,9 +264,11 @@ public class ReservationStateService {
      * 자동 취소(FR-RSV-02 #1): 확정 예약이 예약일 다음 날이 끝날 때까지 방문 처리 · 취소 없음 → 취소(자동 취소).
      * 운영 시간대 기준 '예약일 + 2일 00:00'이 지나면 대상이다. D7이 주기적으로 부른다.
      *
+     * 예약 시각에 가게가 휴업 · 운영 중단이었으면 가게 측 취소(store_rejected, 100% 환불)로 남긴다(12-01).
+     * 한 건씩 따로 커밋한다.
+     *
      * @return 바꾼 건수
      */
-    @Transactional
     public int autoCancelDue() {
         Instant now = now();
         // start_at < (오늘 - 1일) 00:00 → 예약일이 그저께 이전 = 예약일 다음 날(어제)이 이미 끝남
@@ -249,16 +277,28 @@ public class ReservationStateService {
         List<Long> ids = jdbc.queryForList("""
                 SELECT id FROM reservation WHERE status = ? AND start_at < ? ORDER BY id
                 """, Long.class, ReservationStatus.CONFIRMED, utc(cutoff));
-        int n = 0;
-        for (Long id : ids) {
+        return eachInOwnTx(ids, "자동 취소", id -> {
             Reservation r = reservations.findForUpdate(id).orElseThrow();
-            if (ReservationStatus.CONFIRMED.equals(r.getStatus())) {
-                r.cancel(CancelReason.AUTO_CANCELED, now);
-                publish(r, ReservationStatus.CONFIRMED, true);
-                n++;
+            if (!ReservationStatus.CONFIRMED.equals(r.getStatus())) {
+                return false;
             }
-        }
-        return n;
+            r.cancel(storeClosedAtStart(id) ? CancelReason.STORE_REJECTED : CancelReason.AUTO_CANCELED, now);
+            publish(r, ReservationStatus.CONFIRMED, true);
+            return true;
+        });
+    }
+
+    /**
+     * 예약 시각에 가게가 휴업(paused) · 운영 중단(closed)이었는지(11-30 (2)). 영업 상태는 지금 값과 바뀐 시각만 남으므로,
+     * 지금도 닫혀 있고 예약 시각 전에 닫혔으면 그렇다고 본다(자동 취소 전에 다시 열었으면 알 수 없다).
+     */
+    private boolean storeClosedAtStart(long reservationId) {
+        Integer n = jdbc.queryForObject("""
+                SELECT COUNT(*) FROM reservation r JOIN store s ON s.id = r.store_id
+                WHERE r.id = ? AND s.business_status IN ('paused', 'closed')
+                  AND (s.business_status_changed_at IS NULL OR s.business_status_changed_at <= r.start_at)
+                """, Integer.class, reservationId);
+        return n != null && n > 0;
     }
 
     /**
@@ -285,10 +325,12 @@ public class ReservationStateService {
         if (party < 1 || (start.equals(r.getStartAt()) && party == r.getPartySize())) {
             throw new ApiException(ErrorCode.INVALID); // 바뀐 값이 없음
         }
-        StoreSnapshot store = checkSlot(r, start, party, now);
-        int extra = store.depositPerPerson() * party - r.getDepositAmount();
-        if (extra > 0 && isMember(r.getCustomerId())
-                && wallets.balance(WalletOwner.customer(r.getCustomerId())) < extra) {
+        checkSlot(r, start, party, now);
+        if (slots.hasActiveOf(r.getStoreId(), r.getCustomerId(), start, r.getId())) {
+            throw new ApiException(ErrorCode.CONFLICT); // 같은 손님 · 같은 시각 중복(12-01)
+        }
+        int extra = bookedPerPerson(r) * party - r.getDepositAmount();
+        if (extra > 0 && !canPay(r, extra)) {
             throw new ApiException(ErrorCode.INSUFFICIENT_BALANCE);
         }
         r.requestChange(start, party);
@@ -296,15 +338,24 @@ public class ReservationStateService {
         return r;
     }
 
-    /** 변경 승인(#2): 자리를 다시 확인하고 예약금 차액을 정산한 뒤 바꾼 값으로 확정 */
+    /**
+     * 변경 승인(#2): 자리를 다시 확인하고 예약금 차액을 정산한 뒤 바꾼 값으로 확정.
+     * 차액은 예약할 때의 1인 예약금으로 센다(그 뒤 가게가 바꾼 값은 쓰지 않는다).
+     * 더 내야 하는데 회원 잔액이 모자라면 변경을 거절하고 원래 예약을 유지한다(12-01).
+     */
     private Reservation approveChange(Reservation r) {
         Instant now = now();
         if (!changeDeadline(r).isAfter(now)) {
             throw new ApiException(ErrorCode.CONFLICT); // 이미 자동 거절 대상
         }
-        StoreSnapshot store = checkSlot(r, r.getPendingStartAt(), r.getPendingPartySize(), now);
-        int newDeposit = store.depositPerPerson() * r.getPendingPartySize();
+        checkSlot(r, r.getPendingStartAt(), r.getPendingPartySize(), now);
+        int newDeposit = bookedPerPerson(r) * r.getPendingPartySize();
         int diff = newDeposit - r.getDepositAmount();
+        if (diff > 0 && !canPay(r, diff)) {
+            r.revertChange();
+            publish(r, ReservationStatus.REQUESTED, false, ReservationStatusChangedEvent.CHANGE_REJECTED);
+            return r;
+        }
         if (diff != 0) {
             settleDeposit(r, diff);
         }
@@ -347,6 +398,16 @@ public class ReservationStateService {
             String phone = jdbc.queryForObject("SELECT phone FROM customer WHERE id = ?", String.class, r.getCustomerId());
             wallets.recordGuest(phone, type, -diff, r.getId());
         }
+    }
+
+    /** 예약할 때의 1인 예약금 */
+    private static int bookedPerPerson(Reservation r) {
+        return r.getDepositAmount() / r.getPartySize();
+    }
+
+    /** 더 낼 금액을 낼 수 있나. 비회원은 가상 납부 기록이라 늘 된다 */
+    private boolean canPay(Reservation r, int amount) {
+        return !isMember(r.getCustomerId()) || wallets.balance(WalletOwner.customer(r.getCustomerId())) >= amount;
     }
 
     private boolean isMember(long customerId) {

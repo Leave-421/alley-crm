@@ -106,6 +106,8 @@ public class Reservation {
         this.status = ReservationStatus.CANCELED;
         this.cancelReason = reason;
         this.canceledAt = now;
+        this.pendingStartAt = null; // 변경 신청 중에 취소되면 바꿀 값은 버린다
+        this.pendingPartySize = null;
     }
 
     /** 손님 취소(D6): 돌려줄 예약금을 같이 남긴다. 실제 환불은 DepositRefundListener가 이 금액으로 한다 */

@@ -147,7 +147,7 @@ class DepositTest {
     }
 
     @Test
-    void 예약_시각에_가게가_휴업이면_자동_취소도_100퍼센트_환불() throws Exception {
+    void 예약_시각에_가게가_휴업이면_가게_측_취소로_100퍼센트_환불() throws Exception {
         charge("member1", 50000).andExpect(status().isOk());
         long r = id(memberRequest(2).andExpect(status().isCreated()));
         jdbc.update("UPDATE reservation SET status = 'confirmed' WHERE id = ?", r);
@@ -159,6 +159,9 @@ class DepositTest {
 
         assertThat(balanceOf("member1")).isEqualTo(50000);
         assertThat(count("SELECT COUNT(*) FROM wallet_tx WHERE type = 'deposit_refunded'")).isEqualTo(1);
+        // 12-01: 가게 사정으로 못 간 예약이라 가게 측 취소로 남는다(늦은 방문 처리 대상이 아니다)
+        assertThat(jdbc.queryForObject("SELECT cancel_reason FROM reservation WHERE id = ?", String.class, r))
+                .isEqualTo("store_rejected");
     }
 
     @Test
@@ -172,6 +175,8 @@ class DepositTest {
         assertThat(states.autoCancelDue()).isEqualTo(1);
 
         assertThat(balanceOf("member1")).isEqualTo(30000);
+        assertThat(jdbc.queryForObject("SELECT cancel_reason FROM reservation WHERE id = ?", String.class, r))
+                .isEqualTo("auto_canceled");
     }
 
     @Test

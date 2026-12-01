@@ -150,15 +150,51 @@ class ChangeRequestTest {
     }
 
     @Test
-    void 승인_때_잔액이_모자라면_승인_거절_변경은_대기_그대로() throws Exception {
+    void 승인_때_잔액이_모자라면_변경을_거절하고_원래_예약을_유지한다() throws Exception {
         long r = reservation(2);
         change(r, null, 4).andExpect(status().isOk());
         jdbc.update("UPDATE wallet SET balance = 0 WHERE owner_id = ?", member);
 
         mvc.perform(post("/api/v1/owner/reservations/" + r + "/confirm").with(TestCsrf.csrf(mvc)).with(user(ownerLogin())))
-                .andExpect(status().isConflict()).andExpect(jsonPath("$.error.code").value("insufficient_balance"));
-        assertThat(row(r).get("status")).isEqualTo("requested");
-        assertThat(row(r).get("pending_party_size")).isEqualTo(4);
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("confirmed"));
+        assertThat(row(r).get("status")).isEqualTo("confirmed");
+        assertThat(row(r).get("party_size")).isEqualTo(2);
+        assertThat(row(r).get("pending_party_size")).isNull();
+        assertThat(balance()).isZero();
+    }
+
+    @Test
+    void 예약_뒤_가게가_1인_예약금을_바꿔도_차액은_예약할_때_금액으로_센다() throws Exception {
+        long r = reservation(2);
+        jdbc.update("UPDATE store SET deposit_per_person = 15000 WHERE id = ?", store);
+        change(r, "2026-11-29T10:00:00Z", null).andExpect(status().isOk());
+
+        states.confirm(store, r);
+
+        assertThat(row(r).get("deposit_amount")).isEqualTo(20000); // 시간만 바꿨으니 그대로
+        assertThat(balance()).isEqualTo(50000);
+    }
+
+    @Test
+    void 같은_손님이_이미_예약한_시각으로는_변경할_수_없다() throws Exception {
+        long r = reservation(2);
+        insert("INSERT INTO reservation (reservation_no, store_id, customer_id, start_at, party_size, status, requested_at, deposit_amount)"
+                + " VALUES ('dup00001', " + store + ", " + member + ", '2026-11-29 10:00:00', 2, 'confirmed', '2026-11-20 00:00:00', 20000)");
+        change(r, "2026-11-29T10:00:00Z", null).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("conflict"));
+    }
+
+    @Test
+    void 변경_신청_중에_취소하면_바꿀_값을_버린다() throws Exception {
+        long r = reservation(2);
+        change(r, "2026-11-29T10:00:00Z", 3).andExpect(status().isOk());
+
+        mvc.perform(post("/api/v1/reservations/" + r + "/cancel").with(TestCsrf.csrf(mvc)).with(user("m1")))
+                .andExpect(status().isOk());
+
+        assertThat(row(r).get("status")).isEqualTo("canceled");
+        assertThat(row(r).get("pending_start_at")).isNull();
+        assertThat(row(r).get("pending_party_size")).isNull();
     }
 
     @Test

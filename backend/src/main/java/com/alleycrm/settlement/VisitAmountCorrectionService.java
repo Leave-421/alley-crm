@@ -107,23 +107,21 @@ public class VisitAmountCorrectionService {
         return new Correction(String.valueOf(reservationId), original, correctedAmount, difference, month, now);
     }
 
-    /** 차액을 옮기고 가게 쪽 거래 id를 돌려준다. 줄었으면 기금에서 먼저 빼 모자라면 거절(기금은 마이너스 불가) */
+    /**
+     * 차액을 옮기고 가게 쪽 거래 id를 돌려준다. 지갑은 늘 가게 → 기금 순서로 잠근다(수수료 확정과 같은 순서, 교착 방지).
+     * 줄었는데 기금이 모자라면 기금 쪽에서 거절되고 트랜잭션 전체가 되돌아간다(기금은 마이너스 불가).
+     */
     private long moveDifference(long regionId, long storeId, long reservationId, int difference) {
         WalletOwner store = WalletOwner.store(storeId);
         WalletOwner fund = WalletOwner.fund(regionId);
         if (difference > 0) {
-            wallets.post(store, WalletTxType.FEE_DIFFERENCE_CHARGED, -difference, reservationId);
-            long txId = lastInsertId();
+            long txId = wallets.postTx(store, WalletTxType.FEE_DIFFERENCE_CHARGED, -difference, reservationId);
             wallets.post(fund, WalletTxType.FEE_DIFFERENCE_DEPOSITED, difference, reservationId);
             return txId;
         }
+        long txId = wallets.postTx(store, WalletTxType.FEE_DIFFERENCE_REFUNDED, -difference, reservationId);
         wallets.post(fund, WalletTxType.FEE_DIFFERENCE_WITHDRAWN, difference, reservationId);
-        wallets.post(store, WalletTxType.FEE_DIFFERENCE_REFUNDED, -difference, reservationId);
-        return lastInsertId();
-    }
-
-    private long lastInsertId() {
-        return jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
+        return txId;
     }
 
     /** 정정 결과. 원래 금액은 이 정정 직전 금액(앞선 정정이 있으면 그 정정 금액) */

@@ -37,28 +37,11 @@ class DepositRefundListener {
         }
         if (CancelReason.STORE_REJECTED.equals(e.cancelReason())) {
             refund(e.reservationId(), e.customerId(), Long.MAX_VALUE);
-        } else if (CancelReason.AUTO_CANCELED.equals(e.cancelReason())) {
-            if (storeClosedAtStart(e.reservationId())) {
-                refund(e.reservationId(), e.customerId(), Long.MAX_VALUE);
-            }
         } else if (CancelReason.CUSTOMER_CANCELED.equals(e.cancelReason())) {
             // 손님 취소(D6): 취소할 때 정한 금액만큼(FR-RSV-06)
             Integer amount = jdbc.queryForObject("SELECT refund_amount FROM reservation WHERE id = ?", Integer.class, e.reservationId());
             refund(e.reservationId(), e.customerId(), amount == null ? 0 : amount);
         }
-    }
-
-    /**
-     * 예약 시각에 가게가 휴업(paused) · 운영 중단(closed)이었는지. 영업 상태는 지금 값과 바뀐 시각만 남으므로,
-     * 지금도 닫혀 있고 예약 시각 전에 닫혔으면 그렇다고 본다(자동 취소 전에 다시 열었으면 알 수 없어 환불하지 않는다).
-     */
-    private boolean storeClosedAtStart(long reservationId) {
-        Integer n = jdbc.queryForObject("""
-                SELECT COUNT(*) FROM reservation r JOIN store s ON s.id = r.store_id
-                WHERE r.id = ? AND s.business_status IN ('paused', 'closed')
-                  AND (s.business_status_changed_at IS NULL OR s.business_status_changed_at <= r.start_at)
-                """, Integer.class, reservationId);
-        return n != null && n > 0;
     }
 
     private void refund(long reservationId, long customerId, long max) {

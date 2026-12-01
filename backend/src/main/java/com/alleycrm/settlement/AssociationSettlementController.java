@@ -108,18 +108,19 @@ class AssociationSettlementController {
         return get(m, auth);
     }
 
-    /** 그 달(예약 시작 달, 운영 시간대) 예약에 걸린, 처리 완료되지 않은 금액 · 미처리 신고 수 */
+    /**
+     * 그 달에 걸린, 처리 완료되지 않은 금액 · 미처리 신고 수. 신고의 달은 수수료가 있으면 수수료의 정산 달,
+     * 없으면 예약 시작 달(운영 시간대)이다(12-01, 수수료가 들어가는 달과 맞춘다).
+     */
     private int unprocessedReports(long regionId, String month) {
-        YearMonth ym = YearMonth.parse(month);
-        LocalDateTime from = LocalDateTime.ofInstant(ym.atDay(1).atStartOfDay(ServiceTime.ZONE).toInstant(), ZoneOffset.UTC);
-        LocalDateTime to = LocalDateTime.ofInstant(ym.plusMonths(1).atDay(1).atStartOfDay(ServiceTime.ZONE).toInstant(), ZoneOffset.UTC);
         Integer n = jdbc.queryForObject("""
                 SELECT COUNT(*) FROM visit_report v
                 JOIN reservation r ON r.id = v.reservation_id
                 JOIN store s ON s.id = r.store_id
-                WHERE s.region_id = ? AND r.start_at >= ? AND r.start_at < ?
-                  AND v.status <> 'done'
-                """, Integer.class, regionId, from, to);
+                LEFT JOIN referral_fee f ON f.reservation_id = r.id
+                WHERE s.region_id = ? AND v.status <> 'done'
+                  AND COALESCE(f.settlement_month, DATE_FORMAT(DATE_ADD(r.start_at, INTERVAL 9 HOUR), '%Y-%m')) = ?
+                """, Integer.class, regionId, month);
         return n == null ? 0 : n;
     }
 

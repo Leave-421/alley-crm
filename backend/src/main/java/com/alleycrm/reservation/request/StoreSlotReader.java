@@ -50,11 +50,16 @@ public class StoreSlotReader {
 
     /** 같은 손님이 이 가게 · 이 시작 시각에 신청 · 확정 예약을 이미 갖고 있는지(12-01 결정, 중복 신청 막기) */
     public boolean hasActiveOf(long storeId, long customerId, Instant startAt) {
+        return hasActiveOf(storeId, customerId, startAt, 0);
+    }
+
+    /** 같은 손님의 같은 시각 신청 · 확정 예약이 있나. exceptId 예약(예약 변경일 때 자기 자신)은 빼고 센다 */
+    public boolean hasActiveOf(long storeId, long customerId, Instant startAt, long exceptId) {
         Integer n = jdbc.queryForObject("""
                 SELECT COUNT(*) FROM reservation
-                WHERE store_id = ? AND customer_id = ? AND start_at = ? AND status IN (?, ?)
+                WHERE store_id = ? AND customer_id = ? AND start_at = ? AND status IN (?, ?) AND id <> ?
                 """, Integer.class, storeId, customerId, utc(startAt), ReservationStatus.REQUESTED,
-                ReservationStatus.CONFIRMED);
+                ReservationStatus.CONFIRMED, exceptId);
         return n != null && n > 0;
     }
 
