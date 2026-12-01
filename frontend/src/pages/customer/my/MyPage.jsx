@@ -5,6 +5,7 @@ import { logout } from '@/api/auth.js';
 import { ApiError } from '@/api/client.js';
 import { WALLET_TX_LABELS, chargeMyWallet, getMyWallet, getMyWalletTransactions } from '@/api/settlement.js';
 import { ANONYMOUS_SESSION, SESSION_STATUS, useSession } from '@/auth/session.js';
+import ProfileCard from './ProfileCard.jsx';
 import styles from './MyPage.module.css';
 
 const CHARGE_AMOUNTS = Object.freeze([10_000, 30_000, 50_000]); // 목업의 충전 버튼(+10,000 · +30,000 · +50,000)
@@ -16,7 +17,7 @@ const txTime = new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', month:
 /**
  * 마이(G-10). 회원: 계정 · 가상 잔액(예약금 안내) · 가상 충전 · 거래 내역. 비회원: 로그인 안내.
  * 공통: 내 예약 · 알림함 · 정책 · 개인정보(G-12) · 시연 역할 전환.
- * 회원정보(이름 · 성별 · 연령대) 확인 · 수정은 조회 · 수정 API가 계약에 아직 없어 아이디만 보여준다.
+ * 회원은 회원정보(이름 · 성별 · 연령대) 확인 · 수정(ProfileCard, C2 후속 #415).
  */
 export default function MyPage() {
   const { status, role, account } = useSession();
@@ -25,28 +26,29 @@ export default function MyPage() {
 
   let who = '비회원';
   let whoSub = '로그인하면 예약 · 쿠폰을 모아볼 수 있어요';
-  if (isMember) {
-    who = account?.loginId ?? '회원';
-    whoSub = '시연 계정 · 이름 · 성별 · 연령대 수정은 준비 중이에요';
-  } else if (loggedIn) {
+  if (loggedIn && !isMember) {
     who = account?.loginId ?? '';
     whoSub = '손님 계정이 아니에요. 시연 역할 전환에서 손님으로 바꿔 주세요';
   }
 
   return (
     <main className={styles.page}>
-      <section className={`${styles.card} ${styles.profile}`} aria-label="내 계정">
-        <span className={styles.avatar} aria-hidden="true">
-          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <circle cx="12" cy="8" r="4" />
-            <path d="M4 21a8 8 0 0116 0" />
-          </svg>
-        </span>
-        <div className={styles.profileText}>
-          <div className={styles.who}>{who}</div>
-          <div className={styles.cap}>{whoSub}</div>
-        </div>
-      </section>
+      {isMember ? (
+        <ProfileCard />
+      ) : (
+        <section className={`${styles.card} ${styles.profile}`} aria-label="내 계정">
+          <span className={styles.avatar} aria-hidden="true">
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <circle cx="12" cy="8" r="4" />
+              <path d="M4 21a8 8 0 0116 0" />
+            </svg>
+          </span>
+          <div className={styles.profileText}>
+            <div className={styles.who}>{who}</div>
+            <div className={styles.cap}>{whoSub}</div>
+          </div>
+        </section>
+      )}
 
       {isMember ? (
         <WalletCard />
