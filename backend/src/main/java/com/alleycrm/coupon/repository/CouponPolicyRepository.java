@@ -2,6 +2,8 @@ package com.alleycrm.coupon.repository;
 
 import com.alleycrm.coupon.domain.CouponPolicy;
 import java.time.Instant;
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -12,6 +14,9 @@ public interface CouponPolicyRepository extends JpaRepository<CouponPolicy, Long
 
     /** 가게의 진행 중인 행사(0 ~ 1개). */
     Optional<CouponPolicy> findByStoreIdAndStoppedAtIsNull(Long storeId);
+
+    /** 여러 가게의 진행 중인 행사(가게마다 0 ~ 1개, 회원 쿠폰 목록의 재다운로드 판단, E24). */
+    List<CouponPolicy> findByStoreIdInAndStoppedAtIsNull(Collection<Long> storeIds);
 
     /** 가게 조건을 함께 건다. 다른 가게 행사는 찾지 못한다(IDOR). */
     Optional<CouponPolicy> findByIdAndStoreId(Long id, Long storeId);

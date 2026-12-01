@@ -1,11 +1,16 @@
 package com.alleycrm.recommend.visitor;
 
+import com.alleycrm.account.AccountPrincipal;
+import com.alleycrm.account.AccountRole;
+import com.alleycrm.customer.CustomerService;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.context.request.RequestContextHolder;
@@ -25,17 +30,24 @@ public class VisitorService {
 
     private final VisitorRepository visitors;
     private final VisitorCookie cookie;
+    private final CustomerService customers;
     private final Clock clock;
 
-    public VisitorService(VisitorRepository visitors, VisitorCookie cookie, Clock clock) {
+    public VisitorService(VisitorRepository visitors, VisitorCookie cookie, CustomerService customers, Clock clock) {
         this.visitors = visitors;
         this.cookie = cookie;
+        this.customers = customers;
         this.clock = clock;
     }
 
     /**
      * 이 브라우저의 방문자 ID(표 visitor의 id). 쿠키가 없거나 서버에 없는 ID면 새 방문자를 만들고
      * 응답에 쿠키를 싣는다. 탐색 기록을 남길 때 부른다.
+     *
+     * <p>새로 만들 때 이 요청이 로그인한 회원 손님이면 그 손님에 이어서 만든다. 쿠키 없이 로그인하면(새 브라우저 · 로그아웃 뒤 다시
+     * 로그인) 로그인 때 이을 방문자가 없어, 이렇게 하지 않으면 로그인한 뒤의 탐색이 다음 로그인 · 예약 때까지 익명으로 남는다.
+     * 회원은 인증된 세션에서만 정하고 요청 값으로 받지 않는다. 비회원 제한 세션 · 사장님 · 상인회는 잇지 않는다(비회원은 예약 신청 때 잇는다).
+     * 이미 있는 방문자의 연결은 여기서 바꾸지 않는다(로그인 · 예약 신청이 정한다).
      */
     @Transactional
     public long currentVisitorId() {
@@ -44,7 +56,16 @@ public class VisitorService {
         if (known.isPresent()) {
             return known.get().id();
         }
-        return issue(http, null);
+        return issue(http, loggedInMemberCustomerId().orElse(null));
+    }
+
+    /** 이 요청의 인증된 세션이 회원 손님이면 그 손님 ID. */
+    private Optional<Long> loggedInMemberCustomerId() {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth != null && auth.getPrincipal() instanceof AccountPrincipal me && AccountRole.CUSTOMER.equals(me.role())) {
+            return customers.findMemberCustomerId(me.id());
+        }
+        return Optional.empty();
     }
 
     /**
