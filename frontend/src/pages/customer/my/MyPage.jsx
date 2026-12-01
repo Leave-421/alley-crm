@@ -59,6 +59,7 @@ export default function MyPage() {
       <nav className={`${styles.card} ${styles.menu}`} aria-label="마이 메뉴">
         <MenuLink to="/reservations" label="내 예약" />
         {isMember && <MenuLink to="/my/coupons" label="내 쿠폰" />}
+        {isMember && <MenuLink to="/my/activity" label="활동 기록" />}
         <MenuLink to="/notifications" label="알림함" />
       </nav>
       <nav className={`${styles.card} ${styles.menu}`} aria-label="안내 · 시연">
