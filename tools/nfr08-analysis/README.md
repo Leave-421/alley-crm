@@ -90,6 +90,7 @@
    node tools/nfr08-analysis/make-charts.mjs          # → charts/*.svg · report.html
    ```
    - `run.sh`는 컨테이너 안의 `MYSQL_USER` · `MYSQL_PASSWORD` · `MYSQL_DATABASE`로 접속한다.
+   - 새 결과는 임시 폴더에 만든 뒤, 접속과 모든 쿼리가 성공했을 때만 `results/`로 옮긴다. 실패하면 `results/`는 그대로 두고 실패한 단계 · 쿼리와 MySQL 오류를 보여 준 뒤 0이 아닌 코드로 끝난다. 임시 폴더는 성공 · 실패 모두 지운다.
    - 다른 방식으로 접속하면 `sql/00_params.sql` 다음에 각 SQL을 붙여 실행하면 된다.
 
 ## 파일
