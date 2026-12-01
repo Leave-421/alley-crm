@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import buttonStyles from '@/components/Button/Button.module.css';
+import { recordStoreClick } from '@/api/browsing.js';
 import { couponBenefitText, getCouponOffer } from '@/api/coupons.js';
 import { RECOMMENDATION_BADGE_LABELS } from '@/api/recommendations.js';
 import { getMyReservations } from '@/api/reservations.js';
 import { SESSION_STATUS, useSession } from '@/auth/session.js';
+import { loadServerNowMs } from '@/auth/useServerNow.js';
 import { groupRecommendationCards, nextCourseLink } from '@/pages/customer/reserve/recommendationCards.js';
 import { formatSlotTime } from '@/pages/customer/reserve/reserveTime.js';
 import { ALLEY_LABELS, CATEGORY_LABELS, formatClosedDays, formatHours } from './storeCatalog.js';
@@ -88,9 +90,9 @@ function useMyUpcomingReservations() {
   useEffect(() => {
     if (!isMember) return undefined;
     let active = true;
-    getMyReservations()
-      .then((data) => {
-        const nowMs = Date.now();
+    // 앞으로 갈 예약은 서버(시연) 시각 기준 — G-04와 같은 판단
+    Promise.all([getMyReservations(), loadServerNowMs()])
+      .then(([data, nowMs]) => {
         const items = data.items
           .flatMap((group) => group.reservations)
           .filter((r) => (r.status === 'requested' || r.status === 'confirmed') && Date.parse(r.startAt) > nowMs)
@@ -124,8 +126,13 @@ function RecommendationTarget({ card, alley, onOpenStore, className, children })
       </button>
     );
   }
+  // 다른 골목 가게도 지도에서 누른 것이라 클릭 기록(3.3). 같은 골목은 onOpenStore(AlleyScroll)가 기록한다
   return (
-    <Link to={`/alleys/${card.store.alley}?focus=${encodeURIComponent(card.store.id)}`} className={className}>
+    <Link
+      to={`/alleys/${card.store.alley}?focus=${encodeURIComponent(card.store.id)}`}
+      className={className}
+      onClick={() => recordStoreClick(card.store.id).catch((error) => console.warn('가게 클릭 기록 실패', error))}
+    >
       {children}
     </Link>
   );
@@ -303,7 +310,8 @@ export default function StoreSheet({ store, alley, alleyLabel, building, scale, 
 
             {/* 제목의 개수는 실제로 보여주는 카드 수(후보가 모자라면 1 ~ 2곳일 수 있다) */}
             <div className={styles.recHead}>
-              <div className={styles.recTitle}>{thin ? `지역 인기 ${recItems.length || 3}곳 (공공데이터 기반 추정)` : `다음에 많이 찾은 곳 ${recItems.length || 3}곳`}</div>
+              <div className={styles.recTitle}>{/* 개수는 보이는 카드가 있을 때만(불러오는 중 · 후보 없음 · 모두 숨김이면 개수 없이) */}
+                {thin ? `지역 인기 ${recItems.length}곳 (공공데이터 기반 추정)` : `다음에 많이 찾은 곳${recItems.length > 0 ? ` ${recItems.length}곳` : ''}`}</div>
               {/* 리롤(FR-CRS-06): 다음 묶음, 끝까지 보면 처음으로. 묶음이 하나뿐이면 숨긴다 */}
               {recommendation?.canReroll && (
                 <button type="button" className={styles.recReroll} onClick={recommendation.reroll} disabled={recommendation.rerolling}>

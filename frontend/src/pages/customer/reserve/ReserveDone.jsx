@@ -83,7 +83,7 @@ export default function ReserveDone({ store, alley, reservation, isMember, isCou
         <section aria-labelledby="next-course">
           <h2 id="next-course" className={styles.sectionTitle}>
             {/* 개수는 실제로 보여주는 카드 수 */}
-            {isCourse ? `이어서 볼 곳 ${items.length || 3}곳` : `다음 코스 추천 ${items.length || 3}곳`}
+            {`${isCourse ? '이어서 볼 곳' : '다음 코스 추천'}${items.length > 0 ? ` ${items.length}곳` : ''}`}
           </h2>
           {!recommendation && <p className={styles.notice}>추천을 불러오는 중이에요…</p>}
           {recommendation?.error && <p className={styles.notice}>추천을 불러오지 못했어요.</p>}
