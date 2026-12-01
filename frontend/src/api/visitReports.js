@@ -55,10 +55,15 @@ export function requestOwnerCheck(reportId) {
  * 판정(C24): 확인 요청 → 인정이면 action_pending(정정 · 늦은 방문 처리 대기), 불인정이면 바로 done.
  * 인정(valid)은 acceptedAmount 필수(0 ~ 10,000,000원, 쿠폰 할인 전). 금액 신고이고 인정 금액 = 지금 방문 금액이면 바로 done(정정 없음).
  * 불인정(invalid)은 acceptedAmount를 보내지 않는다. 사장님 답변이 없어도 판정할 수 있다. 응답은 VisitReport
+ * 판단 근거 reason(12-01 결정, C 계약 확인): 인정 · 불인정 모두 필수, 앞뒤 공백을 뺀 1 ~ 1,000자(UTF-16). 어기면 400 invalid.
+ * 서버(String.strip())가 최종 기준이고 화면 검사(trim())는 입력 편의용이다. 상인회 응답에만 associationReason으로 돌아온다.
  */
-export function recordVisitReportResult(reportId, result, acceptedAmount) {
-  return api.post(`/api/v1/association/visit-reports/${encodeURIComponent(reportId)}/result`, result === 'valid' ? { result, acceptedAmount } : { result });
+export function recordVisitReportResult(reportId, result, acceptedAmount, reason) {
+  return api.post(`/api/v1/association/visit-reports/${encodeURIComponent(reportId)}/result`, result === 'valid' ? { result, acceptedAmount, reason } : { result, reason });
 }
+
+/** 판단 근거 길이(12-01 결정) */
+export const REASON_MAX_LENGTH = 1000;
 
 /** 인정 금액 범위(C24) */
 export const ACCEPTED_AMOUNT_MAX = 10_000_000;

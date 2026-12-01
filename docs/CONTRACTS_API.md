@@ -1242,6 +1242,10 @@ D2 ~ D18. 예약 신청 · 상태 · 승인 · 취소 · 변경 · 코스 예약
 - 응답 `200`: 방문 처리와 같은 모양(`Reservation` + `couponDiscountAmount` · `referralConfirmed` · `referralFee`).
 - 실패: `invalid`(금액) · `not_found`(없는 예약 · 다른 가게) · `conflict`(자동 취소가 아님 · '맞음' 미처리 신고 없음 · 예약 달 정산이 확정됨, 11-29) · `unauthorized` · `forbidden_role` · `csrf_invalid`
 
+#### 신고 판단 근거 칸 (D26 ①, 기획 12-01)
+
+- `visit_report.association_reason` VARCHAR(1000) NULL. 상인회가 판정할 때 적는 판단 근거이고 상인회만 본다(손님 · 사장님 응답에 넣지 않음). 12-01 이전 판정 행은 NULL. 필수 입력 검사(앞뒤 공백 뺀 1 ~ 1,000자)와 API 필드는 C25가 맡는다.
+
 #### 귀속 월 (D, 기획 12-01)
 
 - `reservation.settlement_month` CHAR(7) `YYYY-MM`(Asia/Seoul). 방문 처리 때 방문 처리 월, 늦은 방문 처리 · 취소(손님 취소 · 가게 거절 · 자동 거절 · 자동 취소) 때 예약 시작 월을 저장한다. 금액 정정은 바꾸지 않는다. 신청 · 확정 중인 예약은 `NULL`이고 예약 시작 월로 본다.
