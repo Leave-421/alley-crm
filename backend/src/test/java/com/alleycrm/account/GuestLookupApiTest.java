@@ -165,6 +165,7 @@ class GuestLookupApiTest {
                 .andExpect(jsonPath("$.error.code").value("forbidden_role"));
         mvc.perform(get("/api/v1/owner/reservation-settings").session(guest)).andExpect(status().isForbidden());
         mvc.perform(get("/api/v1/wallets/me").session(guest)).andExpect(status().isForbidden());
+        mvc.perform(get("/api/v1/auth/me/profile").session(guest)).andExpect(status().isForbidden());
     }
 
     @Test

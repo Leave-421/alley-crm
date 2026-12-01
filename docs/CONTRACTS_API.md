@@ -79,6 +79,33 @@ C2 ~ C21. 로그인 · 회원가입 · 역할 · 비회원 조회, 가게 가입
 - 응답 `200`: `Account`
 - 실패: `unauthorized`
 
+### 회원정보 (C2 후속 #415)
+
+회원이 마이(G-10)에서 이름 · 성별 · 연령대를 보고 고친다(FR-AUTH-02). 회원이 예약하면 성별 · 연령대를 여기서 가져온다. 예약은 값을 복사해 두지 않으므로, 고치면 지난 예약의 집계에도 새 값이 쓰인다.
+
+**회원정보 `Profile`**
+
+```json
+{ "loginId": "string", "name": "string", "gender": "female | male | null", "ageGroup": "age_30s | null" }
+```
+
+- `gender` · `ageGroup`: `CONTRACTS.md` 「3」. `null`은 응답 안 함.
+- 아이디 · 비밀번호 변경과 전화번호는 없다(회원가입에서 전화번호를 받지 않는다).
+
+#### `GET /api/v1/auth/me/profile` — 내 회원정보
+
+- 역할: 회원(손님 계정). 사장님 · 상인회 · 비회원 제한 세션은 `403 forbidden_role`.
+- 응답 `200`: `Profile`
+- 실패: `unauthorized` · `forbidden_role`
+
+#### `PUT /api/v1/auth/me/profile` — 회원정보 수정
+
+- 역할: 회원. `X-XSRF-TOKEN` 필요.
+- 요청: `{ "name": "string", "gender": "string | null", "ageGroup": "string | null" }` — 규칙은 회원가입과 같다(`name` 1 ~ 20자). 세 칸을 통째로 바꾼다: `gender` · `ageGroup`을 빼거나 `null`로 보내면 응답 안 함이 된다.
+- 응답 `200`: `Profile`
+- 실패: `invalid` · `unauthorized` · `forbidden_role` · `csrf_invalid`
+
+
 ### 가게 가입 (C5)
 
 사장님은 가게 가입을 신청하고, 그 권역 상인회가 승인 · 거절한다(FR-STO-01). 신청이 가게(`joinStatus: requested`)와 사장님 계정을 함께 만든다. 가게당 사장님 계정은 1개, 직원 계정은 없다(FR-AUTH-04).

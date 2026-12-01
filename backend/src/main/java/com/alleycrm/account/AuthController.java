@@ -11,6 +11,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.web.authentication.logout.SecurityContextLogoutHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
@@ -57,5 +58,17 @@ class AuthController {
     @GetMapping("/api/v1/auth/me")
     AccountResponse me(@AuthenticationPrincipal AccountPrincipal me) {
         return AccountResponse.from(me);
+    }
+
+    @GetMapping("/api/v1/auth/me/profile")
+    ProfileResponse profile(@AuthenticationPrincipal AccountPrincipal me) {
+        me.requireRole(AccountRole.CUSTOMER);
+        return ProfileResponse.of(me, customerService.memberInfo(me.id()));
+    }
+
+    @PutMapping("/api/v1/auth/me/profile")
+    ProfileResponse updateProfile(@AuthenticationPrincipal AccountPrincipal me, @Valid @RequestBody ProfileRequest body) {
+        me.requireRole(AccountRole.CUSTOMER);
+        return ProfileResponse.of(me, customerService.updateMemberInfo(me.id(), body.name(), body.gender(), body.ageGroup()));
     }
 }

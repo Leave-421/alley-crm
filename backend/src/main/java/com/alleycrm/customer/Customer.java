@@ -65,6 +65,13 @@ public class Customer {
         return c;
     }
 
+    /** 회원이 마이(G-10)에서 고친 회원정보. 성별 · 연령대 null은 응답 안 함으로 바꾼다(FR-AUTH-02). */
+    void updateMemberInfo(String name, String gender, String ageGroup) {
+        this.name = name;
+        this.gender = gender;
+        this.ageGroup = ageGroup;
+    }
+
     /** 같은 전화번호로 다시 예약하면 이름은 최신 값으로, 성별 · 연령대는 새로 보낸 값이 있을 때만 바꾼다. */
     void updateGuestInfo(String name, String gender, String ageGroup) {
         this.name = name;

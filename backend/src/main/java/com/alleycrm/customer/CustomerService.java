@@ -20,12 +20,35 @@ public class CustomerService {
         return customers.save(Customer.member(accountId, name, gender, ageGroup)).getId();
     }
 
+    /** 회원정보(G-10, FR-AUTH-02). 성별 · 연령대 null = 응답 안 함 */
+    public record MemberInfo(String name, String gender, String ageGroup) {
+        static MemberInfo of(Customer c) {
+            return new MemberInfo(c.getName(), c.getGender(), c.getAgeGroup());
+        }
+    }
+
+    @Transactional(readOnly = true)
+    public MemberInfo memberInfo(long accountId) {
+        return MemberInfo.of(member(accountId));
+    }
+
+    /** 회원정보 수정. 예약은 손님을 참조하므로 지난 예약의 집계에도 새 값이 쓰인다. */
+    @Transactional
+    public MemberInfo updateMemberInfo(long accountId, String name, String gender, String ageGroup) {
+        Customer c = member(accountId);
+        c.updateMemberInfo(name, gender, ageGroup);
+        return MemberInfo.of(c);
+    }
+
+    private Customer member(long accountId) {
+        return customers.findByAccountId(accountId)
+                .orElseThrow(() -> new IllegalStateException("회원 계정에 손님 정보가 없다: account " + accountId));
+    }
+
     /** 회원 손님 식별(FR-CUS-02): 계정의 손님. 회원가입이 항상 만들므로 없으면 데이터 오류다. */
     @Transactional(readOnly = true)
     public long identifyMember(long accountId) {
-        return customers.findByAccountId(accountId)
-                .orElseThrow(() -> new IllegalStateException("회원 계정에 손님 정보가 없다: account " + accountId))
-                .getId();
+        return member(accountId).getId();
     }
 
     /** 회원 계정의 손님 ID. 없으면 비어 있다(로그인 때 방문자 잇기처럼 없어도 계속해야 하는 곳에서 쓴다) */
