@@ -15,6 +15,7 @@ import com.alleycrm.wallet.WalletTxType;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Clock;
+import com.alleycrm.reservation.SettlementMonth;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -59,7 +60,7 @@ public class VisitAmountCorrectionService {
             throw new ApiException(ErrorCode.INVALID);
         }
         List<Map<String, Object>> rows = jdbc.queryForList(
-                "SELECT store_id, status, visit_amount, start_at FROM reservation WHERE id = ? FOR UPDATE", reservationId);
+                "SELECT store_id, status, visit_amount, start_at, settlement_month FROM reservation WHERE id = ? FOR UPDATE", reservationId);
         if (rows.isEmpty() || ((Number) rows.get(0).get("store_id")).longValue() != storeId) {
             throw new ApiException(ErrorCode.NOT_FOUND);
         }
@@ -77,8 +78,11 @@ public class VisitAmountCorrectionService {
         String month;
         List<Map<String, Object>> fee = jdbc.queryForList(
                 "SELECT fee_rate, fee_amount, settlement_month FROM referral_fee WHERE reservation_id = ?", reservationId);
+        // 귀속 월(12-01): 수수료가 있으면 수수료 정산 월과 같다
+        String reservationMonth = SettlementMonth.of((String) r.get("settlement_month"),
+                instant((LocalDateTime) r.get("start_at")));
         if (fee.isEmpty()) {
-            month = ServiceTime.month(instant((LocalDateTime) r.get("start_at")));
+            month = reservationMonth;
         } else {
             BigDecimal rate = (BigDecimal) fee.get(0).get("fee_rate");
             int discount = couponVisit.discountFor(reservationId, correctedAmount)
@@ -92,8 +96,7 @@ public class VisitAmountCorrectionService {
             month = (String) fee.get(0).get("settlement_month");
         }
 
-        // 확정된 달은 바꾸지 않는다(11-29 결정 5): 차액이 들어갈 달과 신고가 속한 달(예약 달) 모두
-        String reservationMonth = ServiceTime.month(instant((LocalDateTime) r.get("start_at")));
+        // 확정된 달은 바꾸지 않는다(11-29 결정 5): 차액이 들어갈 달과 신고가 속한 달(귀속 월) 모두
         long regionId = jdbc.queryForObject("SELECT region_id FROM store WHERE id = ?", Long.class, storeId);
         locks.requireOpen(regionId, month, reservationMonth);
 

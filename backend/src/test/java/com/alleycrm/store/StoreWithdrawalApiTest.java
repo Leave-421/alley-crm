@@ -183,6 +183,38 @@ class StoreWithdrawalApiTest {
     }
 
     @Test
+    void FR_STO_03_8_월_경계_방문은_방문_처리_달이_확정돼야_처리된다() throws Exception {
+        // 소개 아닌 예약 11-30 23:00 시작 · 12-01 01:00 방문 처리(Asia/Seoul) → 귀속 월 12월
+        long boundary = reservation("visited", "2026-11-30T14:00:00Z");
+        jdbc.update("UPDATE reservation SET visited_at = ?, settlement_month = '2026-12' WHERE id = ?",
+                utc(Instant.parse("2026-11-30T16:00:00Z")), boundary);
+        jdbc.update("INSERT INTO settlement (region_id, month, status, confirmed_at) VALUES (?, '2026-11', 'confirmed', ?)",
+                regionId, utc(NOW));
+        requestWithdrawal(login(ownerLogin)).andExpect(status().isOk());
+
+        mvc.perform(get("/api/v1/store-joins/{id}/fees", storeId).session(login(associationLogin)))
+                .andExpect(jsonPath("$.items[*].month").value(Matchers.contains("2026-12")))
+                .andExpect(jsonPath("$.items[0].confirmed").value(false));
+        withdraw(login(associationLogin)).andExpect(status().isConflict());
+
+        jdbc.update("INSERT INTO settlement (region_id, month, status, confirmed_at) VALUES (?, '2026-12', 'confirmed', ?)",
+                regionId, utc(NOW));
+        withdraw(login(associationLogin)).andExpect(status().isOk());
+    }
+
+    @Test
+    void FR_STO_03_9_월_경계_미방문_자동_취소는_예약_시작_달로_본다() throws Exception {
+        // 11-30 23:00 시작, 방문 처리 없이 자동 취소(늦은 방문 처리 없음) → 귀속 월 11월
+        reservation("canceled", "2026-11-30T14:00:00Z");
+        jdbc.update("INSERT INTO settlement (region_id, month, status, confirmed_at) VALUES (?, '2026-11', 'confirmed', ?)",
+                regionId, utc(NOW));
+        requestWithdrawal(login(ownerLogin)).andExpect(status().isOk());
+
+        withdraw(login(associationLogin)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.joinStatus").value("withdrawn"));
+    }
+
+    @Test
     void 예약이_없는_가게는_신청_뒤_바로_탈퇴_처리된다() throws Exception {
         requestWithdrawal(login(ownerLogin)).andExpect(status().isOk());
         withdraw(login(associationLogin)).andExpect(status().isOk())
@@ -246,7 +278,7 @@ class StoreWithdrawalApiTest {
     /** 그 달 15일에 방문 처리된 소개 예약과 수수료 1,500원 */
     private void referralFee(String month) {
         long reservationId = reservation("visited", month + "-15T03:00:00Z");
-        jdbc.update("UPDATE reservation SET visited_at = start_at WHERE id = ?", reservationId);
+        jdbc.update("UPDATE reservation SET visited_at = start_at, settlement_month = ? WHERE id = ?", month, reservationId);
         jdbc.update("""
                 INSERT INTO referral_fee (reservation_id, receiving_store_id, sender_store_id, visit_amount, fee_base, fee_rate,
                                           fee_amount, settlement_month)

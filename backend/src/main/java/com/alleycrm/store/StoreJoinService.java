@@ -6,6 +6,7 @@ import com.alleycrm.account.AccountService;
 import com.alleycrm.common.error.ApiException;
 import com.alleycrm.common.error.ErrorCode;
 import com.alleycrm.coupon.service.CouponStatusService;
+import com.alleycrm.reservation.SettlementMonth;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
@@ -148,7 +149,7 @@ public class StoreJoinService {
     }
 
     /**
-     * 최종 탈퇴 조건 두 가지: 남은 신청 · 확정 예약 수, 그 가게 예약이 있는 달(+ 수수료 달)마다 수수료 합계(정정 차액 포함,
+     * 최종 탈퇴 조건 두 가지: 남은 신청 · 확정 예약 수, 그 가게 예약의 귀속 월(SettlementMonth, + 수수료 달)마다 수수료 합계(정정 차액 포함,
      * 월 정산과 같은 금액, 없으면 0)와 그 권역 정산 확정 여부. 달 순.
      */
     private Withdrawal withdrawal(Store store) {
@@ -163,7 +164,7 @@ public class StoreJoinService {
                                  WHERE f.receiving_store_id = ? AND f.settlement_month = m.month), 0) AS fee,
                        EXISTS (SELECT 1 FROM settlement s
                                WHERE s.region_id = ? AND s.month = m.month AND s.status = 'confirmed') AS confirmed
-                FROM (SELECT\s""" + RESERVATION_MONTH + """
+                FROM (SELECT\s""" + SettlementMonth.SQL + """
                        AS month FROM reservation r WHERE r.store_id = ?
                       UNION
                       SELECT f.settlement_month FROM referral_fee f WHERE f.receiving_store_id = ?) m
@@ -172,9 +173,6 @@ public class StoreJoinService {
                 store.getId(), store.getRegionId(), store.getId(), store.getId());
         return new Withdrawal(open == null ? 0 : open, months);
     }
-
-    /** 예약의 귀속 달(운영 시간대). shortcut: 예약 시작 달, D #427(settlement_month) 머지 뒤 공용 식으로 바꾼다 */
-    private static final String RESERVATION_MONTH = "DATE_FORMAT(DATE_ADD(r.start_at, INTERVAL 9 HOUR), '%Y-%m')";
 
     public record Withdrawal(int openReservationCount, List<MonthFee> items) {
     }

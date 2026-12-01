@@ -78,6 +78,9 @@ class SchedulerTest {
         assertThat(ran).containsEntry("auto_reject", 1).containsEntry("auto_cancel", 1);
         assertThat(statusOf(dueRequest)).isEqualTo("canceled");
         assertThat(statusOf(staleConfirmed)).isEqualTo("canceled");
+        // 방문 없이 취소 → 귀속 월 = 예약 시작 달(Asia/Seoul, 12-01)
+        assertThat(jdbc.queryForObject("SELECT settlement_month FROM reservation WHERE id = ?", String.class, dueRequest)).isEqualTo("2026-11");
+        assertThat(jdbc.queryForObject("SELECT settlement_month FROM reservation WHERE id = ?", String.class, staleConfirmed)).isEqualTo("2026-11");
         assertThat(jdbc.queryForObject("SELECT status FROM coupon WHERE id = ?", String.class, coupon)).isEqualTo("expired");
         // 다시 돌려도 바뀌는 것 없음
         assertThat(runner.runAll()).containsEntry("auto_reject", 0).containsEntry("auto_cancel", 0);

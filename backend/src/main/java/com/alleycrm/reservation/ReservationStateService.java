@@ -172,11 +172,14 @@ public class ReservationStateService {
         }
         Reservation r = lockOwn(storeId, reservationId);
         requireStatus(r, ReservationStatus.CONFIRMED);
+        // 잠금 순서 쿠폰 → 행사 → 지갑(D27). 할인 기록(E) 뒤, 행사 예산을 이미 돌려줬으면 센 금액과의 차이를 맞춘다
+        fundBudgets.lockForReservation(r.getId());
         Instant now = now();
         r.visit(visitAmount, now);
         publish(r, ReservationStatus.CONFIRMED, false);
         events.publishEvent(new VisitProcessedEvent(r.getId(), r.getStoreId(), r.getCustomerId(), visitAmount, now,
                 r.getCourseProposalId(), r.getSenderStoreId(), now));
+        fundBudgets.syncCountedDiscount(r.getId());
         return r;
     }
 
@@ -198,13 +201,15 @@ public class ReservationStateService {
         // 정산 달은 원래 예약 달. 그 달이 확정됐으면 바꾸지 않는다(11-29 결정 5)
         long regionId = jdbc.queryForObject("SELECT region_id FROM store WHERE id = ?", Long.class, r.getStoreId());
         settlementLocks.requireOpen(regionId, ServiceTime.month(r.getStartAt()));
+        // 잠금 순서 쿠폰 → 행사 → 지갑(D27): 수수료 · 쿠폰 리스너가 지갑을 잠그기 전에 상인회 쿠폰과 행사를 먼저 잠근다
+        fundBudgets.lockForReservation(r.getId());
         Instant now = now();
         r.lateVisit(visitAmount, now);
         publish(r, ReservationStatus.CANCELED, false);
         events.publishEvent(new VisitProcessedEvent(r.getId(), r.getStoreId(), r.getCustomerId(), visitAmount, now,
                 r.getCourseProposalId(), r.getSenderStoreId(), r.getStartAt()));
-        // 쿠폰 복원 · 할인 기록(E, 같은 트랜잭션 리스너) 뒤: 이미 반환된 상인회 행사 예산이면 다시 잡는다
-        fundBudgets.reserveForLateVisit(r.getId());
+        // 쿠폰 복원 · 할인 기록(E, 같은 트랜잭션 리스너) 뒤: 이미 반환된 상인회 행사 예산이면 실제 할인액만큼 다시 잡는다
+        fundBudgets.syncCountedDiscount(r.getId());
         return r;
     }
 
