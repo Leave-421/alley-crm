@@ -59,8 +59,8 @@ function customerText(type, payload, stores) {
       return { badge: '추천', title: '다음에 들르기 좋은 가게를 추천해요.', to: storeFocusLink(stores, payload?.baseStoreId) ?? '/alleys' };
     case 'coupon_status':
       return payload?.status === 'used'
-        ? { badge: '쿠폰', tone: BADGE_TONES.COUPON, title: '쿠폰을 사용했어요.', to: '/my' }
-        : { badge: '쿠폰', tone: BADGE_TONES.COUPON, title: '쿠폰 사용 기간이 끝났어요.', to: '/my' };
+        ? { badge: '쿠폰', tone: BADGE_TONES.COUPON, title: '쿠폰을 사용했어요.', to: '/my/coupons' }
+        : { badge: '쿠폰', tone: BADGE_TONES.COUPON, title: '쿠폰 사용 기간이 끝났어요.', to: '/my/coupons' };
     case 'association_coupon_opened':
       // 알림함이 이 알림 안에 행사 카드 · 선착순 받기를 붙인다(AssociationCouponOffer)
       return { badge: '상인회 쿠폰', tone: BADGE_TONES.COUPON, title: '상인회 쿠폰 행사가 열렸어요.', caption: '선착순이에요. 다 나가면 마감돼요.', to: null };

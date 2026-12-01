@@ -74,6 +74,16 @@ function toOffer(event, accountId) {
   };
 }
 
+/** 회원 쿠폰 목록(E24 #403)용: 이 회원의 상인회 쿠폰 + 행사 요약(id · 제목 · 유효기간) */
+export function mockMyAssociationCoupons(accountId) {
+  return claimed
+    .filter((row) => row.accountId === accountId)
+    .map(({ coupon }) => {
+      const event = events.find((item) => item.id === coupon.associationCouponEventId);
+      return { ...coupon, associationEvent: { id: event.id, title: event.title, validStartAt: event.validStartAt, validEndAt: event.validEndAt } };
+    });
+}
+
 /** 예약 화면 쿠폰 목록(3.10): 그 가게에서 지금 쓸 수 있는 이 회원의 상인회 쿠폰 */
 export function mockUsableAssociationCoupons(accountId, storeId) {
   const now = Date.now();

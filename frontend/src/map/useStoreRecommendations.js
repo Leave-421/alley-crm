@@ -1,6 +1,24 @@
 import { useEffect, useState } from 'react';
+import { ApiError } from '@/api/client.js';
 import { getRecommendations, recordRecommendationExposures, sendRecommendationFeedback } from '@/api/recommendations.js';
 import { groupRecommendationCards } from '@/pages/customer/reserve/recommendationCards.js';
+
+const NETWORK_RETRIES = 2; // 네트워크 실패면 같은 displayId로 다시 보낸다(3.11 리롤 순서 3, 서버가 한 번으로 친다)
+const RETRY_DELAY_MS = 800;
+const MAX_CONFLICT_REDRAWS = 1;
+
+/** 표시 기록. 서버에 닿지 못했을 때(status 0)만 같은 내용 · 같은 displayId로 몇 번 다시 보낸다 */
+async function recordWithRetry(body, isActive) {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return await recordRecommendationExposures(body);
+    } catch (error) {
+      const network = error instanceof ApiError && error.status === 0;
+      if (!network || attempt >= NETWORK_RETRIES || !isActive()) throw error;
+      await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS * (attempt + 1)));
+    }
+  }
+}
 
 /**
  * 기준 가게의 지도 추천 묶음. 받은 묶음을 그린 뒤 탐색 노출을 기록한다 — 묶음마다 새 displayId,
@@ -34,7 +52,8 @@ export function useStoreRecommendations(storeId) {
     const { displayId } = current;
     // storeIds는 화면에 그린 순서(유형별 그룹 순, 3.1 '화면 순서대로')
     const storeIds = groupRecommendationCards(items).flatMap((group) => group.items.map((card) => card.store.id));
-    recordRecommendationExposures({ displayId, baseStoreId: current.storeId, page: current.data.page, storeIds })
+    const page = current.data.page;
+    recordWithRetry({ displayId, baseStoreId: current.storeId, page, storeIds }, () => active)
       .then((result) => {
         if (!active) return;
         setRecorded({ displayId, exposureIds: Object.fromEntries(result.items.map((item) => [item.storeId, item.exposureId])) });
@@ -43,7 +62,18 @@ export function useStoreRecommendations(storeId) {
           sendRecommendationFeedback('reroll', current.rerolledFrom).catch((error) => console.warn('리롤 기록 실패', error));
         }
       })
-      .catch((error) => console.warn('추천 표시 기록 실패', error));
+      .catch((error) => {
+        if (!active) return;
+        // 3.11 리롤 순서 3: 그사이 후보가 바뀌었으면(409) 같은 page를 다시 조회해 새 displayId로 다시 그린다.
+        // 넘긴 묶음의 리롤 기록(rerolledFrom)은 다시 그린 묶음을 기록한 뒤 보내도록 넘겨 둔다. 계속 409면 한 번만 다시 그린다
+        if (error instanceof ApiError && error.code === 'conflict' && (current.conflictRetries ?? 0) < MAX_CONFLICT_REDRAWS) {
+          getRecommendations(current.storeId, page)
+            .then((data) => active && setLoaded({ ...current, data, displayId: crypto.randomUUID(), conflictRetries: (current.conflictRetries ?? 0) + 1 }))
+            .catch((reloadError) => console.warn('추천을 다시 불러오지 못했어요.', reloadError));
+          return;
+        }
+        console.warn('추천 표시 기록 실패', error);
+      });
     return () => {
       active = false;
     };

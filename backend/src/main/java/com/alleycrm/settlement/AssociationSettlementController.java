@@ -118,10 +118,7 @@ class AssociationSettlementController {
                 JOIN reservation r ON r.id = v.reservation_id
                 JOIN store s ON s.id = r.store_id
                 WHERE s.region_id = ? AND r.start_at >= ? AND r.start_at < ?
-                  AND (v.status <> 'done'
-                       OR (v.result = 'valid' AND v.type = 'amount'
-                           AND NOT EXISTS (SELECT 1 FROM visit_amount_correction c WHERE c.report_id = v.id))
-                       OR (v.result = 'valid' AND v.type = 'not_processed' AND r.status = 'canceled'))
+                  AND v.status <> 'done'
                 """, Integer.class, regionId, from, to);
         return n == null ? 0 : n;
     }

@@ -70,12 +70,31 @@ class RecommendationRepository {
                 .stream().findFirst().orElse(Profile.UNKNOWN);
     }
 
-    /** 이 손님의 그 가게 신청 · 확정 예약 중 지금 이후 가장 가까운 시작 시각(3.1 R-6). */
-    Optional<LocalDateTime> nearestUpcomingReservation(long customerId, long storeId, LocalDateTime nowUtc) {
+    /**
+     * 비회원 제한 세션 전화번호의 예약 때 고른 성별 · 연령대(없으면 null). 같은 전화번호의 파기되지 않은 비회원 중 처음 손님이다
+     * (예약 신청의 비회원 식별이 고르고 갱신하는 손님, C4).
+     */
+    Profile guestProfile(String phone) {
+        return jdbc.query("""
+                        SELECT gender, age_group FROM customer
+                        WHERE type = 'guest' AND purged_at IS NULL AND phone = ? ORDER BY id LIMIT 1
+                        """, (rs, n) -> new Profile(rs.getString("gender"), rs.getString("age_group")), phone)
+                .stream().findFirst().orElse(Profile.UNKNOWN);
+    }
+
+    /**
+     * 이 손님(회원: 손님 ID, 비회원 제한 세션: 그 전화번호의 파기되지 않은 비회원)의 그 가게 신청 · 확정 예약 중 지금 이후 가장 가까운
+     * 시작 시각(3.1 R-6).
+     */
+    Optional<LocalDateTime> nearestUpcomingReservation(Long memberCustomerId, String guestPhone, long storeId,
+            LocalDateTime nowUtc) {
         return jdbc.queryForList("""
-                SELECT MIN(start_at) FROM reservation
-                WHERE customer_id = ? AND store_id = ? AND status IN ('requested', 'confirmed') AND start_at >= ?
-                """, LocalDateTime.class, customerId, storeId, nowUtc).stream().filter(t -> t != null).findFirst();
+                SELECT MIN(r.start_at) FROM reservation r
+                JOIN customer c ON c.id = r.customer_id
+                WHERE r.store_id = ? AND r.status IN ('requested', 'confirmed') AND r.start_at >= ?
+                  AND (c.id = ? OR (c.type = 'guest' AND c.purged_at IS NULL AND c.phone = ?))
+                """, LocalDateTime.class, storeId, nowUtc, memberCustomerId, guestPhone)
+                .stream().filter(t -> t != null).findFirst();
     }
 
     /** 기준 예약: 손님 · 가게 · 시작 시각(UTC). */

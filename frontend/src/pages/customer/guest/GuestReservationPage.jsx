@@ -7,6 +7,7 @@ import { cancelGuestReservation, getGuestReservations, guestLookup } from '@/api
 import { getNotifications } from '@/api/notifications.js';
 import { CANCEL_REASON_LABELS, RESERVATION_STATUS_LABELS } from '@/api/reservations.js';
 import { ANONYMOUS_SESSION, useSession } from '@/auth/session.js';
+import { useServerNow } from '@/auth/useServerNow.js';
 import { CATEGORY_LABELS } from '@/map/storeCatalog.js';
 import { useStores } from '@/map/useStores.js';
 import { formatDateKey, formatSlotTime, serviceDateKey } from '../reserve/reserveTime.js';
@@ -145,9 +146,11 @@ function LookupForm({ onEntered }) {
 }
 
 function GuestReservations({ items, unread, onLeave, onChanged }) {
-  const [nowMs] = useState(() => Date.now());
-  const upcoming = items.filter((r) => isUpcoming(r, nowMs)).reverse(); // 서버는 늦은 것부터 → 예정은 가까운 것부터
-  const past = items.filter((r) => !isUpcoming(r, nowMs));
+  // 예정 · 지난은 서버(시연) 시각 기준(G-04와 같은 판단). 시각을 받기 전에는 나누지 않는다
+  const nowMs = useServerNow();
+  const ready = nowMs !== null;
+  const upcoming = ready ? items.filter((r) => isUpcoming(r, nowMs)).reverse() : []; // 서버는 늦은 것부터 → 예정은 가까운 것부터
+  const past = ready ? items.filter((r) => !isUpcoming(r, nowMs)) : [];
 
   return (
     <main className={styles.page}>
@@ -164,13 +167,14 @@ function GuestReservations({ items, unread, onLeave, onChanged }) {
       </section>
 
       <h2 className={styles.guestSection}>예정 {upcoming.length}</h2>
-      {upcoming.length === 0 && <p className={styles.cap}>예정된 예약이 없어요.</p>}
+      {!ready && <p className={styles.cap}>예약을 정리하는 중이에요…</p>}
+      {ready && upcoming.length === 0 && <p className={styles.cap}>예정된 예약이 없어요.</p>}
       {upcoming.map((reservation) => (
         <GuestReservationCard key={reservation.id} reservation={reservation} upcoming onChanged={onChanged} />
       ))}
 
       <h2 className={styles.guestSection}>지난 {past.length}</h2>
-      {past.length === 0 && <p className={styles.cap}>지난 예약이 없어요.</p>}
+      {ready && past.length === 0 && <p className={styles.cap}>지난 예약이 없어요.</p>}
       {past.map((reservation) => (
         <GuestReservationCard key={reservation.id} reservation={reservation} />
       ))}

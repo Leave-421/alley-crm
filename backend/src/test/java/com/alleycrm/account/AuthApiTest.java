@@ -3,6 +3,7 @@ package com.alleycrm.account;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -204,5 +205,78 @@ class AuthApiTest {
             jdbc.update("DELETE FROM account WHERE login_id = ?", loginId);
             jdbc.update("DELETE FROM region WHERE id = ?", regionId);
         }
+    }
+
+    private static final String PROFILE = "/api/v1/auth/me/profile";
+
+    @Test
+    void 회원은_회원정보를_보고_고친다() throws Exception {
+        // FR-AUTH-02, G-10
+        String loginId = newLoginId();
+        signup(loginId, ",\"gender\":\"female\",\"ageGroup\":\"age_30s\"");
+        MockHttpSession session = login(loginId, "password1");
+
+        mvc.perform(get(PROFILE).session(session))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.loginId").value(loginId))
+                .andExpect(jsonPath("$.name").value("홍길동"))
+                .andExpect(jsonPath("$.gender").value("female"))
+                .andExpect(jsonPath("$.ageGroup").value("age_30s"))
+                .andExpect(jsonPath("$.password").doesNotExist());
+
+        mvc.perform(put(PROFILE).session(session).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"김철수\",\"gender\":\"male\",\"ageGroup\":\"age_40s\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value("김철수"))
+                .andExpect(jsonPath("$.gender").value("male"))
+                .andExpect(jsonPath("$.ageGroup").value("age_40s"));
+
+        // 성별 · 연령대를 빼면 응답 안 함(null)으로 바뀐다
+        mvc.perform(put(PROFILE).session(session).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"김철수\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.gender").isEmpty())
+                .andExpect(jsonPath("$.ageGroup").isEmpty());
+        assertThat(jdbc.queryForMap("SELECT c.name, c.gender, c.age_group FROM customer c JOIN account a ON a.id = c.account_id WHERE a.login_id = ?", loginId))
+                .containsEntry("name", "김철수").containsEntry("gender", null).containsEntry("age_group", null);
+    }
+
+    @Test
+    void 회원정보_수정은_가입과_같은_규칙으로_검증한다() throws Exception {
+        String loginId = newLoginId();
+        signup(loginId, "");
+        MockHttpSession session = login(loginId, "password1");
+        for (String body : new String[] {
+                "{\"name\":\" \"}",
+                "{\"name\":\"" + "가".repeat(21) + "\"}",
+                "{\"name\":\"홍길동\",\"gender\":\"other\"}",
+                "{\"name\":\"홍길동\",\"ageGroup\":\"age_60s\"}"}) {
+            mvc.perform(put(PROFILE).session(session).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.error.code").value("invalid"));
+        }
+        mvc.perform(put(PROFILE).session(session).contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"김철수\"}"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error.code").value("csrf_invalid"));
+        mvc.perform(get(PROFILE).session(session)).andExpect(jsonPath("$.name").value("홍길동"));
+    }
+
+    @Test
+    void 회원정보는_회원만_로그인_없으면_401_상인회는_403() throws Exception {
+        mvc.perform(get(PROFILE))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.error.code").value("unauthorized"));
+
+        jdbc.update("INSERT INTO region (name) VALUES ('회원정보 테스트 권역')");
+        long regionId = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
+        String loginId = newLoginId();
+        accountService.createAssociation(regionId, loginId, "assocpass1");
+        MockHttpSession session = login(loginId, "assocpass1");
+        mvc.perform(get(PROFILE).session(session))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error.code").value("forbidden_role"));
+        mvc.perform(put(PROFILE).session(session).with(csrf()).contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"상인회\"}"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error.code").value("forbidden_role"));
     }
 }

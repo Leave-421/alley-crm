@@ -2,7 +2,8 @@ import { http, HttpResponse } from 'msw/http';
 import { errorResponse, rejectInvalidCsrf } from '../responses.js';
 import { getMockAccount } from '../session.js';
 import { MOCK_STORES } from '@/map/storeCatalog.js';
-import { mockUsableAssociationCoupons } from './associationCoupon.js';
+import { mockMyAssociationCoupons, mockUsableAssociationCoupons } from './associationCoupon.js';
+import { findMockCustomerReservation, seedMyReservations } from './reservation.js';
 
 // CONTRACTS_API.md 「3.2 쿠폰 행사 설정」(담당 E, E11 #23) · 「3.4 쿠폰 상세 · 다운로드」(E12)의 목.
 // 로그인한 사장님의 가게 하나를 흉내 낸다. 역할 검사(401 · 403)는 로그인 계약(C2) 목이 생기면 더한다.
@@ -111,7 +112,81 @@ function couponStatusFor(account, storeId) {
   return { event, downloadStatus: 'available', nextDownloadableAt: null, myCoupons };
 }
 
+// 회원 쿠폰 목록(E24 #403) 시연용: 계정마다 처음 한 번 상태별 가게 쿠폰을 깔아 둔다(예약은 reservation.js 시드와 이어진다)
+const seededCouponAccounts = new Set();
+
+function seedMyCoupons(accountId) {
+  if (seededCouponAccounts.has(accountId)) return;
+  seededCouponAccounts.add(accountId);
+  seedMyReservations(accountId);
+  const ago = (days) => new Date(Date.now() - days * DAY_MS).toISOString();
+  const rows = [
+    { storeId: '2', status: 'downloaded', downloadedAt: ago(2), expiresAt: ago(-5) },
+    { storeId: '4', status: 'applied', downloadedAt: ago(1), expiresAt: ago(-6), reservationId: `m-${accountId}-21` },
+    { storeId: '7', status: 'used', downloadedAt: ago(8), expiresAt: ago(1), reservationId: `m-${accountId}-30`, usedAt: ago(5), discountApplied: 2000 },
+    { storeId: '10', status: 'expired', downloadedAt: ago(10), expiresAt: ago(3) },
+    { storeId: '12', status: 'apply_canceled', downloadedAt: ago(4), expiresAt: ago(-3) },
+  ];
+  rows.forEach((row, i) => {
+    const event = offerEvent(row.storeId);
+    downloadedCoupons.push({
+      couponId: `cp-seed-${accountId}-${i + 1}`, eventId: event.eventId, benefitType: event.benefitType, discountAmount: event.discountAmount,
+      discountPercent: event.discountPercent, maxDiscountAmount: event.maxDiscountAmount, serviceName: event.serviceName, conditions: event.conditions,
+      usedAt: null, discountApplied: null, reservationId: null, ...row, accountId,
+    });
+  });
+}
+
+/** MyCoupon의 reservation(E24): 예약 ID · 번호 · 가게 · 시각 · 상태. 없으면 null */
+function couponReservation(reservationId) {
+  const r = reservationId ? findMockCustomerReservation(reservationId) : null;
+  if (!r) return null;
+  return {
+    id: r.id, reservationNo: r.reservationNo, storeId: r.storeId, startAt: r.startAt, status: r.status,
+    requestedAt: r.requestedAt, canceledAt: r.status === 'canceled' ? r.requestedAt : null, visitedAt: r.visitedAt ?? null,
+  };
+}
+
+/** 화면 기준 상태(E24): 저장값 downloaded + 지금 ≥ expiresAt → expired. applied는 기한이 지나도 그대로 */
+const screenStatus = (coupon, nowMs) => (coupon.status === 'downloaded' && nowMs >= Date.parse(coupon.expiresAt) ? 'expired' : coupon.status);
+
 export const couponHandlers = [
+  // GET /api/v1/coupons/mine (E24 #403 초안) — 회원만. 가게 · 상인회 쿠폰 전부, downloadedAt 최근 순. stores[]는 가게 쿠폰을 받은 가게마다 재다운로드 정보
+  http.get('/api/v1/coupons/mine', ({ request }) => {
+    const account = getMockAccount();
+    if (!account || account.role === 'guest') return errorResponse(401, 'unauthorized', '로그인이 필요해요.');
+    if (account.role !== 'customer') return errorResponse(403, 'forbidden_role', '회원 손님만 볼 수 있어요.');
+    seedMyCoupons(account.id);
+    const params = new URL(request.url).searchParams;
+    const statuses = params.get('status')?.split(',') ?? null;
+    const issuerKind = params.get('issuerKind');
+    const nowMs = Date.now();
+    const storeCoupons = downloadedCoupons
+      .filter((coupon) => coupon.accountId === account.id)
+      .map((row) => {
+        const coupon = { ...row };
+        delete coupon.accountId; // 응답에 계정 ID는 넣지 않는다
+        delete coupon.reservationId;
+        const store = MOCK_STORES.find((item) => item.id === coupon.storeId);
+        return {
+          ...coupon, issuerKind: 'store', associationCouponEventId: null, associationEvent: null,
+          store: { id: store.id, name: store.name, joinStatus: 'approved' }, usedAt: coupon.usedAt ?? null, discountApplied: coupon.discountApplied ?? null,
+          reservation: couponReservation(row.reservationId),
+        };
+      });
+    const associationCoupons = mockMyAssociationCoupons(account.id).map((coupon) => ({ ...coupon, store: null, usedAt: null, discountApplied: null, reservation: null }));
+    const items = [...storeCoupons, ...associationCoupons]
+      .map((coupon) => ({ ...coupon, status: screenStatus(coupon, nowMs) }))
+      .filter((coupon) => (!statuses || statuses.includes(coupon.status)) && (!issuerKind || coupon.issuerKind === issuerKind))
+      .sort((a, b) => b.downloadedAt.localeCompare(a.downloadedAt));
+    const storeIds = [...new Set(storeCoupons.map((coupon) => coupon.storeId))];
+    const stores = storeIds.map((storeId) => {
+      const { downloadStatus, nextDownloadableAt } = couponStatusFor(account, storeId);
+      return { storeId, downloadStatus, nextDownloadableAt };
+    });
+    return HttpResponse.json({ serverTime: new Date(nowMs).toISOString(), items, stores });
+  }),
+
   // GET /api/v1/coupon-offers/{storeId} (3.4) — 누구나(사장님 · 상인회 403), 기록하지 않음
   http.get('/api/v1/coupon-offers/:storeId', ({ params }) => {
     const account = getMockAccount();

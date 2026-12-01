@@ -10,6 +10,7 @@ import org.springframework.stereotype.Component;
  * 30 예약 가능 확인 (D2 · D5).
  * <ul>
  *   <li>D2: 가게 존재 · 상태, 지난 시각, 예약 가능 기간, 슬롯 자리(동시에 받는 예약 수)</li>
+ *   <li>같은 손님의 같은 가게 · 같은 시작 시각 신청 · 확정 예약이 있으면 conflict(12-01 결정)</li>
  *   <li>D5: 한 팀 최대 인원, 영업시간 · 휴무일 · 슬롯 단위 맞춤({@link SlotRules})</li>
  * </ul>
  * 같은 가게의 신청은 가게 행을 잠가(FOR UPDATE) 한 줄로 세운다. 동시에 들어와도 자리를 넘겨 받지 않는다.
@@ -59,6 +60,11 @@ class AvailabilityStep implements ReservationRequestStep {
         // 영업시간 · 휴무일 · 슬롯 단위(D5)
         if (!SlotRules.isSlotStart(store, ctx.getStartAt())) {
             throw slotUnavailable();
+        }
+        // 같은 손님 · 같은 가게 · 같은 시작 시각의 신청 · 확정 예약이 있으면 거절(12-01 결정). 가게 행을 잠근 뒤라
+        // 두 번 눌러 동시에 와도 한 건만 남는다
+        if (slots.hasActiveOf(store.id(), ctx.getCustomerId(), ctx.getStartAt())) {
+            throw new ApiException(ErrorCode.CONFLICT);
         }
         // 슬롯 자리: 같은 시작 시각의 신청 · 확정 예약 수(FR-RSV-01 #3, FR-RSV-05 #2)
         if (slots.taken(store.id(), ctx.getStartAt()) >= store.capacityPerSlot()) {

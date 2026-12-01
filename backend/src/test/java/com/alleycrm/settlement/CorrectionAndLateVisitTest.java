@@ -11,6 +11,7 @@ import com.alleycrm.TestcontainersConfiguration;
 import com.alleycrm.common.TestCsrf;
 import com.alleycrm.common.time.AppClock;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -78,8 +79,10 @@ class CorrectionAndLateVisitTest {
         clock.setTo(DEC_3);
 
         correct(r, 40000).andExpect(status().isOk())
-                .andExpect(jsonPath("$.originalAmount").value(30000))
-                .andExpect(jsonPath("$.correctedAmount").value(40000))
+                .andExpect(jsonPath("$.status").value("done"))
+                .andExpect(jsonPath("$.type").value("amount"))
+                .andExpect(jsonPath("$.beforeAmount").value(30000))
+                .andExpect(jsonPath("$.afterAmount").value(40000))
                 .andExpect(jsonPath("$.feeDifference").value(400))
                 .andExpect(jsonPath("$.settlementMonth").value("2026-11"));
 
@@ -143,7 +146,7 @@ class CorrectionAndLateVisitTest {
     void FR_STL_09_4_맞음_신고가_없거나_이미_쓴_신고면_정정_거절() throws Exception {
         long r = referral("confirmed", null);
         visit(r, 30000).andExpect(status().isOk());
-        correct(r, 40000).andExpect(status().isConflict());           // 신고 없음
+        correct(r, 40000).andExpect(status().isNotFound());           // 신고 없음
         report(r, "amount", "invalid");
         correct(r, 40000).andExpect(status().isConflict());           // '아님'
         report(r, "not_processed", "valid");
@@ -173,11 +176,19 @@ class CorrectionAndLateVisitTest {
         clock.setTo(DEC_3);
 
         lateVisit(r, 30000).andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("visited"))
-                .andExpect(jsonPath("$.cancelReason").doesNotExist())
-                .andExpect(jsonPath("$.visitAmount").value(30000))
-                .andExpect(jsonPath("$.referralConfirmed").value(true))
-                .andExpect(jsonPath("$.referralFee").value(1000)); // 정액 5,000원 쿠폰: 25,000 × 4%
+                .andExpect(jsonPath("$.status").value("done"))
+                .andExpect(jsonPath("$.type").value("not_processed"))
+                .andExpect(jsonPath("$.beforeAmount").doesNotExist())
+                .andExpect(jsonPath("$.afterAmount").value(30000))
+                .andExpect(jsonPath("$.actionCompletedAt").exists());
+
+        assertThat(jdbc.queryForObject("SELECT status FROM reservation WHERE id = ?", String.class, r)).isEqualTo("visited");
+        assertThat(jdbc.queryForObject("SELECT cancel_reason FROM reservation WHERE id = ?", String.class, r)).isNull();
+        // 정액 5,000원 쿠폰: 25,000 × 4%
+        assertThat(jdbc.queryForObject("SELECT fee_amount FROM referral_fee WHERE reservation_id = ?", Integer.class, r))
+                .isEqualTo(1000);
+        assertThat(jdbc.queryForObject("SELECT status FROM visit_report WHERE reservation_id = ?", String.class, r))
+                .isEqualTo("done");
 
         assertThat(jdbc.queryForObject("SELECT settlement_month FROM referral_fee WHERE reservation_id = ?", String.class, r))
                 .isEqualTo("2026-11");
@@ -188,7 +199,7 @@ class CorrectionAndLateVisitTest {
     @Test
     void FR_RSV_02_4_맞음_미처리_신고가_없거나_자동_취소가_아니면_늦은_방문_처리_거절() throws Exception {
         long noReport = referral("canceled", "auto_canceled");
-        lateVisit(noReport, 30000).andExpect(status().isConflict());
+        lateVisit(noReport, 30000).andExpect(status().isNotFound());
         report(noReport, "not_processed", "invalid");
         lateVisit(noReport, 30000).andExpect(status().isConflict());
 
@@ -309,8 +320,8 @@ class CorrectionAndLateVisitTest {
     private void report(long reservation, String type, String result) {
         jdbc.update("""
                 INSERT INTO visit_report (reservation_id, customer_id, type, status, result, handled_at, created_at)
-                VALUES (?, ?, ?, 'done', ?, NOW(6), NOW(6))
-                """, reservation, customer, type, result);
+                VALUES (?, ?, ?, ?, ?, NOW(6), NOW(6))
+                """, reservation, customer, type, "valid".equals(result) ? "action_pending" : "done", result);
     }
 
     private ResultActions visit(long id, int amount) throws Exception {
@@ -318,11 +329,23 @@ class CorrectionAndLateVisitTest {
     }
 
     private ResultActions lateVisit(long id, int amount) throws Exception {
-        return ownerPost(id, "late-visit", "{\"visitAmount\": " + amount + "}");
+        return act(id, "not_processed", amount);
     }
 
     private ResultActions correct(long id, int amount) throws Exception {
-        return ownerPost(id, "amount-correction", "{\"correctedAmount\": " + amount + "}");
+        return act(id, "amount", amount);
+    }
+
+    /** 상인회 대리 처리(D25). 그 예약 · 종류의 신고(조치 대기 우선)에 인정 금액을 넣고 처리한다. 신고가 없으면 없는 id(404) */
+    private ResultActions act(long reservation, String type, int acceptedAmount) throws Exception {
+        List<Long> ids = jdbc.queryForList("""
+                SELECT id FROM visit_report WHERE reservation_id = ? AND type = ?
+                ORDER BY status = 'action_pending' DESC, id DESC LIMIT 1
+                """, Long.class, reservation, type);
+        long reportId = ids.isEmpty() ? 0 : ids.get(0);
+        jdbc.update("UPDATE visit_report SET accepted_amount = ? WHERE id = ? AND status = 'action_pending'", acceptedAmount, reportId);
+        return mvc.perform(post("/api/v1/association/visit-reports/" + reportId + "/action").with(TestCsrf.csrf(mvc))
+                .with(user("assoc")));
     }
 
     private ResultActions ownerPost(long id, String action, String body) throws Exception {

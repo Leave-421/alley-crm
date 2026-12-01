@@ -2,6 +2,7 @@ package com.alleycrm.recommend.recommendation;
 
 import com.alleycrm.account.AccountPrincipal;
 import com.alleycrm.account.AccountRole;
+import com.alleycrm.account.GuestPrincipal;
 import com.alleycrm.common.error.ApiException;
 import com.alleycrm.common.error.ErrorCode;
 import com.alleycrm.customer.CustomerService;
@@ -40,15 +41,15 @@ class RecommendationController {
     }
 
     @GetMapping("/api/v1/recommendations")
-    ResponseEntity<RecommendationsResponse> recommend(@AuthenticationPrincipal AccountPrincipal me,
+    ResponseEntity<RecommendationsResponse> recommend(@AuthenticationPrincipal Object principal,
             @RequestParam(required = false) String baseStoreId, @RequestParam(required = false) String page) {
         long base = requiredId(baseStoreId);
         int pageNo = pageOf(page);
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(service.recommend(base, pageNo, requester(me)));
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(service.recommend(base, pageNo, requester(principal)));
     }
 
     @PostMapping("/api/v1/recommendation-exposures")
-    ExposuresResponse recordExposures(@AuthenticationPrincipal AccountPrincipal me,
+    ExposuresResponse recordExposures(@AuthenticationPrincipal Object principal,
             @RequestBody(required = false) ExposureRequest body) {
         if (body == null) {
             throw invalid();
@@ -69,13 +70,19 @@ class RecommendationController {
             throw invalid();
         }
         List<Long> storeIds = raw.stream().map(RecommendationController::requiredId).toList();
-        return service.recordExposures(displayId, base, pageNo, storeIds, requester(me));
+        return service.recordExposures(displayId, base, pageNo, storeIds, requester(principal));
     }
 
-    /** 회원이면 그 손님, 익명 · 사장님 · 상인회는 식별 안 됨(3.1 「손님 식별에 따른 차이」). */
-    private Requester requester(AccountPrincipal me) {
-        if (me != null && AccountRole.CUSTOMER.equals(me.role())) {
+    /**
+     * 회원이면 그 손님, 비회원 제한 세션(C13)이면 그 세션의 전화번호, 익명 · 사장님 · 상인회는 식별 안 됨(3.1 「손님 식별에 따른 차이」).
+     * 전화번호는 예약번호 + 전화번호 확인으로 시작한 세션 값만 쓰고 요청 인자로 받지 않는다. 조회와 표시 기록이 같이 쓴다.
+     */
+    private Requester requester(Object principal) {
+        if (principal instanceof AccountPrincipal me && AccountRole.CUSTOMER.equals(me.role())) {
             return new Requester(customers.identifyMember(me.id()));
+        }
+        if (principal instanceof GuestPrincipal guest) {
+            return Requester.guest(guest.phone());
         }
         return Requester.UNIDENTIFIED;
     }

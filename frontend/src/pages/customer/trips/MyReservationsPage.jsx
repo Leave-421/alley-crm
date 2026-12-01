@@ -4,6 +4,7 @@ import { ApiError } from '@/api/client.js';
 import { RECOMMENDATION_BADGE_LABELS } from '@/api/recommendations.js';
 import { CANCEL_REASON_LABELS, RESERVATION_STATUS_LABELS, cancelReservation, getMyReservations } from '@/api/reservations.js';
 import { SESSION_STATUS, useSession } from '@/auth/session.js';
+import { useServerNow } from '@/auth/useServerNow.js';
 import { ALLEY_LABELS, CATEGORY_LABELS } from '@/map/storeCatalog.js';
 import { useStores } from '@/map/useStores.js';
 import { groupRecommendationCards, loadRecommendationCards, nextCourseLink } from '../reserve/recommendationCards.js';
@@ -35,7 +36,7 @@ export default function MyReservationsPage() {
   const [chosenTab, setTab] = useState(null); // 손님이 고른 탭. 고르기 전에는 알림에서 연 예약(?focus=)이 있는 탭
   const focusId = useSearchParams()[0].get('focus');
   const [mine, setMine] = useState(null); // { data } | { error }
-  const [nowMs] = useState(() => Date.now());
+  const nowMs = useServerNow(isMember); // 예정 · 지난은 서버(시연) 시각 기준
   const [reloadCount, setReloadCount] = useState(0);
   const reload = () => setReloadCount((count) => count + 1);
   const [reports, setReports] = useState([]); // MyVisitReport[] — 예약마다 신고 여부 · 처리 상태(C23)
@@ -76,7 +77,8 @@ export default function MyReservationsPage() {
     );
   }
 
-  const groups = mine?.data?.items ?? [];
+  const ready = Boolean(mine?.data) && nowMs !== null; // 예약과 서버 시각을 둘 다 받아야 예정 · 지난을 나눈다
+  const groups = ready ? mine.data.items : [];
   // 묶음에 앞으로 갈 예약이 하나라도 있으면 '예정'(기준 예약이 취소돼도 다음 코스가 남아 있으면 예정에 보인다)
   const upcoming = groups.filter((group) => group.reservations.some((r) => isUpcoming(r, nowMs)));
   const past = groups.filter((group) => !upcoming.includes(group)).reverse(); // 지난 예약은 최근 것부터
@@ -101,13 +103,13 @@ export default function MyReservationsPage() {
         ))}
       </div>
 
-      {!mine && <p className={styles.cap}>내 예약을 불러오는 중이에요…</p>}
+      {!mine?.error && !ready && <p className={styles.cap}>내 예약을 불러오는 중이에요…</p>}
       {mine?.error && (
         <p className={styles.cap} role="alert">
           {mine.error instanceof ApiError && mine.error.status === 403 ? '손님 계정의 예약만 볼 수 있어요.' : '내 예약을 불러오지 못했어요. 잠시 뒤 다시 열어 주세요.'}
         </p>
       )}
-      {mine?.data && shown.length === 0 && (
+      {ready && shown.length === 0 && (
         <section className={styles.card}>
           <p className={styles.empty}>{tab === 'upcoming' ? '예정된 예약이 없어요.' : '지난 예약이 없어요.'}</p>
           {tab === 'upcoming' && (

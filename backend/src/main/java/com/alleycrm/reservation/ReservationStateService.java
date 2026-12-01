@@ -12,8 +12,6 @@ import com.alleycrm.setting.SettingKey;
 import com.alleycrm.store.StoreJoinStatus;
 import com.alleycrm.setting.SettingService;
 import com.alleycrm.settlement.SettlementLock;
-import com.alleycrm.visitreport.VisitReport;
-import com.alleycrm.visitreport.VisitReportService;
 import com.alleycrm.wallet.WalletOwner;
 import com.alleycrm.wallet.FundBudgetService;
 import com.alleycrm.wallet.WalletService;
@@ -46,17 +44,14 @@ public class ReservationStateService {
     private final SettingService settings;
     private final StoreSlotReader slots;
     private final WalletService wallets;
-    private final VisitReportService visitReports;
     private final SettlementLock settlementLocks;
     private final FundBudgetService fundBudgets;
 
     public ReservationStateService(ReservationRepository reservations, JdbcTemplate jdbc, Clock clock,
             ApplicationEventPublisher events, SettingService settings,
-            StoreSlotReader slots, WalletService wallets, VisitReportService visitReports,
-            SettlementLock settlementLocks, FundBudgetService fundBudgets) {
+            StoreSlotReader slots, WalletService wallets, SettlementLock settlementLocks, FundBudgetService fundBudgets) {
         this.settlementLocks = settlementLocks;
         this.fundBudgets = fundBudgets;
-        this.visitReports = visitReports;
         this.reservations = reservations;
         this.jdbc = jdbc;
         this.clock = clock;
@@ -175,8 +170,8 @@ public class ReservationStateService {
     }
 
     /**
-     * 늦은 방문 처리(D23, FR-STL-09 #2 · #4, FR-RSV-02 #4): 자동 취소된 예약에 상인회가 '맞음'으로 기록한 미처리 신고가
-     * 있을 때만 취소 → 방문. 소개 수수료 · 쿠폰 되돌리기 · 방문 금액 알림은 방문 처리와 같이 이벤트로 진행된다.
+     * 늦은 방문 처리(D23 · D25, FR-STL-09 #2 · #4, FR-RSV-02 #4): 자동 취소된 예약을 취소 → 방문. 상인회 대리 처리(D25)가
+     * 조치 대기 미처리 신고를 잠근 뒤 같은 트랜잭션에서 부른다(신고 확인은 그쪽, 11-30 ① 상인회만). 소개 수수료 · 쿠폰 되돌리기 · 방문 금액 알림은 방문 처리와 같이 이벤트로 진행된다.
      * 정산 달은 원래 예약 달(#3). 예약금은 자동 취소 때 돌려주지 않았으므로 움직이지 않는다.
      */
     @Transactional
@@ -186,8 +181,7 @@ public class ReservationStateService {
         }
         Reservation r = lockOwn(storeId, reservationId);
         requireStatus(r, ReservationStatus.CANCELED);
-        if (!CancelReason.AUTO_CANCELED.equals(r.getCancelReason())
-                || !visitReports.hasValidReport(reservationId, VisitReport.TYPE_NOT_PROCESSED)) {
+        if (!CancelReason.AUTO_CANCELED.equals(r.getCancelReason())) {
             throw new ApiException(ErrorCode.CONFLICT);
         }
         // 정산 달은 원래 예약 달. 그 달이 확정됐으면 바꾸지 않는다(11-29 결정 5)
