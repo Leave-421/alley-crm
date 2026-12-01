@@ -1868,7 +1868,7 @@ DB가 막지 않는 것(유형별 필수 칸, 확정 뒤 변경 금지, 중단�
 
 ### 3.4 쿠폰 상세 · 다운로드 (E12 #25 · 계약 #154)
 
-> 상태: **계약.** 구현은 #25에서, 동시 요청 검증은 E9(#106)에서 한다. 프론트 목(A6 #26)은 이 절을 따른다. 추천 없이 받기(일반 발급)는 E21(#330, 11-29)에서 더했다. 요청을 `storeId`로 통일하고 쿠폰의 추천 출처 기록을 멈춘 것은 E23(#361)이다.
+> 상태: **계약.** 구현은 #25에서, 동시 요청 검증은 E9(#106)에서 한다. 프론트 목(A6 #26)은 이 절을 따른다. 추천 없이 받기(일반 발급)는 E21(#330, 11-29)에서 더했다. 요청을 `storeId`로 통일하고 쿠폰의 추천 출처 기록을 멈춘 것은 E23(#361)이다. 회원 본인의 쿠폰 전체 목록(`GET /api/v1/coupons/mine`)은 E24(#403)에서 더했다.
 > 기준: 기획 저장소 `05-policy.md` 「추천 쿠폰」 「발급 제한」, `03-requirements.md` FR-CPN-02 · 03 · 04 · 10, `06-data.md` COUPON, 결정 기록 11-25(30일 제한은 행사 단위) · 11-29(가게 쿠폰 발급 대상 확대). 표는 `coupon` · `coupon_policy`(D #134). 행사는 3.2, 추천 노출은 3.1 · 3.3.
 
 쿠폰은 **로그인한 회원만** 받는다. 추천을 받았는지와 상관없이 추천 카드나 일반 가게 화면의 '쿠폰 다운로드'를 누를 때만 발급하고, 가게 클릭 · 추천 노출로는 발급하지 않는다(FR-CPN-03, 11-29). 다운로드는 **대상 가게 ID만** 받는다. 받을 수 있는지는 로그인한 손님 계정과 발급 조건만으로 정하고, **쿠폰에 추천 출처(추천 기준 가게 · 노출)를 남기지 않는다**(E23 #361). 추천 노출 기록을 읽지도 새로 만들지도 않으며, 다운로드 · 적용은 소개 · 수수료를 만들지 않는다.
@@ -1973,6 +1973,110 @@ DB가 막지 않는 것(유형별 필수 칸, 확정 뒤 변경 금지, 중단�
 - 한 트랜잭션에서 **발급 수 조건부 UPDATE를 먼저** 한다(3.2 「다른 이슈가 쓰는 규칙」): `UPDATE coupon_policy SET issued_count = issued_count + 1 WHERE id = ? AND stopped_at IS NULL AND issued_count < total_quantity`. 바뀐 행이 0이면 `409`. 이 UPDATE가 행사 행을 잠가, 같은 행사의 다운로드가 커밋까지 한 줄로 선다.
 - 그다음 회원별 조건(30일 · 미사용 적용)을 **잠그는 읽기**로 확인한다. 걸리면 예외로 트랜잭션 전체(발급 수 포함)를 되돌린다.
 - 그래서 같은 회원의 동시 요청도, 총수량을 넘는 동시 요청도 1건만 발급된다(NFR-09). 검증 테스트는 E9(#106).
+
+### `GET /api/v1/coupons/mine` — 회원 쿠폰 목록 (E24 #403, A17 G-10 · A26 G-16)
+
+회원 본인의 쿠폰을 상태와 상관없이 모아 준다. 가게 쿠폰과 상인회 쿠폰을 같은 목록에 담는다. 기록하지 않는 조회이고 쿠폰 저장값을 바꾸지 않는다.
+
+- 역할: **회원 손님만**. 비로그인 `401 unauthorized`, 사장님 · 상인회 · 비회원 제한 세션 `403 forbidden_role`. 손님은 세션 계정에서만 정하고 요청에서 받지 않는다(다른 회원 쿠폰은 나오지 않는다).
+- 쿼리(선택, 쉼표로 여러 값):
+  - `status`: `CONTRACTS.md` 「3」 `coupon.status` 5개 중. **아래 화면 기준 상태로 거른다.**
+  - `issuerKind`: `store` · `association`.
+  - 모르는 값이나 빈 값(`status=` · `status=used,`)이면 `400 invalid`. 페이지는 없다(회원 한 명의 쿠폰 수).
+- 응답 `200`(`Cache-Control: no-store`):
+
+  ```json
+  {
+    "serverTime": "2026-11-30T03:00:00.338511Z",
+    "items": [
+      {
+        "couponId": "640",
+        "issuerKind": "association",
+        "eventId": null,
+        "associationCouponEventId": "3",
+        "storeId": null,
+        "store": null,
+        "associationEvent": { "id": "3", "title": "연말 골목 쿠폰", "validStartAt": "2026-12-01T00:00:00Z", "validEndAt": "2026-12-31T15:00:00Z" },
+        "status": "downloaded",
+        "benefitType": "percent_discount",
+        "discountAmount": null,
+        "discountPercent": 10,
+        "maxDiscountAmount": 5000,
+        "serviceName": null,
+        "conditions": null,
+        "downloadedAt": "2026-11-29T03:00:00Z",
+        "expiresAt": "2026-12-31T15:00:00Z",
+        "usedAt": null,
+        "discountApplied": null,
+        "reservation": null
+      },
+      {
+        "couponId": "501",
+        "issuerKind": "store",
+        "eventId": "12",
+        "associationCouponEventId": null,
+        "storeId": "7",
+        "store": { "id": "7", "name": "구름 디저트", "joinStatus": "approved" },
+        "associationEvent": null,
+        "status": "used",
+        "benefitType": "fixed_discount",
+        "discountAmount": 3000,
+        "discountPercent": null,
+        "maxDiscountAmount": null,
+        "serviceName": null,
+        "conditions": "2인 이상",
+        "downloadedAt": "2026-11-10T03:00:00Z",
+        "expiresAt": "2026-11-17T03:00:00Z",
+        "usedAt": "2026-11-16T10:35:00Z",
+        "discountApplied": 3000,
+        "reservation": {
+          "id": "88", "reservationNo": "R1A2B3C4", "storeId": "7", "startAt": "2026-11-16T09:00:00Z",
+          "status": "visited", "requestedAt": "2026-11-15T03:00:00Z", "canceledAt": null, "visitedAt": "2026-11-16T10:30:00Z"
+        }
+      }
+    ],
+    "stores": [
+      { "storeId": "7", "downloadStatus": "waiting", "nextDownloadableAt": "2026-12-10T03:00:00Z" }
+    ]
+  }
+  ```
+
+  | 필드 | 타입 | `null`일 때 | 뜻 |
+  | --- | --- | --- | --- |
+  | `serverTime` | Instant | 없음 | 이 응답의 기준 시각(서버 시계, 시연 시계 포함). 한 요청 안에서 한 번 읽어 `status` · `stores` 판단에 같이 쓴다. 남은 기간 = `expiresAt − serverTime` |
+  | `items[]` | 배열 | — | 본인 쿠폰(필터 뒤). `downloadedAt` 늦은 것부터, 같으면 `couponId` 큰 것부터 |
+  | `couponId` · `issuerKind` · `eventId` · `associationCouponEventId` · `storeId` · 혜택 칸(`benefitType` ~ `conditions`) · `downloadedAt` · `expiresAt` | — | 3.4 Coupon · 3.10과 같음 | 3.4 `Coupon`과 같은 뜻. 상인회 쿠폰은 `eventId` · `storeId` · `serviceName` · `conditions`가 `null` |
+  | `store` | 객체 | 상인회 쿠폰 | 대상 가게 `id` · `name` · `joinStatus`(`CONTRACTS.md` 「3」 `store.joinStatus`). **탈퇴 · 탈퇴 신청 중 가게도 준다** |
+  | `associationEvent` | 객체 | 가게 쿠폰 | 상인회 행사 `id` · `title` · `validStartAt` · `validEndAt`. 쓸 수 있는 가게는 3.9 행사 카드의 `stores` |
+  | `status` | enum | 없음 | **화면 기준 상태**(아래 「상태」) |
+  | `usedAt` | Instant | `used`가 아님 | 사장님 사용 확인 시각(저장값). 예약 응답 `coupon.usedAt`(3.6 S-1)과 같은 값 |
+  | `discountApplied` | int | 방문 처리 전 · 할인 없음 | 방문 처리 때 실제로 깎은 금액(원, 저장값, 3.6 「방문 할인」) |
+  | `reservation` | 객체 | 예약에 이어진 적 없음 | 쿠폰이 이어진 **본인** 예약의 저장값(다른 손님 예약은 붙이지 않는다): `id` · `reservationNo` · `storeId` · `startAt` · `status` · `requestedAt` · `canceledAt` · `visitedAt` |
+  | `stores[]` | 배열 | — | 가게 쿠폰이 하나라도 있는 가게마다(**필터와 상관없음**, 가게 ID 순) 지금 그 가게 쿠폰을 받을 수 있는지. `downloadStatus` · `nextDownloadableAt`은 3.4 쿠폰 상세와 같은 뜻 · 같은 계산 |
+
+- **상태**: 저장값(`coupon.status`)을 그대로 주되, 저장값이 `downloaded`이고 `serverTime ≥ expiresAt`이면 `expired`로 준다.
+  - 3.5 사용 가능 목록 · 3.4 `myCoupons`가 기한으로 거르는 것, 만료 작업(`expiresAt ≤ 지금`을 만료)과 같은 경계다. 그래서 만료 작업 전후 응답이 같다.
+  - 이 조회는 저장값을 바꾸지 않는다(만료 작업이 바꾼다).
+  - `applied`는 기한이 지나도 `applied`다(FR-CPN-05 #3). `used` · `expired` · `apply_canceled`는 저장값 그대로다.
+  - `status` 필터도 이 화면 기준 상태로 건다: `status=expired`면 기한이 지난 `downloaded`도 나오고, `status=downloaded`면 기한이 남은 것만 나온다.
+- **다시 받기(`stores[]`)**: 3.4 `GET /coupon-offers/{storeId}`와 같은 순서로 판단한다.
+  - `unavailable`: 손님에게 보이지 않는 가게(탈퇴 등. 3.4 쿠폰 상세는 이 가게를 `404`로 답한다) · 진행 중 행사 없음 · 수량 끝 · 영업 중 아님(휴업 · 운영 중단) · 탈퇴 신청 중.
+  - 그 밖은 그 행사에서 이 회원이 받은 쿠폰 **전부**(목록 필터와 상관없음, 영업 상태가 바뀐 뒤 받은 것만)로 판단한다: 같은 행사의 미사용 적용 → `applied_unused`, 가장 최근 다운로드 + 30 × 24시간 전 → `waiting` + `nextDownloadableAt`, 아니면 `available`.
+  - 행사가 바뀌면 이전 행사 쿠폰과 상관없이 새 행사로 판단한다(행사 단위 제한).
+  - 상인회 쿠폰은 넣지 않는다. 행사당 한 사람 1장이고, 받을 수 있는지는 3.9 행사 카드가 답한다.
+- **활동 기록(A26)에 쓸 수 있는 시각**:
+
+  | 활동 | 시각 | 언제 보이나 |
+  | --- | --- | --- |
+  | 받음 | `downloadedAt` | 모든 쿠폰 |
+  | 처음 적용 | `reservation.requestedAt` | 쿠폰이 예약에 이어진 적 있을 때(`applied` · `used` · 예약에서 적용 취소된 `apply_canceled`). 적용은 예약 신청 단계 90 한 곳에서 예약 저장과 같은 트랜잭션으로만 일어나고, `requested_at`은 예약을 만들 때만 정해진다 |
+  | 사용 | `usedAt` | `used` |
+  | 방문 할인 | `reservation.visitedAt` · `discountApplied` | 방문 처리된 예약 |
+  | 만료 | `expiresAt` | **`status`가 `expired`일 때만**(저장값 `expired`이거나 기한이 지난 `downloaded`). `applied` · `used`의 `expiresAt`은 만료 활동이 아니다. 실제 만료 처리 시각은 저장하지 않는다 |
+  | 적용 취소 · 늦은 방문 복원 | **주지 않음** | 쿠폰에 그 시각 · 이력이 저장되지 않는다. 적용 취소 사유도 예약 취소 · 거절 · 자동 취소와 가게 휴업 · 운영 중단 · 탈퇴로 나뉜다. `reservation.canceledAt`은 예약 취소 시각일 뿐 쿠폰 적용 취소 시각이 아니다 |
+
+- 행사가 끝났거나 중단됐어도, 가게가 탈퇴했어도 본인 쿠폰은 그대로 나온다.
+- 구현: 조회 전용 트랜잭션. 쿠폰 · 가게 행사 · 상인회 행사 · 가게 · 예약 · 진행 중 행사 · 지난 다운로드를 각각 한 번씩 읽어, 쿠폰 수가 늘어도 쿼리 수가 같다.
 
 #### 정책에 따라 정한 것 (3.4)
 
