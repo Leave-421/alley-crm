@@ -104,13 +104,14 @@ class DemoReservationSeeder {
             rows.add(new Object[] {
                     r.reservationNo(), storeId, customerIds.get(r.customerIndex()), utc(r.startAt()), r.partySize(),
                     r.status(), r.cancelReason(), utc(r.requestedAt()), utc(r.confirmedAt()), utc(r.visitedAt()),
-                    utc(r.canceledAt()), r.depositAmount(), r.visitAmount(), DEMO});
+                    utc(r.canceledAt()), r.depositAmount(), r.visitAmount(),
+                    r.visitedAt() == null ? null : com.alleycrm.common.time.ServiceTime.month(r.visitedAt()), DEMO});
         }
         jdbc.batchUpdate("""
                 INSERT INTO reservation (reservation_no, store_id, customer_id, start_at, party_size, status, cancel_reason,
                                          requested_at, confirmed_at, visited_at, canceled_at, deposit_amount, visit_amount,
-                                         data_source)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                                         settlement_month, data_source)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """, rows);
     }
 

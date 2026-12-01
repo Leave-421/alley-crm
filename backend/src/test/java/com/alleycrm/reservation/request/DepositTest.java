@@ -1,6 +1,7 @@
 package com.alleycrm.reservation.request;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -131,6 +132,8 @@ class DepositTest {
         states.reject(storeId, r);
         assertThat(balanceOf("member1")).isEqualTo(50000);
         assertThat(count("SELECT COUNT(*) FROM wallet_tx WHERE type = 'deposit_refunded'")).isEqualTo(1);
+        // 방문 없이 취소 → 귀속 월 = 예약 시작 달(12-01)
+        assertThat(monthOf(r)).isEqualTo("2026-11");
     }
 
     @Test
@@ -144,6 +147,7 @@ class DepositTest {
 
         assertThat(balanceOf("member1")).isEqualTo(30000);
         assertThat(count("SELECT COUNT(*) FROM wallet_tx WHERE type = 'deposit_refunded'")).isZero();
+        assertThat(monthOf(r)).isEqualTo("2026-11"); // 자동 취소(미방문)도 예약 시작 달
     }
 
     @Test
@@ -162,6 +166,15 @@ class DepositTest {
         // 12-01: 가게 사정으로 못 간 예약이라 가게 측 취소로 남는다(늦은 방문 처리 대상이 아니다)
         assertThat(jdbc.queryForObject("SELECT cancel_reason FROM reservation WHERE id = ?", String.class, r))
                 .isEqualTo("store_rejected");
+        assertThat(monthOf(r)).isEqualTo("2026-11");
+
+        // FR-STL-09 #15 회귀: 휴업으로 전액 환불된 예약은 늦은 방문 처리할 수 없고, 예약금 · 상태는 그대로다
+        assertThatThrownBy(() -> states.lateVisit(storeId, r, 30000))
+                .isInstanceOf(com.alleycrm.common.error.ApiException.class)
+                .extracting(e -> ((com.alleycrm.common.error.ApiException) e).errorCode())
+                .isEqualTo(com.alleycrm.common.error.ErrorCode.CONFLICT);
+        assertThat(balanceOf("member1")).isEqualTo(50000);
+        assertThat(jdbc.queryForObject("SELECT status FROM reservation WHERE id = ?", String.class, r)).isEqualTo("canceled");
     }
 
     @Test
@@ -237,5 +250,9 @@ class DepositTest {
     private long insert(String sql) {
         jdbc.update(sql);
         return jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
+    }
+
+    private String monthOf(long reservation) {
+        return jdbc.queryForObject("SELECT settlement_month FROM reservation WHERE id = ?", String.class, reservation);
     }
 }

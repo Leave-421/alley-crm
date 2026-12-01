@@ -195,6 +195,9 @@ class CorrectionAndLateVisitTest {
 
         assertThat(jdbc.queryForObject("SELECT settlement_month FROM referral_fee WHERE reservation_id = ?", String.class, r))
                 .isEqualTo("2026-11");
+        // 예약의 귀속 월도 원래 예약 달(12월에 처리해도 11월, 12-01)
+        assertThat(jdbc.queryForObject("SELECT settlement_month FROM reservation WHERE id = ?", String.class, r))
+                .isEqualTo("2026-11");
         assertThat(jdbc.queryForObject("SELECT status FROM coupon WHERE id = ?", String.class, coupon)).isEqualTo("applied");
         assertThat(balance("store", storeB)).isEqualTo(-1000);
     }
