@@ -3,6 +3,8 @@ import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'reac
 import buttonStyles from '@/components/Button/Button.module.css';
 import { ApiError } from '@/api/client.js';
 import { couponBenefitText, downloadCoupon, getCouponOffer } from '@/api/coupons.js';
+import { SESSION_STATUS, useSession } from '@/auth/session.js';
+import { loadServerNowMs } from '@/auth/useServerNow.js';
 import { useStores } from '@/map/useStores.js';
 import styles from './CouponOfferPage.module.css';
 
@@ -47,6 +49,8 @@ export default function CouponOfferPage() {
   const { status: storesStatus, stores } = useStores();
   const store = stores.find((item) => item.id === storeId);
   const baseStore = stores.find((item) => item.id === baseStoreId);
+  const { status: sessionStatus, role } = useSession();
+  const isMember = sessionStatus === SESSION_STATUS.AUTHENTICATED && role === 'customer';
   const [loaded, setLoaded] = useState(null); // { offer, nowMs } | { error }
   const [reloadCount, setReloadCount] = useState(0);
   const [downloading, setDownloading] = useState(false);
@@ -56,13 +60,14 @@ export default function CouponOfferPage() {
   useEffect(() => {
     if (!storeId) return undefined;
     let active = true;
-    getCouponOffer(storeId)
-      .then((offer) => active && setLoaded({ offer, nowMs: Date.now() }))
+    // 남은 기간(D-n)은 서버(시연) 시각 기준. 시계 조회는 로그인이 필요해 회원일 때만 묻는다(D-n은 받은 쿠폰이 있을 때만 보인다)
+    Promise.all([getCouponOffer(storeId), isMember ? loadServerNowMs() : Date.now()])
+      .then(([offer, nowMs]) => active && setLoaded({ offer, nowMs }))
       .catch((error) => active && setLoaded({ error }));
     return () => {
       active = false;
     };
-  }, [storeId, reloadCount]);
+  }, [storeId, reloadCount, isMember]);
 
   const returnStoreId = baseStoreId ?? storeId;
   const backToAlley = `/alleys/${alley}${returnStoreId ? `?focus=${encodeURIComponent(returnStoreId)}` : ''}`;
