@@ -66,7 +66,7 @@ class DemoCourseSeeder {
         Map<String, Long> proposalIds = insertProposals(plan.proposals(), reservations.reservationIds(), storeIds);
         linkCourses(plan.courseLinks(), reservations.reservationIds(), proposalIds, storeIds);
         Fees fees = insertReferralFees(plan, reservations.reservationIds(), storeIds, regionStores.regionId());
-        int confirmed = confirmSettlements(regionStores.regionId(), fees.months(), plan.period().lastConfirmedMonth());
+        int confirmed = confirmSettlements(regionStores.regionId(), fees.months(), plan.period());
         return new Result(exploration.visitors().size(), exploration.exposures().size(), plan.proposals().size(),
                 plan.courseLinks().size(), fees.count(), fees.total(), confirmed, exploration, visitorIds);
     }
@@ -202,18 +202,19 @@ class DemoCourseSeeder {
     }
 
     /**
-     * lastConfirmed까지의 달은 정산 확정(다음 달 1일 10:00 KST), 수수료에 정산 ID를 단다. 어제가 속한 달은 집계 중으로 둔다
-     * ({@link DemoPeriod#lastConfirmedMonth}).
+     * 시드 시점에 이미 확정된 달({@link DemoPeriod#lastConfirmedMonth}, 신고 유예기간이 지난 달)만 정산 확정으로 두고 수수료에 정산 ID를
+     * 단다. 확정 시각은 {@link DemoPeriod#confirmedAt}(다음 달 8일 00:00 KST 이후, 미래 아님). 그 밖의 달은 집계 중이다.
+     * 미처리 신고는 확정되지 않은 달에만 만든다(DemoUpcomingPlanner).
      */
-    private int confirmSettlements(long regionId, Map<String, List<Long>> months, YearMonth lastConfirmed) {
+    private int confirmSettlements(long regionId, Map<String, List<Long>> months, DemoPeriod period) {
+        YearMonth lastConfirmed = period.lastConfirmedMonth();
         int confirmed = 0;
         for (Map.Entry<String, List<Long>> month : months.entrySet()) {
             YearMonth ym = YearMonth.parse(month.getKey());
             if (ym.isAfter(lastConfirmed)) {
                 continue;
             }
-            Instant confirmedAt = ym.plusMonths(1).atDay(1).atTime(10, 0)
-                    .atZone(DemoReservationPlanner.SERVICE_ZONE).toInstant();
+            Instant confirmedAt = period.confirmedAt(ym);
             GeneratedKeyHolder key = new GeneratedKeyHolder();
             jdbc.update(con -> {
                 PreparedStatement ps = con.prepareStatement("""

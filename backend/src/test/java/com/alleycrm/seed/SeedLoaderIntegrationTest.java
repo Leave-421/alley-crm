@@ -333,10 +333,12 @@ class SeedLoaderIntegrationTest {
         DemoCourseSeeder.Result course = result.demoCourses();
 
         assertThat(count("visitor")).isEqualTo(course.visitors()).isPositive();
-        // 노출 = 지도 추천 노출(E17b) + 쿠폰 받기 전에 본 노출(쿠폰 한 장에 하나) + 반복 발급 제한 노출(쿠폰 사례). 모두 탐색 기록
+        // 노출 = 지도 추천 노출(E17b) + 쿠폰 받기 전에 본 묶음(쿠폰 한 장에 한 표시) + 반복 발급 제한 노출(쿠폰 사례). 모두 탐색 기록
         DemoCouponSeeder.Result coupons = result.demoCoupons();
         assertThat(count("recommendation_exposure"))
-                .isEqualTo(course.exposures() + coupons.coupons() + coupons.blockedRevisits()).isPositive();
+                .isEqualTo(course.exposures() + coupons.exposureRows()).isPositive();
+        assertThat(jdbc.queryForObject("SELECT COUNT(DISTINCT display_id) FROM recommendation_exposure", Integer.class)
+                - countDisplays(course)).isEqualTo(coupons.coupons() + coupons.blockedRevisits());
         assertThat(count("course_proposal")).isEqualTo(course.proposals());
         assertThat(countReal("recommendation_exposure")).isZero();
         assertThat(countReal("course_proposal")).isZero();
@@ -381,6 +383,47 @@ class SeedLoaderIntegrationTest {
         assertThat(jdbc.queryForObject("""
                 SELECT COUNT(*) FROM referral_fee
                 WHERE (settlement_month <= '2026-10') <> (settlement_id IS NOT NULL)
+                """, Integer.class)).isZero();
+        // 11-29 정책 결정 5: 확정 시각은 다음 달 8일 00:00 KST 이후(유예기간 뒤), 시드 시각보다 앞
+        for (Map<String, Object> s : jdbc.queryForList("SELECT month, confirmed_at FROM settlement")) {
+            Instant confirmedAt = ((java.time.LocalDateTime) s.get("confirmed_at")).toInstant(java.time.ZoneOffset.UTC);
+            assertThat(confirmedAt).as("정산 %s", s.get("month"))
+                    .isAfterOrEqualTo(com.alleycrm.settlement.SettlementLock.confirmableAt((String) s.get("month")))
+                    .isBefore(NOW);
+        }
+        // 확정된 달에는 끝나지 않은 신고가 없다(확정 조건과 같은 기준)
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM visit_report v JOIN reservation r ON r.id = v.reservation_id
+                JOIN settlement s ON s.month = DATE_FORMAT(DATE_ADD(r.start_at, INTERVAL 9 HOUR), '%Y-%m')
+                WHERE v.status <> 'done'
+                """, Integer.class)).isZero();
+        // 11-29 정책 결정 2: 노출 묶음은 방문 데이터 기반 먼저, 한 묶음 3곳 이하, 첫 묶음의 유형 안 순위는 1부터
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM (
+                    SELECT display_id, COUNT(*) AS n,
+                           MAX(CASE WHEN badge = 'visit_data' THEN id END) AS last_visit,
+                           MIN(CASE WHEN badge = 'local_popular' THEN id END) AS first_popular,
+                           MIN(page) AS page, MIN(CASE WHEN badge = 'visit_data' THEN `rank` END) AS min_visit,
+                           MIN(CASE WHEN badge = 'local_popular' THEN `rank` END) AS min_popular
+                    FROM recommendation_exposure WHERE data_source = 'demo' GROUP BY display_id
+                ) d
+                WHERE n > 3 OR last_visit > first_popular OR (page = 0 AND (min_visit <> 1 OR min_popular <> 1))
+                """, Integer.class)).isZero();
+    }
+
+    @Test
+    void 방문_신고에_손님_금액을_넣지_않는다_11_29_정책_결정_3() {
+        loader.resetAndLoad(data);
+
+        assertThat(count("visit_report")).isPositive();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM visit_report WHERE claimed_amount IS NOT NULL", Integer.class))
+                .isZero();
+        assertThat(jdbc.queryForList("SELECT DISTINCT status FROM visit_report", String.class))
+                .isSubsetOf("received", "owner_check_requested");
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM visit_report
+                WHERE result IS NOT NULL OR accepted_amount IS NOT NULL OR action_completed_at IS NOT NULL
+                   OR owner_reply IS NOT NULL OR owner_evidence IS NOT NULL
                 """, Integer.class)).isZero();
     }
 
@@ -447,6 +490,11 @@ class SeedLoaderIntegrationTest {
 
     private static LocalDateTime utc(Instant instant) {
         return LocalDateTime.ofInstant(instant, ZoneOffset.UTC);
+    }
+
+    /** 지도 추천 노출(E17b)의 표시 수 */
+    private static int countDisplays(DemoCourseSeeder.Result course) {
+        return (int) course.exploration().exposures().stream().map(DemoExplorationPlanner.Exposure::displayId).distinct().count();
     }
 
     private int count(String table) {

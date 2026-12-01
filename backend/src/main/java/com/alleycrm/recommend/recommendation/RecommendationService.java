@@ -27,10 +27,8 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
-import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.Deque;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -181,47 +179,12 @@ public class RecommendationService {
      * 나머지. 3곳이면 2, 2곳이면 1, 1곳이면 1(방문 데이터 기반 우선, 없으면 지역 인기 가게).
      */
     static int visitDataSlots(int size) {
-        return Math.max(1, size - 1);
+        return TypedBundles.visitDataSlots(size);
     }
 
-    /**
-     * 유형별 묶음(2026-11-29 정책 결정 2, #332 E22). 점수 순서 그대로 방문 데이터 기반 · 지역 인기 가게 대기열을 나누고, 묶음마다
-     * <ol>
-     * <li>방문 데이터 기반에서 최대 {@link #visitDataSlots}곳</li>
-     * <li>나머지 자리를 지역 인기 가게로</li>
-     * <li>지역 인기 가게가 모자라면 남은 방문 데이터 기반으로</li>
-     * </ol>
-     * 채운다(방문 데이터 기반이 모자라면 2에서 지역 인기 가게가 그 자리를 채운다). 묶음 안은 방문 데이터 기반 그룹이 먼저이고, 그룹 안은
-     * 점수 순이다. 두 대기열이 모두 비면 한 바퀴가 끝난다. 그래서 한 바퀴 안에 같은 가게가 두 번 나오지 않고 모든 후보가 한 번씩
-     * 나오며, 묶음 수는 (후보 수 ÷ size)의 올림이다.
-     */
+    /** 유형별 묶음(2026-11-29 정책 결정 2, #332 E22). 규칙은 {@link TypedBundles#of}(시연 데이터도 같은 규칙을 쓴다). */
     static List<List<Ranked>> bundles(List<Ranked> all, int size) {
-        if (size < 1) {
-            throw new IllegalArgumentException("묶음 크기는 1 이상이어야 합니다: " + size);
-        }
-        Deque<Ranked> visitData = new ArrayDeque<>();
-        Deque<Ranked> localPopular = new ArrayDeque<>();
-        for (Ranked r : all) {
-            (r.badge() == RecommendationBadge.VISIT_DATA ? visitData : localPopular).add(r);
-        }
-        List<List<Ranked>> bundles = new ArrayList<>();
-        while (!visitData.isEmpty() || !localPopular.isEmpty()) {
-            List<Ranked> visits = take(visitData, visitDataSlots(size));
-            List<Ranked> populars = take(localPopular, size - visits.size());
-            visits.addAll(take(visitData, size - visits.size() - populars.size()));
-            List<Ranked> bundle = new ArrayList<>(visits);
-            bundle.addAll(populars);
-            bundles.add(List.copyOf(bundle));
-        }
-        return bundles;
-    }
-
-    private static List<Ranked> take(Deque<Ranked> queue, int count) {
-        List<Ranked> taken = new ArrayList<>();
-        while (taken.size() < count && !queue.isEmpty()) {
-            taken.add(queue.poll());
-        }
-        return taken;
+        return TypedBundles.of(all, r -> r.badge() == RecommendationBadge.VISIT_DATA, size);
     }
 
     /**

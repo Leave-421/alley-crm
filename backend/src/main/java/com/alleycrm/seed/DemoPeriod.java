@@ -1,5 +1,7 @@
 package com.alleycrm.seed;
 
+import com.alleycrm.settlement.SettlementLock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.YearMonth;
@@ -16,6 +18,8 @@ public record DemoPeriod(LocalDate today, LocalDate start, LocalDate end) {
 
     /** 지난 기록 일수(학기 한 철, NFR-07). */
     static final int HISTORY_DAYS = 91;
+    /** 확정 가능 시각 뒤 상인회가 확정했다고 두는 간격(다음 달 8일 10:00 KST). */
+    static final Duration CONFIRM_AFTER_OPEN = Duration.ofHours(10);
 
     public DemoPeriod {
         if (start.isAfter(end) || !end.isBefore(today)) {
@@ -44,8 +48,26 @@ public record DemoPeriod(LocalDate today, LocalDate start, LocalDate end) {
         return today.atStartOfDay(DemoReservationPlanner.SERVICE_ZONE).toInstant();
     }
 
-    /** 정산을 확정해 둘 마지막 달: 어제가 속한 달의 전달(어제가 속한 달은 집계 중으로 둔다). */
+    /**
+     * 지난 기록 기간에 상인회가 이미 확정한 것으로 두는 마지막 달. 확정 가능 시각(다음 달 8일 00:00 KST,
+     * {@link SettlementLock#confirmableAt})이 오늘 00:00(운영 시간대) 이전이거나 같은 달까지다. 다음 달 1 ~ 7일은 신고 유예기간이라
+     * 그 달은 아직 집계 중으로 둔다(11-29 정책 결정 5). 시드가 정산을 자동 확정하는 정책이 아니라, 시연 시점에 이미 지난 확정을 만드는 것이다.
+     */
     YearMonth lastConfirmedMonth() {
-        return YearMonth.from(end).minusMonths(1);
+        YearMonth month = YearMonth.from(end);
+        while (SettlementLock.confirmableAt(month.toString()).isAfter(historyEnd())) {
+            month = month.minusMonths(1);
+        }
+        return month;
+    }
+
+    /**
+     * 확정한 것으로 두는 달의 확정 시각: 확정 가능 시각 10시간 뒤(상인회 업무 시간). 그 시각이 오늘 00:00보다 늦으면(오늘이 바로
+     * 그 8일) 확정 가능 시각 그대로 — 미래 시각의 확정 기록을 만들지 않고, 유예기간 안의 시각도 쓰지 않는다.
+     */
+    Instant confirmedAt(YearMonth month) {
+        Instant confirmable = SettlementLock.confirmableAt(month.toString());
+        Instant businessHours = confirmable.plus(CONFIRM_AFTER_OPEN);
+        return businessHours.isAfter(historyEnd()) ? confirmable : businessHours;
     }
 }
