@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.cookie;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -139,7 +140,10 @@ class AuthApiTest {
                 .andExpect(jsonPath("$.id").isString());
 
         mvc.perform(post("/api/v1/auth/logout").session(session).with(csrf()))
-                .andExpect(status().isNoContent());
+                .andExpect(status().isNoContent())
+                // 무효화된 세션 쿠키도 브라우저에서 지운다(#435)
+                .andExpect(cookie().maxAge("JSESSIONID", 0))
+                .andExpect(cookie().path("JSESSIONID", "/"));
         mvc.perform(get("/api/v1/auth/me").session(session))
                 .andExpect(status().isUnauthorized());
     }
