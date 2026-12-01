@@ -1,5 +1,6 @@
 package com.alleycrm.seed;
 
+import com.alleycrm.common.time.ServiceTime;
 import java.sql.PreparedStatement;
 import java.sql.Statement;
 import java.time.Instant;
@@ -104,8 +105,7 @@ class DemoReservationSeeder {
             rows.add(new Object[] {
                     r.reservationNo(), storeId, customerIds.get(r.customerIndex()), utc(r.startAt()), r.partySize(),
                     r.status(), r.cancelReason(), utc(r.requestedAt()), utc(r.confirmedAt()), utc(r.visitedAt()),
-                    utc(r.canceledAt()), r.depositAmount(), r.visitAmount(),
-                    r.visitedAt() == null ? null : com.alleycrm.common.time.ServiceTime.month(r.visitedAt()), DEMO});
+                    utc(r.canceledAt()), r.depositAmount(), r.visitAmount(), settlementMonth(r), DEMO});
         }
         jdbc.batchUpdate("""
                 INSERT INTO reservation (reservation_no, store_id, customer_id, start_at, party_size, status, cancel_reason,
@@ -113,6 +113,18 @@ class DemoReservationSeeder {
                                          settlement_month, data_source)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """, rows);
+    }
+
+    /**
+     * 예약의 귀속 월(D26 ②, FR-STL-05, 앱의 Reservation.visit · cancel과 같은 규칙). 방문은 방문 처리 월(가상 데이터의 소개 수수료도
+     * 방문 처리 월이라 수수료 정산 월과 같다), 방문 없이 취소는 예약 시작 월, 신청 · 확정은 null(읽는 쪽이 예약 시작 월로 본다).
+     * 가상 데이터 계획에는 늦은 방문이 없다.
+     */
+    static String settlementMonth(DemoReservationPlanner.Reservation r) {
+        if (r.visitedAt() != null) {
+            return ServiceTime.month(r.visitedAt());
+        }
+        return "canceled".equals(r.status()) ? ServiceTime.month(r.startAt()) : null;
     }
 
     private static LocalDateTime latest(List<DemoReservationPlanner.Reservation> reservations,
