@@ -50,15 +50,15 @@ class VisitReportController {
     }
 
     @PostMapping("/api/v1/association/visit-reports/{reportId}/owner-check")
-    VisitReportResponses.Detail requestOwnerCheck(@AuthenticationPrincipal AccountPrincipal me, @PathVariable long reportId) {
+    VisitReportResponses.AssociationDetail requestOwnerCheck(@AuthenticationPrincipal AccountPrincipal me, @PathVariable long reportId) {
         service.requestOwnerCheck(me, reportId);
         return service.associationDetail(me, reportId);
     }
 
     @PostMapping("/api/v1/association/visit-reports/{reportId}/result")
-    VisitReportResponses.Detail recordResult(@AuthenticationPrincipal AccountPrincipal me, @PathVariable long reportId,
+    VisitReportResponses.AssociationDetail recordResult(@AuthenticationPrincipal AccountPrincipal me, @PathVariable long reportId,
                                              @Valid @RequestBody VisitReportRequests.Result body) {
-        service.recordResult(me, reportId, body.result(), body.acceptedAmount());
+        service.recordResult(me, reportId, body.result(), body.acceptedAmount(), body.reason());
         return service.associationDetail(me, reportId);
     }
 
@@ -83,7 +83,7 @@ class VisitReportController {
         }
     }
 
-    private static Map<String, Object> pageBody(VisitReportService.Page result, int page, int size) {
+    private static Map<String, Object> pageBody(VisitReportService.Page<?> result, int page, int size) {
         return Map.of("items", result.items(), "page", page, "size", size, "totalElements", result.totalElements(),
                 "totalPages", (result.totalElements() + size - 1) / size);
     }
