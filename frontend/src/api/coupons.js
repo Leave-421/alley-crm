@@ -40,6 +40,24 @@ export function claimAssociationCoupon(eventId) {
   return api.post(`/api/v1/association-coupon-events/${encodeURIComponent(eventId)}/claim`);
 }
 
+/** 쿠폰 상태(CONTRACTS.md 「3」 coupon.status) */
+export const COUPON_STATUS_LABELS = Object.freeze({
+  downloaded: '사용 가능',
+  applied: '예약에 적용됨',
+  used: '사용 완료',
+  expired: '기간 만료',
+  apply_canceled: '적용 취소',
+});
+
+/**
+ * 내 쿠폰 전체(E24 #403, 회원만). 가게 쿠폰 · 상인회 쿠폰, downloadedAt 최근 순. status는 화면 기준(기한 지난 downloaded → expired).
+ * stores[]: 가게 쿠폰을 받은 가게마다 지금 다시 받을 수 있는지(3.4와 같은 downloadStatus · nextDownloadableAt).
+ * @returns {Promise<{ serverTime: string, items: object[], stores: { storeId: string, downloadStatus: string, nextDownloadableAt: string | null }[] }>}
+ */
+export function getMyCoupons({ status, issuerKind } = {}) {
+  return api.get('/api/v1/coupons/mine', { query: { status, issuerKind } });
+}
+
 /** 쿠폰 혜택 한 줄(3.2 CouponEvent 혜택 칸): 정액 · 정률(최대 할인액) · 서비스 */
 export function couponBenefitText(coupon) {
   if (coupon.benefitType === 'fixed_discount') return `${(coupon.discountAmount ?? 0).toLocaleString('ko-KR')}원 할인`;

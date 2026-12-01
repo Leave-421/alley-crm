@@ -1,0 +1,101 @@
+/* 확정 목업 GuestCoupons: 상태 탭 4개, 쿠폰 카드(쓸 수 있는 · 적용된 쿠폰은 분홍, 끝난 쿠폰은 흰 반투명) */
+.page {
+  max-width: 560px;
+  margin: 0 auto;
+  padding: var(--space-2) var(--layout-gutter) 24px;
+}
+
+.tabs {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 16px;
+  padding: 4px;
+  border-radius: 16px;
+  background: #f3eef1;
+}
+
+.tab {
+  flex: 1;
+  min-height: 44px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: #574050;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.tabOn {
+  background: #fff;
+  box-shadow: 0 2px 8px rgba(150, 120, 137, 0.14);
+  color: #130a0d;
+}
+
+.coupon {
+  margin-bottom: 12px;
+  padding: 18px;
+  border-radius: 24px;
+  background: rgba(255, 255, 255, 0.7);
+  box-shadow: 0 12px 32px rgba(150, 120, 137, 0.05);
+}
+
+.couponActive {
+  background: #f2dce5;
+}
+
+.from {
+  color: #523344;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 16px;
+}
+
+.benefit {
+  margin-top: 6px;
+  font-size: 20px;
+  font-weight: 800;
+  line-height: 28px;
+}
+
+.status {
+  margin-top: 8px;
+  color: #4a2347;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.statusWarn {
+  color: #8e3b30;
+}
+
+.cap {
+  margin: 6px 0 0;
+  color: #574050;
+  font-size: 12px;
+  line-height: 18px;
+}
+
+/* 목업 btn: 카드 폭을 채운다 */
+.action {
+  display: flex;
+  box-sizing: border-box;
+  width: 100%;
+  margin-top: 12px;
+  text-decoration: none;
+}
+
+.emptyCard {
+  padding: 24px 18px;
+  border: 1px solid var(--color-surface-border);
+  border-radius: 24px;
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+  text-align: center;
+}
+
+.emptyTitle {
+  font-size: 16px;
+  font-weight: 800;
+}

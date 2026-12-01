@@ -67,7 +67,7 @@ function kstAt(days, time) {
   return new Date(Date.parse(`${day}T${time}:00Z`) - KST_OFFSET_MS).toISOString();
 }
 
-function seedMyReservations(accountId) {
+export function seedMyReservations(accountId) {
   if (seededAccounts.has(accountId)) return;
   seededAccounts.add(accountId);
   const base = { partySize: 2, cancelReason: null, requestNote: null, coupon: null, courseRootId: null, fromRecommendation: false, visitAmount: null, visitedAt: null, refundAmount: null, pendingStartAt: null, pendingPartySize: null };
