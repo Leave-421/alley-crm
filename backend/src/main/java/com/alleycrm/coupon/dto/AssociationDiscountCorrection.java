@@ -1,0 +1,11 @@
+package com.alleycrm.coupon.dto;
+
+/**
+ * 금액 정정(E25 ②)으로 고친 상인회 쿠폰 할인 기록. D27이 수수료 · 기금 차액과 정정 이력에 쓴다.
+ *
+ * @param discountBefore 정정 전 할인 기록(원). 기록이 없었으면 null 그대로
+ * @param discountAfter 정정된 방문 금액으로 다시 계산한 할인액(원, 기존 할인 한도 적용)
+ */
+public record AssociationDiscountCorrection(long couponId, long associationEventId, Integer discountBefore,
+        int discountAfter) {
+}
