@@ -61,7 +61,8 @@ class SchedulerTest {
 
     @Test
     void 자동_작업이_모두_등록돼_있다() {
-        assertThat(runner.jobNames()).contains("auto_reject", "auto_cancel", "coupon_expiry", "fund_budget_release");
+        assertThat(runner.jobNames()).contains("auto_cancel", "coupon_expiry", "fund_budget_release")
+                .doesNotContain("auto_reject"); // D28: 신청 대기가 없어 자동 거절도 없다
         // 한 회차 안에서 자동 취소가 예산 반환보다 먼저 돈다. 자동 취소 예정 시각이 반환 시각 이전이면 반환 때 이미 '적용 취소'다
         // (D27 마이그레이션 V202612021000이 자동 취소 예정 시각으로 '반환 때 적용 상태였는지'를 가리는 근거)
         assertThat(runner.jobNames()).containsSubsequence("auto_cancel", "fund_budget_release");
@@ -69,7 +70,6 @@ class SchedulerTest {
 
     @Test
     void NFR_06_1_시간이_지나면_자동_거절_자동_취소_쿠폰_만료가_처리된다() {
-        long dueRequest = reservation("requested", "2026-11-27 00:00:00");   // 예약 시각 지남 → 자동 거절
         long staleConfirmed = reservation("confirmed", "2026-11-24 09:00:00"); // 예약일 다음 날 끝남 → 자동 취소
         long policy = insert("INSERT INTO coupon_policy (store_id, benefit_type, discount_amount, total_quantity, confirmed_at) VALUES ("
                 + store + ", 'fixed_discount', 1000, 10, NOW(6))");
@@ -78,24 +78,23 @@ class SchedulerTest {
 
         Map<String, Integer> ran = runner.runAll();
 
-        assertThat(ran).containsEntry("auto_reject", 1).containsEntry("auto_cancel", 1);
-        assertThat(statusOf(dueRequest)).isEqualTo("canceled");
+        assertThat(ran).containsEntry("auto_cancel", 1).doesNotContainKey("auto_reject");
         assertThat(statusOf(staleConfirmed)).isEqualTo("canceled");
         // 방문 없이 취소 → 귀속 월 = 예약 시작 달(Asia/Seoul, 12-01)
-        assertThat(jdbc.queryForObject("SELECT settlement_month FROM reservation WHERE id = ?", String.class, dueRequest)).isEqualTo("2026-11");
         assertThat(jdbc.queryForObject("SELECT settlement_month FROM reservation WHERE id = ?", String.class, staleConfirmed)).isEqualTo("2026-11");
         assertThat(jdbc.queryForObject("SELECT status FROM coupon WHERE id = ?", String.class, coupon)).isEqualTo("expired");
         // 다시 돌려도 바뀌는 것 없음
-        assertThat(runner.runAll()).containsEntry("auto_reject", 0).containsEntry("auto_cancel", 0);
+        assertThat(runner.runAll()).containsEntry("auto_cancel", 0);
     }
 
     @Test
     void 시연_시계를_앞당기면_자동_작업이_바로_돈다() throws Exception {
-        long r = reservation("requested", "2026-11-27 05:00:00");
+        long r = reservation("confirmed", "2026-11-24 09:00:00"); // 예약일 다음 날이 끝남 → 자동 취소
         mvc.perform(post("/api/v1/demo/clock").with(TestCsrf.csrf(mvc)).with(user("anyone"))
                         .contentType(MediaType.APPLICATION_JSON).content("{\"advanceMinutes\": 300}"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.jobs.auto_reject").value(1));
+                .andExpect(jsonPath("$.jobs.auto_cancel").value(1))
+                .andExpect(jsonPath("$.jobs.auto_reject").doesNotExist()); // D28: 자동 거절 작업 없음
         assertThat(statusOf(r)).isEqualTo("canceled");
     }
 

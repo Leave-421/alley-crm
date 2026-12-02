@@ -103,9 +103,7 @@ class DepositTest {
     @Test
     void FR_RSV_08_4_비회원은_전화번호에_묶인_납부_환불_기록() throws Exception {
         long r = id(guestRequest(2).andExpect(status().isCreated()));
-        jdbc.update("UPDATE reservation SET status = 'requested' WHERE id = ?", r);
-
-        states.reject(storeId, r);
+        states.cancelByOwner(storeId, r, "가게 사정");
 
         assertThat(count("SELECT COUNT(*) FROM wallet")).isZero();
         assertThat(count("SELECT COUNT(*) FROM wallet_tx WHERE guest_phone = '01012345678' AND type = 'deposit_paid' AND amount = -20000")).isEqualTo(1);
@@ -125,11 +123,11 @@ class DepositTest {
     }
 
     @Test
-    void 가게_거절하면_회원_예약금_100퍼센트_환불_두_번_불려도_한_번() throws Exception {
+    void 가게가_확정_취소하면_회원_예약금_100퍼센트_환불_두_번_불려도_한_번() throws Exception {
         charge("member1", 50000).andExpect(status().isOk());
         long r = id(memberRequest(2).andExpect(status().isCreated()));
 
-        states.reject(storeId, r);
+        states.cancelByOwner(storeId, r, "가게 사정");
         assertThat(balanceOf("member1")).isEqualTo(50000);
         assertThat(count("SELECT COUNT(*) FROM wallet_tx WHERE type = 'deposit_refunded'")).isEqualTo(1);
         // 방문 없이 취소 → 귀속 월 = 예약 시작 달(12-01)

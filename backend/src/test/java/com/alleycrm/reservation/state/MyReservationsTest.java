@@ -66,9 +66,9 @@ class MyReservationsTest {
 
     @Test
     void FR_RSV_12_1_2_기준_예약이_취소_거절돼도_코스_묶음은_유지되고_기준은_취소됨() throws Exception {
-        long base = reservation(member, storeA, "2026-11-28 09:00:00", "requested", null);
-        long next = reservation(member, storeB, "2026-11-28 11:00:00", "requested", base);
-        states.reject(storeA, base); // 사장님이 기준 예약 거절
+        long base = reservation(member, storeA, "2026-11-28 09:00:00", "confirmed", null);
+        long next = reservation(member, storeB, "2026-11-28 11:00:00", "confirmed", base);
+        states.cancelByOwner(storeA, base, "가게 사정"); // 사장님이 기준 예약 확정 취소(D28)
 
         mvc.perform(get("/api/v1/reservations/mine").with(user("m1")))
                 .andExpect(status().isOk())
@@ -77,8 +77,9 @@ class MyReservationsTest {
                 .andExpect(jsonPath("$.items[0].reservations[0].id").value(String.valueOf(base)))
                 .andExpect(jsonPath("$.items[0].reservations[0].status").value("canceled"))
                 .andExpect(jsonPath("$.items[0].reservations[0].cancelReason").value("store_rejected"))
+                .andExpect(jsonPath("$.items[0].reservations[0].cancelNote").value("가게 사정"))
                 .andExpect(jsonPath("$.items[0].reservations[1].id").value(String.valueOf(next)))
-                .andExpect(jsonPath("$.items[0].reservations[1].status").value("requested"))
+                .andExpect(jsonPath("$.items[0].reservations[1].status").value("confirmed"))
                 .andExpect(jsonPath("$.items[0].reservations[1].storeName").value("골목 주점"));
     }
 

@@ -39,8 +39,8 @@ D1(#12)에서 정한 enum 값의 **유일한 목록**이다. DB에는 이 문자
 | 공유 항목 `shareItem` | `name` 이름 · `phone` 연락처 · `visited_stores` 방문한 가게 목록 (이 셋은 항상 공유, 끌 수 없음) · `party_size` 인원 · `visit_datetime` 방문 일시 · `gender_age_group` 성별·연령대 (상인회가 켜고 끔, FR-CUS-06) |
 | 손님 등급 `customer.grade` | `new` 신규(방문 1회) · `regular` 일반(2회) · `loyal` 단골(3회 이상) · `at_risk` 이탈 위험(단골인데 마지막 방문 후 60일 넘게 미방문). 그 가게 방문 처리 기준, 방문이 없으면 `null` (C10) |
 | 데이터 출처 `dataSource` | `real` 실제 운영 · `demo` 시연용 가상 · `public` 외부 공개 통계 (NFR-10) |
-| 예약 상태 `reservation.status` | `requested` 신청 → `confirmed` 확정 → `visited` 방문, 그리고 `canceled` 취소 (노쇼 상태 없음) |
-| 취소 사유 `reservation.cancelReason` | `customer_canceled` 손님 취소 · `store_rejected` 가게 거절 · 가게 측 취소(자동 거절, 휴업 중 자동 취소 포함) · `auto_canceled` 자동 취소 |
+| 예약 상태 `reservation.status` | `confirmed` 확정 → `visited` 방문, 그리고 `canceled` 취소 (노쇼 상태 없음). 새 예약 · 변경은 바로 `confirmed`(D28). `requested` 신청은 옛 행을 읽을 때만 있고, 서버 시작 때 전환된다 |
+| 취소 사유 `reservation.cancelReason` | `customer_canceled` 손님 취소 · `store_rejected` 가게 측 취소(사장님 확정 취소 D28, 휴업 중 자동 취소, 옛 신청 전환 때 자리 없음. 옛 거절 · 자동 거절 행 포함) · `auto_canceled` 자동 취소 |
 | 추천 배지 `badge` | `visit_data` 방문 데이터 기반 · `local_popular` 지역 인기 가게 |
 | 추천 피드백 `feedback.type` | `reject` 거절 · `reroll` 리롤 |
 | 오늘의 코스 기록 `type` | `impression` 노출 · `click` 클릭 |
@@ -59,7 +59,7 @@ D1(#12)에서 정한 enum 값의 **유일한 목록**이다. DB에는 이 문자
 | 거래 종류 `walletTx.type` | `charge` 충전 · `deposit_paid` 예약금 납부 · `deposit_refunded` 예약금 환불 · `referral_fee_charged` 소개 수수료 차감 · `fund_deposited` 기금 입금 · `fund_budget_reserved` 기금 예산 잡기 · `fund_budget_released` 기금 예산 해제(상인회 쿠폰 행사) · `fee_difference_charged` 수수료 차액 차감 · `fee_difference_deposited` 수수료 차액 기금 입금(방문 금액 정정) (11-25 (5)) · `fee_difference_withdrawn` 수수료 차액 기금 출금 · `fee_difference_refunded` 수수료 차액 가게 환급(정정으로 수수료가 줄 때) (11-27 (2)) |
 | 월 정산 상태 `settlement.status` | `aggregated` 집계됨 · `confirmed` 확정 |
 | 알림 받는 쪽 `notification.recipientType` | `account` 계정(회원 · 사장님) · `guest_reservation` 비회원 예약 |
-| 알림 종류 `notification.type` | `reservation_requested` 새 예약 · `reservation_confirmed` 확정 · `reservation_rejected` 거절 · `reservation_canceled` 취소 · `change_requested` 변경 요청 · `change_approved` 변경 승인 · `change_rejected` 변경 거절 · `reminder` 리마인드 · `delay_reported` 지연 입력 · `next_store_recommended` 다음 가게 추천 · `coupon_status` 쿠폰 상태 · `store_join_result` 가게 가입 결과. 종류를 늘리는 것은 C14에서 이 표를 고친다 11-25 (5)로 더함: `visit_amount_recorded` 방문 금액(회원) · `association_coupon_opened` 상인회 쿠폰 행사(회원) · `visit_report_check_requested` 신고 확인 요청(사장님). 11-30 ④로 더함: `visit_report_updated` 내 신고 판정 · 조치 완료(회원, C24). |
+| 알림 종류 `notification.type` | `reservation_booked` 새 예약(사장님) · `reservation_confirmed` 확정(손님) · `reservation_canceled` 취소 · `reservation_changed` 예약 변경(사장님) · `reminder` 리마인드 · `delay_reported` 지연 입력 · `next_store_recommended` 다음 가게 추천 · `coupon_status` 쿠폰 상태 · `store_join_result` 가게 가입 결과. `reservation_requested` · `reservation_rejected` · `change_requested` · `change_approved` · `change_rejected`는 D28에서 없앴다(옛 알림 행에만 남는다). 종류를 늘리는 것은 C14에서 이 표를 고친다 11-25 (5)로 더함: `visit_amount_recorded` 방문 금액(회원) · `association_coupon_opened` 상인회 쿠폰 행사(회원) · `visit_report_check_requested` 신고 확인 요청(사장님). 11-30 ④로 더함: `visit_report_updated` 내 신고 판정 · 조치 완료(회원, C24). |
 
 - API JSON 필드 이름은 camelCase(`joinStatus`), DB 칸 이름은 snake_case(`join_status`)다. 값은 둘 다 위 문자열 그대로다.
 

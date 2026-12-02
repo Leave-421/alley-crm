@@ -194,12 +194,12 @@ class CouponStoreWithdrawalTest {
 
     @Test
     void 탈퇴_신청_뒤_기존_예약이_취소되면_그_예약의_쿠폰만_지금_규칙대로_적용_취소된다() throws Exception {
-        long requested = reservation(store, "requested");
+        long requested = reservation(store, "confirmed");
         long applied = coupon(event, store, "applied", requested);
         long downloaded = coupon(event, store, "downloaded", null);
         requestWithdrawal().andExpect(status().isOk());
 
-        reservationStates.reject(store, requested); // 사장님 거절 → 취소(3.5 「예약 취소 → 적용 취소」)
+        reservationStates.cancelByOwner(store, requested, "가게 사정"); // 사장님 확정 취소(D28, 3.5 「예약 취소 → 적용 취소」)
 
         assertThat(statusOf(applied)).isEqualTo("apply_canceled");
         assertThat(statusOf(downloaded)).isEqualTo("downloaded");

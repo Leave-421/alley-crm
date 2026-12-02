@@ -71,13 +71,9 @@ class DemoUpcomingPlannerTest {
             // 신청한 날 기준 예약 가능 기간 안(AvailabilityStep과 같은 규칙)
             assertThat(day).isBeforeOrEqualTo(localDate(u.requestedAt()).plusDays(store.bookingWindowDays()));
             assertThat(u.requestedAt()).isBefore(NOW);
-            assertThat(u.status()).isIn(DemoUpcomingPlanner.REQUESTED, DemoUpcomingPlanner.CONFIRMED);
-            boolean confirmedOnce = DemoUpcomingPlanner.CONFIRMED.equals(u.status()) || u.changeRequested();
-            if (confirmedOnce) {
-                assertThat(u.confirmedAt()).isAfter(u.requestedAt()).isBefore(NOW);
-            } else {
-                assertThat(u.confirmedAt()).isNull();
-            }
+            assertThat(u.status()).isEqualTo(DemoUpcomingPlanner.CONFIRMED); // D28: 신청 대기 없음
+            assertThat(u.changeRequested()).isFalse();
+            assertThat(u.confirmedAt()).isAfterOrEqualTo(u.requestedAt()).isBefore(NOW);
             assertThat(u.partySize()).isPositive();
             if (store.maxPartySize() != null) {
                 assertThat(u.partySize()).isLessThanOrEqualTo(store.maxPartySize());
@@ -93,56 +89,20 @@ class DemoUpcomingPlannerTest {
         for (Upcoming u : PLAN.reservations()) {
             assertSlot(u.storeCode(), u.startAt());
             teams.merge(u.storeCode() + "@" + u.startAt(), 1, Integer::sum);
-            if (u.changeRequested()) {
-                assertSlot(u.storeCode(), u.pendingStartAt());
-                teams.merge(u.storeCode() + "@" + u.pendingStartAt(), 1, Integer::sum);
-            }
         }
         teams.forEach((key, n) -> assertThat(n).as(key)
                 .isLessThanOrEqualTo(STORES.get(key.substring(0, key.indexOf('@'))).capacityPerSlot()));
     }
 
     @Test
-    void 가게마다_신청과_확정이_있고_오늘_남은_시간에_확정이_있다() {
+    void 가게마다_확정_예약이_있고_오늘_남은_시간에도_있다() {
         for (SeedRegionData.Store store : DATA.stores()) {
-            List<Upcoming> mine = PLAN.reservations().stream().filter(u -> u.storeCode().equals(store.code())).toList();
-            assertThat(mine).as(store.code()).anySatisfy(u -> {
-                assertThat(u.status()).isEqualTo(DemoUpcomingPlanner.REQUESTED);
-                assertThat(u.changeRequested()).isFalse();
+            assertThat(PLAN.reservations()).as(store.code()).anySatisfy(u -> {
+                assertThat(u.storeCode()).isEqualTo(store.code());
+                assertThat(u.status()).isEqualTo(DemoUpcomingPlanner.CONFIRMED);
             });
-            assertThat(mine).as(store.code()).anySatisfy(u ->
-                    assertThat(u.status()).isEqualTo(DemoUpcomingPlanner.CONFIRMED));
         }
-        assertThat(PLAN.reservations()).filteredOn(u -> DemoUpcomingPlanner.CONFIRMED.equals(u.status())
-                && localDate(u.startAt()).equals(PERIOD.today())).hasSizeGreaterThanOrEqualTo(3);
-    }
-
-    @Test
-    void 변경_신청은_확정됐던_예약이고_바꿀_시각은_다른_빈_슬롯이라_자동_거절에_바로_걸리지_않는다_D8() {
-        List<Upcoming> changes = PLAN.reservations().stream().filter(Upcoming::changeRequested).toList();
-
-        assertThat(changes).hasSizeBetween(3, 5).allSatisfy(u -> {
-            SeedRegionData.Store store = STORES.get(u.storeCode());
-            assertThat(u.status()).isEqualTo(DemoUpcomingPlanner.REQUESTED);
-            assertThat(u.confirmedAt()).isNotNull();
-            assertThat(u.pendingStartAt()).isNotEqualTo(u.startAt()).isAfter(NOW);
-            assertThat(localDate(u.pendingStartAt()))
-                    .isBeforeOrEqualTo(PERIOD.today().plusDays(DemoUpcomingPlanner.UPCOMING_DAYS - 1));
-            // 자동 거절(D7)은 원래 · 바꿀 시각 중 이른 쪽이 지나야 한다
-            Instant deadline = u.startAt().isBefore(u.pendingStartAt()) ? u.startAt() : u.pendingStartAt();
-            assertThat(deadline).isAfter(NOW);
-            // 신청은 가게 취소 마감 전(24시간 넘게 남음)에 했다
-            assertThat(Duration.between(NOW, u.startAt())).isGreaterThan(Duration.ofHours(24));
-            assertThat(u.pendingPartySize()).isPositive();
-            if (store.maxPartySize() != null) {
-                assertThat(u.pendingPartySize()).isLessThanOrEqualTo(store.maxPartySize());
-            }
-            if (store.depositPerPerson() > 0) {
-                assertThat(u.pendingPartySize()).isEqualTo(u.partySize()); // 승인 때 잔액 차감이 없게
-            }
-            assertThat(u.delayEta()).isNull();
-        });
-        assertThat(changes).anySatisfy(u -> assertThat(u.storeCode()).isEqualTo(DemoAccountSeeder.OWNER_STORE_CODE));
+        assertThat(PLAN.reservations()).filteredOn(u -> localDate(u.startAt()).equals(PERIOD.today())).hasSizeGreaterThanOrEqualTo(3);
     }
 
     @Test

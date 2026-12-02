@@ -238,7 +238,7 @@ class SeedLoaderIntegrationTest {
                 "SELECT COUNT(*) FROM reservation WHERE status = 'canceled' AND (cancel_reason IS NULL OR canceled_at IS NULL)",
                 Integer.class)).isZero();
         assertThat(jdbc.queryForList("SELECT DISTINCT status FROM reservation", String.class))
-                .containsExactlyInAnyOrder("visited", "canceled", "requested", "confirmed");
+                .containsExactlyInAnyOrder("visited", "canceled", "confirmed"); // D28: 신청 대기 없음
         assertThat(jdbc.queryForObject("""
                 SELECT COUNT(*) FROM reservation r JOIN customer c ON c.id = r.customer_id
                 WHERE r.status = 'visited' AND (c.last_visit_at IS NULL OR c.last_visit_at < r.visited_at)

@@ -10,6 +10,7 @@ import com.alleycrm.coupon.CouponStatusChangedEvent;
 import com.alleycrm.recommend.NextStoreRecommendedEvent;
 import com.alleycrm.reservation.ReservationStateService;
 import com.alleycrm.reservation.ReservationStatusChangedEvent;
+import com.alleycrm.reservation.request.ReservationRequestedEvent;
 import com.alleycrm.store.StoreJoinDecidedEvent;
 import java.time.Duration;
 import java.time.Instant;
@@ -89,32 +90,37 @@ class NotificationDeliveryTest {
     }
 
     @Test
-    void FR_NTF_03_1_확정되면_회원_손님_계정에_확정_알림() {
-        long id = reservation(memberCustomerId, "requested", NOW.plus(Duration.ofDays(1)), null);
+    void FR_NTF_03_1_새_예약은_사장님에게_예약됨_손님에게_확정_알림_D28() {
+        long ownerId = accountService.createOwner(storeId, "ntfowner" + System.nanoTime(), "password1").id();
+        long id = reservation(memberCustomerId, "confirmed", NOW.plus(Duration.ofDays(1)), null);
 
-        states.confirm(storeId, id);
+        // 예약 신청 서비스가 저장 뒤 내보내는 값 그대로
+        tx.executeWithoutResult(s -> events.publishEvent(new ReservationRequestedEvent(id, storeId, memberCustomerId)));
 
+        assertThat(notices("account", ownerId))
+                .containsExactly(Map.of("type", "reservation_booked", "payload", Map.of("reservationId", String.valueOf(id))));
         assertThat(notices("account", memberAccountId))
                 .containsExactly(Map.of("type", "reservation_confirmed", "payload", Map.of("reservationId", String.valueOf(id))));
     }
 
     @Test
-    void FR_NTF_03_2_기준_가게_예약이_거절되면_비회원_예약에_거절_알림과_그대로인_다음_코스_예약() {
-        long root = reservation(guestCustomerId, "requested", NOW.plus(Duration.ofDays(1)), null);
+    void FR_NTF_03_2_기준_가게_예약을_사장님이_취소하면_비회원_예약에_취소_알림과_사유_그대로인_다음_코스_예약() {
+        long root = reservation(guestCustomerId, "confirmed", NOW.plus(Duration.ofDays(1)), null);
         long next = reservation(guestCustomerId, "confirmed", NOW.plus(Duration.ofDays(1)).plus(Duration.ofHours(2)), root);
         reservation(guestCustomerId, "canceled", NOW.plus(Duration.ofDays(1)).plus(Duration.ofHours(3)), root);
 
-        states.reject(storeId, root);
+        states.cancelByOwner(storeId, root, "재료 소진");
 
-        assertThat(notices("guest_reservation", root)).containsExactly(Map.of("type", "reservation_rejected",
-                "payload", Map.of("reservationId", String.valueOf(root), "nextCourseReservationIds", List.of(String.valueOf(next)))));
+        assertThat(notices("guest_reservation", root)).containsExactly(Map.of("type", "reservation_canceled",
+                "payload", Map.of("reservationId", String.valueOf(root), "cancelNote", "재료 소진",
+                        "nextCourseReservationIds", List.of(String.valueOf(next)))));
     }
 
     @Test
     void FR_NTF_03_1_자동_취소는_손님에게_손님_스스로_취소는_사장님에게만_취소_알림() {
         long ownerId = accountService.createOwner(storeId, "ntfowner" + System.nanoTime(), "password1").id();
         long autoCanceled = reservation(memberCustomerId, "confirmed", NOW.minus(Duration.ofDays(3)), null);
-        long selfCanceled = reservation(memberCustomerId, "requested", NOW.plus(Duration.ofDays(3)), null);
+        long selfCanceled = reservation(memberCustomerId, "confirmed", NOW.plus(Duration.ofDays(3)), null);
 
         states.autoCancelDue();
         states.cancelByCustomer(memberCustomerId, selfCanceled);
@@ -127,28 +133,17 @@ class NotificationDeliveryTest {
     }
 
     @Test
-    void 예약_변경_요청은_사장님에게_승인_거절은_손님에게_확정_알림과_구분된다() {
+    void 예약_변경은_사장님에게만_변경_알림_D28() {
         long ownerId = accountService.createOwner(storeId, "ntfowner" + System.nanoTime(), "password1").id();
-        long requested = reservation(memberCustomerId, "requested", NOW.plus(Duration.ofDays(2)), null);
-        long approved = reservation(memberCustomerId, "confirmed", NOW.plus(Duration.ofDays(2)), null);
-        long rejected = reservation(guestCustomerId, "confirmed", NOW.plus(Duration.ofDays(2)), null);
+        long changed = reservation(memberCustomerId, "confirmed", NOW.plus(Duration.ofDays(2)), null);
 
-        // D8 ReservationStateService가 내보내는 값 그대로(요청: 확정 → 신청, 승인 · 거절: 신청 → 확정)
-        tx.executeWithoutResult(s -> {
-            events.publishEvent(new ReservationStatusChangedEvent(requested, storeId, memberCustomerId, "confirmed", "requested",
-                    null, false, ReservationStatusChangedEvent.CHANGE_REQUESTED));
-            events.publishEvent(new ReservationStatusChangedEvent(approved, storeId, memberCustomerId, "requested", "confirmed",
-                    null, false, ReservationStatusChangedEvent.CHANGE_APPROVED));
-            events.publishEvent(new ReservationStatusChangedEvent(rejected, storeId, guestCustomerId, "requested", "confirmed",
-                    null, true, ReservationStatusChangedEvent.CHANGE_REJECTED));
-        });
+        // ReservationStateService.change가 내보내는 값 그대로(확정 → 확정)
+        tx.executeWithoutResult(s -> events.publishEvent(new ReservationStatusChangedEvent(changed, storeId, memberCustomerId,
+                "confirmed", "confirmed", null, false, ReservationStatusChangedEvent.CHANGED)));
 
         assertThat(notices("account", ownerId))
-                .containsExactly(Map.of("type", "change_requested", "payload", Map.of("reservationId", String.valueOf(requested))));
-        assertThat(notices("account", memberAccountId))
-                .containsExactly(Map.of("type", "change_approved", "payload", Map.of("reservationId", String.valueOf(approved))));
-        assertThat(notices("guest_reservation", rejected))
-                .containsExactly(Map.of("type", "change_rejected", "payload", Map.of("reservationId", String.valueOf(rejected))));
+                .containsExactly(Map.of("type", "reservation_changed", "payload", Map.of("reservationId", String.valueOf(changed))));
+        assertThat(notices("account", memberAccountId)).isEmpty();
     }
 
     @Test
@@ -194,10 +189,10 @@ class NotificationDeliveryTest {
 
     @Test
     void 상태_변경이_롤백되면_알림이_없다() {
-        long id = reservation(memberCustomerId, "requested", NOW.plus(Duration.ofDays(1)), null);
+        long id = reservation(memberCustomerId, "confirmed", NOW.plus(Duration.ofDays(1)), null);
 
         tx.executeWithoutResult(s -> {
-            states.confirm(storeId, id);
+            states.cancelByOwner(storeId, id, "가게 사정");
             s.setRollbackOnly();
         });
 

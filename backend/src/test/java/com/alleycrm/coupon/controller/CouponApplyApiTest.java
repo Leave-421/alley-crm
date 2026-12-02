@@ -264,10 +264,10 @@ class CouponApplyApiTest {
         assertThat(reservationCount()).isZero();
     }
 
-    // ---- 거절 → 적용 취소 ----
+    // ---- 가게 측 취소 → 적용 취소 ----
 
     @Test
-    void 가게가_거절하면_적용_취소가_되고_확정은_그대로_FR_CPN_05_4() throws Exception {
+    void 가게가_확정_취소하면_적용_취소가_되고_다른_확정은_그대로_FR_CPN_05_4() throws Exception {
         long rejected = coupon(event, store, NOW_UTC.minusDays(1), "downloaded");
         long rejectedReservation = Long.parseLong(idOf(request(memberBody(String.valueOf(rejected)), member)
                 .andExpect(status().isCreated())));
@@ -276,8 +276,7 @@ class CouponApplyApiTest {
         second.put("startAt", "2026-11-28T10:00:00Z");
         long confirmedReservation = Long.parseLong(idOf(request(second, member).andExpect(status().isCreated())));
 
-        reservationStates.reject(store, rejectedReservation);
-        reservationStates.confirm(store, confirmedReservation);
+        reservationStates.cancelByOwner(store, rejectedReservation, "재료 소진"); // 사장님 확정 취소(D28)
 
         assertThat(statusOf(rejected)).isEqualTo("apply_canceled");
         assertThat(statusOf(confirmed)).isEqualTo("applied");

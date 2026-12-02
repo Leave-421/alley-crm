@@ -49,7 +49,7 @@ class ReservationNotificationListener {
      * <ul>
      *   <li>손님 예약 변경(D8 · D28, 바로 반영) → 사장님 reservation_changed</li>
      *   <li>옛 신청 전환으로 확정 → 손님 reservation_confirmed</li>
-     *   <li>가게 측 취소(store_rejected) → 손님 reservation_canceled. 사장님이 적은 사유({@code reason}, 없으면 null)와
+     *   <li>가게 측 취소(store_rejected) → 손님 reservation_canceled. 사장님이 적은 사유({@code cancelNote}, 없으면 null)와
      *       그대로 남는 다음 코스 예약 ID를 함께 준다(FR-NTF-03 #2). 자동 취소 → 손님 reservation_canceled</li>
      *   <li>손님이 스스로 취소 → 사장님 reservation_canceled(FR-NTF-01 #2). 손님 본인에게는 남기지 않는다</li>
      * </ul>
@@ -69,7 +69,7 @@ class ReservationNotificationListener {
             if (CancelReason.STORE_REJECTED.equals(e.cancelReason())) {
                 Map<String, Object> payload = new HashMap<>();
                 payload.put("reservationId", id);
-                payload.put("reason", reservations.cancelNote(e.reservationId()));
+                payload.put("cancelNote", reservations.cancelNote(e.reservationId()));
                 payload.put("nextCourseReservationIds", reservations.liveNextCourseIds(e.reservationId()));
                 notifyCustomer(e, NotificationType.RESERVATION_CANCELED, payload);
             } else if (CancelReason.AUTO_CANCELED.equals(e.cancelReason())) {

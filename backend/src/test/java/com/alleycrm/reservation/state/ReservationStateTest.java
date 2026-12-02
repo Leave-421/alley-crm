@@ -22,6 +22,7 @@ import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.MediaType;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -87,70 +88,81 @@ class ReservationStateTest {
         }
     }
 
-    // ---- D3 FR-RSV-03
+    // ---- D28 사장님 확정 취소
 
     @Test
-    void FR_RSV_03_1_승인하면_확정() throws Exception {
-        long r = reservation(storeA, "2026-11-28T09:00:00", "requested", null);
+    void 사장님이_확정_예약을_사유와_함께_취소하면_가게_측_취소_D28() throws Exception {
+        long r = reservation(storeA, "2026-11-28T09:00:00", "confirmed", null);
 
-        owner(post("/api/v1/owner/reservations/" + r + "/confirm"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("confirmed"));
-        assertThat(statusOf(r)).isEqualTo("confirmed");
-        assertThat(events.received).singleElement()
-                .satisfies(e -> assertThat(e.toStatus()).isEqualTo("confirmed"));
-    }
-
-    @Test
-    void FR_RSV_03_2_거절하면_취소_가게_거절_이벤트로_환불_쿠폰_처리() throws Exception {
-        long r = reservation(storeA, "2026-11-28T09:00:00", "requested", null);
-
-        owner(post("/api/v1/owner/reservations/" + r + "/reject"))
+        owner(post("/api/v1/owner/reservations/" + r + "/cancel")
+                .contentType(MediaType.APPLICATION_JSON).content("{\"reason\": \"  재료 소진  \"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("canceled"))
-                .andExpect(jsonPath("$.cancelReason").value("store_rejected"));
-        // 환불(D10) · 쿠폰 적용 취소(E)는 이 이벤트를 받아 처리한다
+                .andExpect(jsonPath("$.cancelReason").value("store_rejected"))
+                .andExpect(jsonPath("$.cancelNote").value("재료 소진"));
+        assertThat(jdbc.queryForObject("SELECT cancel_note FROM reservation WHERE id = ?", String.class, r))
+                .isEqualTo("재료 소진");
+        // 환불 100%(D10) · 쿠폰 적용 취소(E) · 손님 알림(C14)은 이 이벤트를 받아 처리한다
         assertThat(events.received).singleElement().satisfies(e -> {
+            assertThat(e.fromStatus()).isEqualTo("confirmed");
             assertThat(e.cancelReason()).isEqualTo("store_rejected");
             assertThat(e.byScheduler()).isFalse();
         });
+        owner(get("/api/v1/owner/reservations/" + r))
+                .andExpect(jsonPath("$.cancelNote").value("재료 소진"));
     }
 
     @Test
-    void FR_RSV_03_3_예약_시각까지_처리가_없으면_자동_거절() {
-        long due = reservation(storeA, "2026-11-27T01:00:00", "requested", null);
-        long later = reservation(storeA, "2026-11-27T02:00:00", "requested", null);
-
-        assertThat(states.autoRejectDue()).isEqualTo(1);
-
-        assertThat(statusOf(due)).isEqualTo("canceled");
-        assertThat(jdbc.queryForObject("SELECT cancel_reason FROM reservation WHERE id = ?", String.class, due))
-                .isEqualTo("store_rejected");
-        assertThat(statusOf(later)).isEqualTo("requested");
-        assertThat(events.received).singleElement().satisfies(e -> assertThat(e.byScheduler()).isTrue());
-    }
-
-    @Test
-    void 이미_처리한_예약은_다시_승인_거절할_수_없다() throws Exception {
+    void 사유가_없거나_비었거나_200자를_넘으면_400() throws Exception {
         long r = reservation(storeA, "2026-11-28T09:00:00", "confirmed", null);
-        owner(post("/api/v1/owner/reservations/" + r + "/reject"))
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.error.code").value("conflict"));
+        for (String body : new String[] {"{}", "{\"reason\": \"   \"}", "{\"reason\": \"" + "가".repeat(201) + "\"}"}) {
+            owner(post("/api/v1/owner/reservations/" + r + "/cancel").contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.error.code").value("invalid"));
+        }
+        owner(post("/api/v1/owner/reservations/" + r + "/cancel").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"reason\": \"" + "가".repeat(200) + "\"}"))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void 확정이_아니거나_예약_시각이_지나면_409() throws Exception {
+        long canceled = reservation(storeA, "2026-11-28T09:00:00", "canceled", null);
+        long started = reservation(storeA, "2026-11-27T01:00:00", "confirmed", null); // 지금 = 예약 시각
+        for (long r : new long[] {canceled, started}) {
+            owner(post("/api/v1/owner/reservations/" + r + "/cancel")
+                    .contentType(MediaType.APPLICATION_JSON).content("{\"reason\": \"가게 사정\"}"))
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.error.code").value("conflict"));
+        }
+        assertThat(statusOf(started)).isEqualTo("confirmed");
     }
 
     @Test
     void 다른_가게_예약은_404() throws Exception {
-        long r = reservation(storeB, "2026-11-28T09:00:00", "requested", null);
-        owner(post("/api/v1/owner/reservations/" + r + "/confirm")).andExpect(status().isNotFound());
-        assertThat(statusOf(r)).isEqualTo("requested");
+        long r = reservation(storeB, "2026-11-28T09:00:00", "confirmed", null);
+        owner(post("/api/v1/owner/reservations/" + r + "/cancel")
+                .contentType(MediaType.APPLICATION_JSON).content("{\"reason\": \"가게 사정\"}"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error.code").value("not_found"));
+        assertThat(statusOf(r)).isEqualTo("confirmed");
     }
 
     @Test
     void 사장님이_아니면_403() throws Exception {
-        long r = reservation(storeA, "2026-11-28T09:00:00", "requested", null);
-        mvc.perform(post("/api/v1/owner/reservations/" + r + "/confirm").with(TestCsrf.csrf(mvc)).with(user("member1")))
+        long r = reservation(storeA, "2026-11-28T09:00:00", "confirmed", null);
+        mvc.perform(post("/api/v1/owner/reservations/" + r + "/cancel").with(TestCsrf.csrf(mvc)).with(user("member1"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"reason\": \"가게 사정\"}"))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.error.code").value("forbidden_role"));
+    }
+
+    @Test
+    void 승인_거절_API는_없다_D28() throws Exception {
+        long r = reservation(storeA, "2026-11-28T09:00:00", "confirmed", null);
+        owner(post("/api/v1/owner/reservations/" + r + "/confirm")).andExpect(status().isNotFound());
+        owner(post("/api/v1/owner/reservations/" + r + "/reject")).andExpect(status().isNotFound());
+        assertThat(statusOf(r)).isEqualTo("confirmed");
     }
 
     // ---- D4 FR-RSV-02
@@ -177,7 +189,6 @@ class ReservationStateTest {
         long visited = reservation(storeA, "2026-11-20T09:00:00", "visited", null);
 
         assertThat(states.autoCancelDue()).isZero();
-        assertThat(states.autoRejectDue()).isZero();
         assertThat(statusOf(visited)).isEqualTo("visited");
     }
 
@@ -194,12 +205,12 @@ class ReservationStateTest {
 
     @Test
     void FR_RSV_04_1_날짜별_목록은_내_가게만_추천_여부_포함_보낸_가게_없음() throws Exception {
-        long other = reservation(storeB, "2026-11-28T09:00:00", "requested", null);
+        long other = reservation(storeB, "2026-11-28T09:00:00", "confirmed", null);
         long proposal = proposal(other, storeA);
-        reservation(storeA, "2026-11-28T10:00:00", "requested", proposal);
+        reservation(storeA, "2026-11-28T10:00:00", "confirmed", proposal);
         reservation(storeA, "2026-11-28T03:00:00", "confirmed", null);
         // 11-29 00:30 서울 = 11-28 15:30 UTC → 11-29 목록
-        reservation(storeA, "2026-11-28T15:30:00", "requested", null);
+        reservation(storeA, "2026-11-28T15:30:00", "confirmed", null);
 
         owner(get("/api/v1/owner/reservations").param("date", "2026-11-28"))
                 .andExpect(status().isOk())

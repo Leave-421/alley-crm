@@ -376,7 +376,7 @@ C2 ~ C21. 로그인 · 회원가입 · 역할 · 비회원 조회, 가게 가입
 **알림 `Notification`**
 
 ```json
-{ "id": "string", "type": "reservation_requested", "payload": { "reservationId": "string" }, "readAt": null, "createdAt": "2026-11-27T01:00:00Z" }
+{ "id": "string", "type": "reservation_booked", "payload": { "reservationId": "string" }, "readAt": null, "createdAt": "2026-11-27T01:00:00Z" }
 ```
 
 - `type`: `CONTRACTS.md` 「3」 `notification.type`. 화면 문구는 프론트가 `type`으로 정한다.
@@ -385,13 +385,12 @@ C2 ~ C21. 로그인 · 회원가입 · 역할 · 비회원 조회, 가게 가입
 
 | `type` | 받는 쪽 | `payload` | 만드는 곳 |
 | --- | --- | --- | --- |
-| `reservation_requested` | 그 가게 사장님 | `{ "reservationId" }` | 예약 신청 커밋 뒤(`ReservationRequestedEvent`) |
-| `reservation_confirmed` | 예약한 손님 | `{ "reservationId" }` | 승인 커밋 뒤(`ReservationStatusChangedEvent` → `confirmed`) |
-| `reservation_rejected` | 예약한 손님 | `{ "reservationId", "nextCourseReservationIds": ["string"] }` | 거절 · 자동 거절 커밋 뒤(`canceled` + `store_rejected`). `nextCourseReservationIds`는 이 예약을 기준 가게 예약으로 둔 다음 코스 예약 중 그대로 남은(신청 · 확정) 것, 없으면 `[]`(FR-NTF-03 #2) |
+| `reservation_booked` | 그 가게 사장님 | `{ "reservationId" }` | 새 예약(바로 확정) 커밋 뒤(`ReservationRequestedEvent`, D28) |
+| `reservation_confirmed` | 예약한 손님 | `{ "reservationId" }` | 새 예약 커밋 뒤(`ReservationRequestedEvent`, D28). 서버 시작 때 옛 신청이 확정으로 전환될 때도(`ReservationStatusChangedEvent` → `confirmed`) |
+| `reservation_canceled` | 예약한 손님 | `{ "reservationId", "cancelNote", "nextCourseReservationIds": ["string"] }` | 가게 측 취소 커밋 뒤(`canceled` + `store_rejected`: 사장님 확정 취소 · 휴업 중 자동 취소 · 옛 신청 전환 때 자리 없음). `cancelNote`는 사장님이 적은 취소 사유(사장님 취소가 아니면 `null`, D28). `nextCourseReservationIds`는 이 예약을 기준 가게 예약으로 둔 다음 코스 예약 중 그대로 남은(확정) 것, 없으면 `[]`(FR-NTF-03 #2) |
 | `reservation_canceled` | 예약한 손님 | `{ "reservationId" }` | 자동 취소 커밋 뒤(`canceled` + `auto_canceled`) |
 | `reservation_canceled` | 그 가게 사장님 | `{ "reservationId" }` | 손님이 스스로 취소한 커밋 뒤(`canceled` + `customer_canceled`, FR-NTF-01 #2). 손님 본인에게는 만들지 않는다 |
-| `change_requested` | 그 가게 사장님 | `{ "reservationId" }` | 손님 변경 요청 커밋 뒤(D8, 이벤트 `change = requested`) |
-| `change_approved` · `change_rejected` | 예약한 손님 | `{ "reservationId" }` | 변경 승인 · 거절(자동 거절 포함) 커밋 뒤(D8, 이벤트 `change = approved` · `rejected`). 이때는 `reservation_confirmed`를 만들지 않는다 |
+| `reservation_changed` | 그 가게 사장님 | `{ "reservationId" }` | 손님 예약 변경(바로 반영) 커밋 뒤(D8 · D28, 이벤트 `change = changed`). 손님에게는 만들지 않는다(변경 응답으로 바로 안다) |
 | `reminder` | 예약한 손님 | `{ "reservationId" }` | 자동 작업 `reservation_reminder`: 방문 일시가 30분 안으로 들어온 확정 예약마다 한 번. 화면은 이 알림에서 늦을 것 같아요(G-07)로 보낸다(FR-NTF-03 #3) |
 | `store_join_result` | 그 가게 사장님 | `{ "storeId", "joinStatus" }` | 가입 승인 · 거절 커밋 뒤(`StoreJoinDecidedEvent`) |
 | `association_coupon_opened` | 회원 계정 전부 | `{ "associationCouponEventId" }` | 3.9 「행사 알림」 |
@@ -411,9 +410,9 @@ C2 ~ C21. 로그인 · 회원가입 · 역할 · 비회원 조회, 가게 가입
   ```text
   event: notification
   id: <알림 id>
-  data: {"id":"12","type":"reservation_requested","payload":{"reservationId":"34"},"readAt":null,"createdAt":"…Z"}
+  data: {"id":"12","type":"reservation_booked","payload":{"reservationId":"34"},"readAt":null,"createdAt":"…Z"}
   ```
-  - `data`는 위 `Notification`과 같다. 화면(O-01)은 `reservation_requested` · `change_requested` · `reservation_canceled` · `delay_reported`를 받으면 예약 목록을 다시 불러오면 된다(FR-NTF-01 #1).
+  - `data`는 위 `Notification`과 같다. 화면(O-01)은 `reservation_booked` · `reservation_changed` · `reservation_canceled` · `delay_reported`를 받으면 예약 목록을 다시 불러오면 된다(FR-NTF-01 #1).
   - 연결이 없을 때 생긴 알림은 다시 보내지 않는다. 알림함(`GET /api/v1/notifications`)에서 본다.
 - 연결은 30분 뒤 서버가 닫는다. 브라우저 `EventSource`가 다시 연결한다.
 
@@ -803,14 +802,14 @@ C2 ~ C21. 로그인 · 회원가입 · 역할 · 비회원 조회, 가게 가입
 
 ## 2. 예약 · 잔액 · 수수료 · 정산 · 서버 시계 (담당 D)
 
-D2 ~ D18. 예약 신청 · 상태 · 승인 · 취소 · 변경 · 코스 예약 · 방문 처리, 가상 잔액 · 예약금, 수수료 · 정산, 시연용 시각 조작.
+D2 ~ D18 · D28. 예약 신청(바로 확정) · 상태 · 사장님 확정 취소 · 손님 취소 · 변경 · 코스 예약 · 방문 처리, 가상 잔액 · 예약금, 수수료 · 정산, 시연용 시각 조작.
 '방문 처리됨' 이벤트의 이름 · 내용도 이 절에 적는다(D11).
 
 ### 시연용 시각 조작 (D18)
 
-`app.demo-tools.enabled=true`(환경 변수 `DEMO_TOOLS_ENABLED=true`)일 때만 있다. 기본은 꺼져 있고, 꺼져 있으면 `404 not_found`. 실제 운영에서는 켜지 않는다. 서버의 모든 시간 규칙(자동 거절 · 자동 취소 · 쿠폰 만료 · 리마인드 · 파기)이 이 시계를 따른다.
+`app.demo-tools.enabled=true`(환경 변수 `DEMO_TOOLS_ENABLED=true`)일 때만 있다. 기본은 꺼져 있고, 꺼져 있으면 `404 not_found`. 실제 운영에서는 켜지 않는다. 서버의 모든 시간 규칙(자동 취소 · 쿠폰 만료 · 리마인드 · 파기)이 이 시계를 따른다.
 
-응답 `ClockResponse`: `{ "now": "2026-11-28T09:00:00Z", "offsetSeconds": 86400, "jobs": { "auto_reject": 1, "auto_cancel": 0 } }` — 지금 서버 시각, 실제 시각과의 차이(초), 시각을 바꾼 뒤 바로 돈 자동 작업(D7)의 처리 건수(조회 · 되돌리기는 빈 객체, 실패한 작업은 -1)
+응답 `ClockResponse`: `{ "now": "2026-11-28T09:00:00Z", "offsetSeconds": 86400, "jobs": { "auto_cancel": 0 } }` — 지금 서버 시각, 실제 시각과의 차이(초), 시각을 바꾼 뒤 바로 돈 자동 작업(D7)의 처리 건수(조회 · 되돌리기는 빈 객체, 실패한 작업은 -1)
 
 #### `GET /api/v1/demo/clock` — 지금 서버 시각
 
@@ -841,8 +840,9 @@ D2 ~ D18. 예약 신청 · 상태 · 승인 · 취소 · 변경 · 코스 예약
   "storeId": "string",
   "startAt": "2026-12-01T09:00:00Z",
   "partySize": 2,
-  "status": "requested",
+  "status": "confirmed",
   "cancelReason": null,
+  "cancelNote": null,
   "requestedAt": "2026-11-27T07:40:00Z",
   "requestNote": "string | null",
   "depositAmount": 10000,
@@ -857,7 +857,8 @@ D2 ~ D18. 예약 신청 · 상태 · 승인 · 취소 · 변경 · 코스 예약
 }
 ```
 
-- `status` · `cancelReason`: `CONTRACTS.md` 「3」 값.
+- `status` · `cancelReason`: `CONTRACTS.md` 「3」 값. D28부터 새 예약 · 변경 결과는 늘 `confirmed`이고 `requested`는 만들지 않는다.
+- `cancelNote`: 사장님 확정 취소(D28) 때 사장님이 적은 사유. 그 밖에는 `null`. 사장님 목록 · 상세, 내 예약, 비회원 예약 조회에도 같은 이름으로 있다.
 - `reservationNo`: 8자, 영문 대문자 · 숫자(헷갈리는 `0 O 1 I` 제외). 비회원 예약 조회에 쓴다(FR-AUTH-03).
 - `depositAmount`: 원 단위. 예약금 없는 가게는 0. 실제 결제 없음(가상 잔액).
 - `coupon`: 적용된 쿠폰이 없으면 `null`(비회원은 항상 `null`). 혜택 칸의 뜻은 3.2 CouponEvent와 같다(정률 할인은 `discountAmount: null`). 실제 할인액은 방문 처리 때 결제 금액으로 정한다(E14, FR-CPN-07).
@@ -867,7 +868,7 @@ D2 ~ D18. 예약 신청 · 상태 · 승인 · 취소 · 변경 · 코스 예약
 - `courseRootId`: '다음 코스로 예약하기'로 만든 예약만 기준 가게 예약 id(D12). 아니면 `null`.
 - `fromRecommendation`: 사장님 화면의 '추천으로 왔어요' 표시용. **보낸 가게 id · 이름은 어떤 응답에도 넣지 않는다**(FR-CUS-05).
 - `refundAmount`: 손님 취소(D6) 때 돌려준 예약금(원). 손님 취소가 아니면 `null`.
-- `pendingStartAt` · `pendingPartySize`: 변경 신청(D8) 중 바꿀 값. 변경 대기가 아니면 `null`. 대기 중에는 `status`가 `requested`이고 `startAt` · `partySize`는 원래 값이다.
+- `pendingStartAt` · `pendingPartySize`: D28부터 변경이 바로 반영되어 **늘 `null`**이다. 화면 호환을 위해 칸만 남겼고 다음 정리 때 뺀다.
 - `visitAmount` · `visitedAt`: 방문 처리(D11) 때 사장님이 넣은 결제 금액(쿠폰 할인 전, 원)과 처리 시각. 방문 전이면 `null`.
 - 응답에 손님 이름 · 전화번호는 넣지 않는다. 사장님용 목록(D4)은 가린 이름만 따로 정한다.
 
@@ -896,11 +897,11 @@ D2 ~ D18. 예약 신청 · 상태 · 승인 · 취소 · 변경 · 코스 예약
   - `couponId`: 회원만. 회원이 그 가게의 사용 가능한 쿠폰(3.5) 중 직접 고른 하나. 기본은 '적용 안 함'이라 고르지 않았으면 `null`(FR-CPN-06, 11-25 (3)). 비회원이 보내면 무시한다. 확인 · 실패는 3.5.
   - `courseRootId` · `courseProposalId`: '다음 코스로 예약하기'일 때만(D12). 일반 예약은 `null`.
   - 익명 방문자 ID는 쿠키로 서버가 읽어 손님에 잇는다(E3). 요청 본문에 넣지 않는다.
-- 응답 `201`: `Reservation`(`status: "requested"`)
+- 응답 `201`: `Reservation`(`status: "confirmed"`, 바로 확정, D28). 사장님 승인 단계는 없다.
 - 실패:
   - `invalid`: 필수 값 없음, `shareConsent`가 `true`가 아님, 비회원 `guest` 없음, 인원이 1 미만이거나 가게 한 팀 최대 인원 초과
   - `not_found`: 없는 가게 · 쿠폰 · 기준 예약(남의 것 포함)
-  - `slot_unavailable`: 예약을 받을 수 없는 시각 — 지난 시각, 예약 가능 기간 밖, 영업시간 밖 · 휴무일, 슬롯이 다 참, 가게가 휴업 · 중단 · 예약 받기 멈춤
+  - `slot_unavailable`: 예약을 받을 수 없는 시각 — 지난 시각, 예약 가능 기간 밖, 영업시간 밖 · 휴무일, 슬롯이 다 참(조회 뒤에 찼어도 같다. 화면은 예약 가능 시간을 다시 불러온다), 가게가 휴업 · 중단 · 예약 받기 멈춤
   - `conflict`: 같은 손님(회원 = 계정, 비회원 = 전화번호)이 같은 가게 · 같은 시작 시각에 신청 · 확정 예약을 이미 갖고 있음(12-01 결정, 중복 신청 막기). 다른 시각 · 다른 손님은 자리가 있으면 된다
   - `insufficient_balance`: 회원 잔액이 예약금보다 적음(화면은 충전 안내, FR-RSV-08)
   - `conflict`: 다음 코스의 기준 예약이 취소 · 거절됨, 같은 날 기준 예약 시각과 같거나 이름, 기준 예약과 같은 가게, 정식 제안이 그 기준 예약 · 그 가게 것이 아님(D12, 기획 11-26 (2)), 쓸 수 없는 쿠폰
@@ -922,7 +923,7 @@ D2 ~ D18. 예약 신청 · 상태 · 승인 · 취소 · 변경 · 코스 예약
 | 82 | 공유 동의 기록 | C8 | 저장된 예약 ID로 `share_consent` 한 행: 동의 시각 = 신청 시각(서버 시계), 항목 = 그 시점 권역 공유 정책에서 켜진 `shareItem`(이름 · 연락처 · 방문한 가게 목록은 항상, `share_policy`에 행이 없으면 켜짐). 기록이 예약을 가리켜 저장 뒤에 둔다(D2 순서 상수 `CONSENT`(50)는 쓰지 않음) |
 | 85 | 예약금 납부 | D10 | 회원 잔액 차감(모자라면 `insufficient_balance`) · 비회원 전화번호 납부 기록. 거래에 예약 id를 남기려고 저장 뒤. 0원이면 기록 없음 |
 | 90 | 쿠폰 예약 연결 | E13 | 저장된 예약 ID로 쿠폰 적용(3.5). 예약 ID가 저장 뒤에 생겨 따로 둔다 |
-| 커밋 뒤 | 알림 | C14 · C15 | 사장님 새 예약 알림(SSE) |
+| 커밋 뒤 | 알림 | C14 · C15 | 사장님 `reservation_booked`(SSE) · 손님 `reservation_confirmed` |
 
 - 코드 모양(D2에서 확정): `interface ReservationRequestStep { int order(); void apply(ReservationRequestContext ctx); }` 구현을 스프링 빈으로 두면 D2가 `order` 순서대로 부른다. 아직 없는 단계는 건너뛴다.
 - 단계가 실패를 알릴 때는 `ApiException`(위 실패 코드)을 던진다.
@@ -935,7 +936,7 @@ D2 ~ D18. 예약 신청 · 상태 · 승인 · 취소 · 변경 · 코스 예약
 | 항목 | 정한 것 | 근거 |
 | --- | --- | --- |
 | 예약 가능 기간 | 운영 시간대(Asia/Seoul) 기준 **오늘부터 `booking_window_days`일 뒤 날짜까지**(그 날짜 포함). 기본 30, 사장님은 1 ~ 60(DB CHECK) | FR-RSV-01 #4, FR-RSV-05, 기획 11-25 (2) |
-| 슬롯이 찼는지 | 같은 가게 · 같은 `start_at`의 `requested` · `confirmed` 예약 수가 `capacity_per_slot` 이상이면 참 | FR-RSV-01 #3, FR-RSV-05 #2 |
+| 슬롯이 찼는지 | 같은 가게 · 같은 `start_at`의 `confirmed` 예약 수가 `capacity_per_slot` 이상이면 참(D28, 신청 대기가 없다) | FR-RSV-01 #3, FR-RSV-05 #2 |
 | 동시 신청 | 가게 행을 잠가(`SELECT … FOR UPDATE`) 같은 가게 신청을 한 줄로 세운다. 자리를 넘겨 받지 않는다 | NFR-09 |
 | 승인 전 · 거절 · 탈퇴 가게 | 손님에게 없는 가게로 보고 `404 not_found` | FR-STO-01 |
 | 단계 30의 D5 검사 | 한 팀 최대 인원 초과 → `invalid`. 영업시간 밖 · 휴무일 · 슬롯 단위에 안 맞는 시각 → `slot_unavailable` (아래 「슬롯 계산」) | D5 (#71) |
@@ -964,17 +965,12 @@ D2 ~ D18. 예약 신청 · 상태 · 승인 · 취소 · 변경 · 코스 예약
 - 역할: 회원 손님(내 예약). `X-XSRF-TOKEN` 필요. 비회원은 `POST /api/v1/guest/reservations/{id}/change`(아래 「비회원 취소 · 변경」).
 - 요청: `{ "startAt": "2026-11-29T10:00:00Z", "partySize": 3 }` — 둘 중 하나 이상(바뀐 값이 없으면 `invalid`).
 - `confirmed`만, **가게 취소 마감 전까지**(기획 11-27). 새 시각 · 인원은 예약 신청과 같은 규칙(영업시간 · 휴무일 · 기간 · 자리 · 한 팀 최대 인원).
-- 결과: `status: "requested"`, 원래 `startAt` · `partySize`는 그대로, `pendingStartAt` · `pendingPartySize`에 바꿀 값(#1). 돈은 움직이지 않는다. 응답 `200`: `Reservation`.
-- 인원이 늘어 회원이 더 내야 하면 지금 잔액을 확인한다(모자라면 `insufficient_balance`, 충전 안내). 차액은 예약할 때의 1인 예약금으로 센다.
-- 실패: `invalid` · `not_found`(남의 예약) · `conflict`(확정이 아님 · 이미 변경 대기 · 마감 지남 · 같은 가게 같은 시각에 내 신청 · 확정 예약이 이미 있음(12-01)) · `slot_unavailable` · `insufficient_balance` · `unauthorized` · `forbidden_role` · `csrf_invalid`
+- 결과(D28): 사장님 승인 없이 **바로 반영**된다. 가게를 잠그고(예약 신청과 같은 순서) 새 시각의 자리를 확인한다. 같은 시각에 머물면 자기 예약은 빼고 센다. 맞으면 `startAt` · `partySize` · `depositAmount`를 바꾸고 `status: "confirmed"`를 유지한다. 응답 `200`: `Reservation`(`pendingStartAt` · `pendingPartySize`는 `null`). 변경 횟수 제한은 없다.
+- 예약금 차액은 같은 트랜잭션에서 바로 정산한다(늘면 더 냄 · 줄면 돌려받음, 회원은 잔액 · 비회원은 전화번호 기록). 차액은 예약할 때의 1인 예약금(`depositAmount` ÷ `partySize`)으로 센다(그 뒤 가게가 바꾼 예약금은 쓰지 않음, 12-01). 더 내야 하는데 회원 잔액이 모자라면 `insufficient_balance`(충전 안내)로 거절하고 원래 예약 · 예약금 · 쿠폰은 그대로다.
+- 커밋 뒤 사장님에게 `reservation_changed` 알림(SSE).
+- 실패: `invalid` · `not_found`(남의 예약) · `conflict`(확정이 아님 · 마감 지남 · 같은 가게 같은 시각에 내 확정 예약이 이미 있음(12-01)) · `slot_unavailable`(바꿀 슬롯이 다 참 · 영업시간 밖 등) · `insufficient_balance` · `unauthorized` · `forbidden_role` · `csrf_invalid`
 
-#### 사장님 처리 (D3 API 그대로)
-
-| 동작 | 변경 건이면 |
-| --- | --- |
-| `POST /api/v1/owner/reservations/{id}/confirm` | 자리를 다시 확인하고 예약금 차액을 정산(늘면 더 냄 · 줄면 돌려받음, 회원은 잔액 · 비회원은 전화번호 기록), 바꾼 값으로 `confirmed`(#2). 차액은 예약할 때의 1인 예약금(`depositAmount` ÷ `partySize`)으로 센다(그 뒤 가게가 바꾼 예약금은 쓰지 않음, 12-01). 더 내야 하는데 회원 잔액이 모자라면 변경을 거절하고 원래 값으로 `confirmed`(`200`, `change_rejected` 알림, 12-01) |
-| `POST /api/v1/owner/reservations/{id}/reject` | 원래 값으로 `confirmed` 유지, 돈은 그대로(#3). 취소가 아니다 |
-| 자동 거절(D7) | 원래 시각과 바뀐 시각 중 이른 쪽까지 승인이 없으면 변경만 거절, 원래 값 유지(#4) |
+사장님 변경 승인 · 거절과 변경 자동 거절은 D28에서 없앴다.
 
 같은 예약 ID라 적용된 쿠폰은 그대로다(05-policy).
 
@@ -991,7 +987,7 @@ D2 ~ D18. 예약 신청 · 상태 · 승인 · 취소 · 변경 · 코스 예약
 #### `POST /api/v1/guest/reservations/{id}/change` — 비회원 예약 변경
 
 - 역할: 비회원 제한 세션. `X-XSRF-TOKEN` 필요.
-- 요청 · 규칙 · 응답: 회원 변경(`POST /api/v1/reservations/{id}/change`)과 같다. 비회원은 잔액이 없어 신청 때 잔액 확인을 하지 않고, 사장님이 승인할 때 차액을 전화번호 기록으로 남긴다.
+- 요청 · 규칙 · 응답: 회원 변경(`POST /api/v1/reservations/{id}/change`)과 같다. 비회원은 잔액이 없어 잔액 확인을 하지 않고, 차액을 바로 전화번호 기록으로 남긴다.
 - 실패: `invalid` · `not_found` · `conflict` · `slot_unavailable` · `unauthorized` · `forbidden_role` · `csrf_invalid`
 
 ### 내 예약 · 코스 묶음 (D13)
@@ -1008,10 +1004,10 @@ D2 ~ D18. 예약 신청 · 상태 · 승인 · 취소 · 변경 · 코스 예약
       "courseRootId": "10",
       "reservations": [
         { "id": "10", "reservationNo": "K7Q2M9XA", "storeId": "1", "storeName": "골목 카페", "startAt": "2026-11-28T09:00:00Z",
-          "partySize": 2, "status": "canceled", "cancelReason": "store_rejected", "requestedAt": "2026-11-25T00:00:00Z",
+          "partySize": 2, "status": "canceled", "cancelReason": "store_rejected", "cancelNote": "재료 소진", "requestedAt": "2026-11-25T00:00:00Z",
           "depositAmount": 10000, "refundAmount": null, "visitAmount": null, "visitedAt": null, "courseRootId": null,
           "coupon": null, "cancelable": false, "refundIfCanceled": null },
-        { "id": "11", "storeName": "골목 주점", "startAt": "2026-11-28T11:00:00Z", "status": "requested", "courseRootId": "10",
+        { "id": "11", "storeName": "골목 주점", "startAt": "2026-11-28T11:00:00Z", "status": "confirmed", "courseRootId": "10",
           "cancelable": true, "refundIfCanceled": 10000 }
       ]
     },
@@ -1021,7 +1017,8 @@ D2 ~ D18. 예약 신청 · 상태 · 승인 · 취소 · 변경 · 코스 예약
 ```
 
   - **묶음:** '다음 코스로 예약하기'로 만든 예약(`courseRootId` 있음)은 기준 예약과 한 묶음(묶음의 `courseRootId` = 기준 예약 id). 따로 한 일반 예약은 혼자 한 묶음(`courseRootId: null`)(#3).
-  - 기준 예약이 취소 · 거절돼도 묶음은 그대로이고 그 예약의 `status`가 `canceled`로 보인다. 다음 코스 예약은 자동 취소하지 않는다(#1 · #2). 거절 때 '다음 코스는 그대로' 알림은 C14가 `reservation_rejected`에서 보낸다.
+  - 기준 예약이 취소돼도(가게 측 취소 포함) 묶음은 그대로이고 그 예약의 `status`가 `canceled`로 보인다. 다음 코스 예약은 자동 취소하지 않는다(#1 · #2). 가게 측 취소 때 '다음 코스는 그대로' 알림은 C14가 `reservation_canceled`(`nextCourseReservationIds`)에서 보낸다.
+  - `cancelNote`: 사장님 확정 취소 사유(D28, 없으면 `null`).
   - `cancelable` · `refundIfCanceled`: 지금 취소할 수 있는지와 그때 돌려받는 예약금(D6 규칙: 24시간 전 100%, 마감 전 가게 비율, 마감 뒤 취소 불가 → `false` · `null`). 화면의 '취소할 때 환불 금액' 안내(G-04).
   - `refundAmount`: 이미 손님 취소한 예약의 실제 환불액.
   - `visitAmount` · `couponDiscount` · `amountAfterDiscount`: 방문 처리된 예약의 결제 금액(할인 전, 금액 정정이 있으면 가장 최근 정정 금액) · 실제 쿠폰 할인 · 할인 후 금액. 방문 금액 알림(D21)과 같은 값이고, 다르면 '금액이 달라요'(C23)로 신고한다. 방문 전이면 `null`(FR-STL-07 #1).
@@ -1120,7 +1117,7 @@ D2 ~ D18. 예약 신청 · 상태 · 승인 · 취소 · 변경 · 코스 예약
   "items": [
     {
       "id": "string", "reservationNo": "K7Q2M9XA", "startAt": "2026-11-28T09:00:00Z", "partySize": 2,
-      "status": "requested", "cancelReason": null, "requestedAt": "2026-11-27T07:40:00Z", "requestNote": null,
+      "status": "confirmed", "cancelReason": null, "cancelNote": null, "requestedAt": "2026-11-27T07:40:00Z", "requestNote": null,
       "depositAmount": 10000, "customerType": "guest", "customerId": "string", "maskedName": "김*코", "fromRecommendation": true,
       "visitAmount": null, "visitedAt": null, "referralConfirmed": false, "referralFee": null,
       "pendingStartAt": null, "pendingPartySize": null, "expectedArrivalAt": null,
@@ -1135,10 +1132,11 @@ D2 ~ D18. 예약 신청 · 상태 · 승인 · 취소 · 변경 · 코스 예약
   - `maskedName`: 가린 이름. 이름이 없으면 `null`. **전화번호 · 보낸 가게 id · 이름은 넣지 않는다**(FR-CUS-05, FR-RSV-04).
   - `fromRecommendation`: 정식 코스 제안으로 온 예약이면 `true`.
   - `visitAmount` · `visitedAt`: 방문 처리(D11) 뒤에만 값. 방문 전이면 `null`.
-  - `coupon`: 적용 · 사용된 쿠폰(`Reservation.coupon`과 같은 모양, E14 `appliedCouponFor`). 없으면 `null`. 여기의 `discountAmount`는 **쿠폰 행사의 할인 금액**이고 실제로 깎은 금액이 아니다(방문 처리 응답의 `couponDiscountAmount`). O-01 '쿠폰 사용 확인' 버튼 표시에 쓴다. `status` · `usedAt`(위 「예약 응답」)으로 예약 카드 · 상세(O-13)에 '적용됨 / 사용 완료'를 붙인다(3.6 S-1). 목록 · 상세 · 승인 · 방문 처리 응답 모두 같은 값이다.
+  - `coupon`: 적용 · 사용된 쿠폰(`Reservation.coupon`과 같은 모양, E14 `appliedCouponFor`). 없으면 `null`. 여기의 `discountAmount`는 **쿠폰 행사의 할인 금액**이고 실제로 깎은 금액이 아니다(방문 처리 응답의 `couponDiscountAmount`). O-01 '쿠폰 사용 확인' 버튼 표시에 쓴다. `status` · `usedAt`(위 「예약 응답」)으로 예약 카드 · 상세(O-13)에 '적용됨 / 사용 완료'를 붙인다(3.6 S-1). 목록 · 상세 · 확정 취소 · 방문 처리 응답 모두 같은 값이다.
   - `referralConfirmed` · `referralFee`: 이 예약이 소개로 확정됐는지(방문 처리 때 D15가 수수료를 만들면 `true`)와 확정된 수수료(원). 소개가 아니거나 방문 전이면 `false` · `null`. 보낸 가게는 넣지 않는다.
   - `referralFeeRate`: 소개 수수료율(설정값, NFR-04). 방문 처리 화면의 수수료 미리보기용. 상세에도 있다.
-  - `pendingStartAt` · `pendingPartySize`: 손님이 낸 변경 신청 값(D8, `Reservation`과 같은 뜻). 변경 신청이 없으면 `null`. `status`가 `requested`이고 이 값이 있으면 변경 신청이다(O-02 원래 일시 · 바뀐 일시).
+  - `cancelNote`: 사장님 확정 취소 사유(D28). 다른 취소 · 취소 전이면 `null`.
+  - `pendingStartAt` · `pendingPartySize`: D28부터 늘 `null`(`Reservation`과 같음). 다음 정리 때 뺀다.
   - `expectedArrivalAt`: 손님이 입력한 지연 예상 도착 시각(D14 `delay_eta`). 입력이 없으면 `null`(O-01 'N분 늦어요', FR-RSV-10).
   - 손님 등급(FR-CUS-04)은 아직 없다. 더할 때는 C10 `CustomerCardService.grades(storeId, customerIds)`를 쓴다(1절 「고객 목록 · 고객 카드 · 손님 등급」).
 - 실패: `invalid`(date 없음 · 형식) · `unauthorized` · `forbidden_role`
@@ -1149,29 +1147,26 @@ D2 ~ D18. 예약 신청 · 상태 · 승인 · 취소 · 변경 · 코스 예약
 - 응답 `200`: 목록 항목과 같은 모양 + `referralFeeRate`.
 - 실패: `not_found`(없거나 다른 가게 예약) · `unauthorized` · `forbidden_role`
 
-#### `POST /api/v1/owner/reservations/{id}/confirm` — 승인 (D3)
+#### `POST /api/v1/owner/reservations/{id}/cancel` — 사장님 확정 취소 (D28)
 
-- 역할: 사장님. `X-XSRF-TOKEN` 필요. 본문 없음.
-- `requested` → `confirmed`(FR-RSV-03 #1). 응답 `200`: `Reservation`(적용 쿠폰이 있으면 `coupon`이 채워짐).
-- 실패: `not_found` · `conflict`(신청 상태가 아님, 또는 예약 시각이 이미 지남 — 자동 거절 대상) · `unauthorized` · `forbidden_role` · `csrf_invalid`
+- 역할: 사장님(내 가게 예약). `X-XSRF-TOKEN` 필요.
+- 요청: `{ "reason": "재료가 떨어져 예약을 받을 수 없습니다" }` — 필수. 앞뒤 공백을 뺀 1 ~ 200자, 아니면 `invalid`.
+- `confirmed`이고 지금 < `startAt`일 때만 → `canceled`, `cancelReason: "store_rejected"`(가게 측 취소, 손님 취소 `customer_canceled`와 구분). 사유는 앞뒤 공백을 빼고 `cancelNote`로 남는다.
+- 예약금 100% 환불 · 쿠폰 적용 취소 · 상인회 행사 예산 반환은 상태 변경 이벤트를 받는 쪽이 같은 트랜잭션에서 한다(하나라도 실패하면 취소도 되돌아간다). 잠금 순서는 예약 → 쿠폰 → 행사 → 지갑. 커밋 뒤 손님에게 `reservation_canceled`(`cancelNote` 포함) 알림.
+- 응답 `200`: `Reservation`(`coupon`은 적용 취소되어 `null`).
+- 실패: `invalid`(사유 없음 · 빈 값 · 200자 초과) · `not_found`(없거나 다른 가게 예약) · `conflict`(확정이 아님 · 예약 시각이 지남) · `unauthorized` · `forbidden_role` · `csrf_invalid`
 
-#### `POST /api/v1/owner/reservations/{id}/reject` — 거절 (D3)
+`POST /api/v1/owner/reservations/{id}/confirm` · `/reject`(신청 승인 · 거절)는 D28에서 없앴다(`404`).
 
-- 역할: 사장님. `X-XSRF-TOKEN` 필요. 본문 없음. 거절 사유는 받지 않는다.
-- `requested` → `canceled`, `cancelReason: "store_rejected"`(FR-RSV-03 #2). 예약금 100% 환불 · 쿠폰 적용 취소는 아래 이벤트를 받는 쪽이 같은 트랜잭션에서 한다.
-- 응답 `200`: `Reservation`. 실패: 위와 같음(`conflict`: 신청 상태가 아님).
+#### 자동 취소 (서버 내부, D4 → 실행 주기는 D7)
 
-#### 자동 거절 · 자동 취소 (서버 내부, D3 · D4 → 실행 주기는 D7)
-
-`ReservationStateService`의 두 메서드를 D7 스케줄이 주기적으로 부른다. 둘 다 서버 시계(D18)를 따른다.
+`ReservationStateService`의 메서드를 D7 스케줄이 주기적으로 부른다. 둘 다 서버 시계(D18)를 따른다.
 
 | 메서드 | 대상 | 결과 |
 | --- | --- | --- |
-| `autoRejectDue()` | `requested`이고 `startAt` ≤ 지금 | `canceled` · `store_rejected` (FR-RSV-03 #3, 거절과 같은 결과) |
-| `autoRejectDue()` (변경 건) | 변경 대기이고 원래 시각과 바뀐 시각 중 이른 쪽 ≤ 지금 | 변경만 자동 거절, 원래 값으로 `confirmed`(FR-RSV-07 #4) |
 | `autoCancelDue()` | `confirmed`이고 예약일(운영 시간대) 다음 날이 끝남 = `startAt` < (오늘 − 1일) 00:00 | `canceled` · `auto_canceled` (FR-RSV-02 #1). 예약 시각에 가게가 휴업 · 운영 중단이었으면(11-30 (2) 판단 기준) `store_rejected` — 가게 측 취소라 예약금 100% 환불, 늦은 방문 처리 대상 아님(12-01). 한 건씩 따로 커밋한다 |
 
-방문 처리된 예약은 바꾸지 않는다(FR-RSV-02 #2). 사장님 처리와 겹쳐도 행을 잠그고 상태를 다시 확인해 한 번만 바뀐다.
+방문 처리된 예약은 바꾸지 않는다(FR-RSV-02 #2). 신청 자동 거절(`autoRejectDue`, 작업 `auto_reject`)은 D28에서 없앴다. 사장님 처리와 겹쳐도 행을 잠그고 상태를 다시 확인해 한 번만 바뀐다.
 
 #### 자동 작업 스케줄 (서버 내부, D7, NFR-06)
 
@@ -1179,7 +1174,6 @@ D2 ~ D18. 예약 신청 · 상태 · 승인 · 취소 · 변경 · 코스 예약
 
 | 이름 | 하는 일 | 담당 |
 | --- | --- | --- |
-| `auto_reject` | `autoRejectDue()` | D3 |
 | `auto_cancel` | `autoCancelDue()` | D4 |
 | `coupon_expiry` | `CouponExpiryService.expireDue()` | E14 |
 | `fund_budget_release` | `FundBudgetService.releaseDue()` | D20 |
@@ -1189,13 +1183,22 @@ D2 ~ D18. 예약 신청 · 상태 · 승인 · 취소 · 변경 · 코스 예약
 
 #### 상태 변경 이벤트 `ReservationStatusChangedEvent` (서버 내부)
 
-상태를 바꾸는 곳은 `ReservationStateService` 하나다. 바꿀 때마다 `ReservationStatusChangedEvent(reservationId, storeId, customerId, fromStatus, toStatus, cancelReason, byScheduler, change)`를 상태를 바꾼 트랜잭션 안에서 내보낸다. `change`는 예약 변경(D8)일 때만 값이 있다: `requested`(확정 → 신청), `approved`(신청 → 확정, 바꾼 값), `rejected`(신청 → 확정, 원래 값, 자동 거절 포함). 변경 승인과 거절은 상태만으로 구분되지 않아 이 칸으로 구분한다(C15).
+상태를 바꾸는 곳은 `ReservationStateService` 하나다. 바꿀 때마다 `ReservationStatusChangedEvent(reservationId, storeId, customerId, fromStatus, toStatus, cancelReason, byScheduler, change)`를 상태를 바꾼 트랜잭션 안에서 내보낸다. `change`는 손님 예약 변경(D8 · D28)일 때만 `changed`(확정 → 확정, 바꾼 값)이고, 아니면 `null`이다. 상태만으로는 변경을 구분할 수 없어 이 칸으로 구분한다(C15).
 
 | 받는 쪽 | 받는 방법 | 할 일 |
 | --- | --- | --- |
 | 예약금 환불 (D10 · D6) | `@EventListener` (같은 트랜잭션, 실패하면 상태 변경도 취소) | `store_rejected` → 100% 환불, `auto_canceled` → 환불 없음(05-policy 「예약 상태」), 단 예약 시각에 가게가 휴업 · 운영 중단(`paused` · `closed`, 바뀐 시각이 예약 시각 이전)이면 100% 환불(11-30 결정, #329 ②). 손님 취소는 D6 |
 | 쿠폰 적용 취소 (E) | `@EventListener` | 방문 전 취소면 적용 쿠폰 → `apply_canceled`(30일 제한 유지) |
-| 알림 (C14 · C15) | `@TransactionalEventListener` (커밋 뒤) | 확정 · 거절 · 자동 취소 알림(1절 「알림」 표) |
+| 알림 (C14 · C15) | `@TransactionalEventListener` (커밋 뒤) | 변경 · 가게 측 취소 · 자동 취소 · 손님 취소 알림(1절 「알림」 표) |
+
+#### 옛 대기 데이터 전환 (서버 내부, D28)
+
+서버가 뜰 때 한 번(`LegacyReservationTransition`, `ApplicationRunner`) 돈다. 남은 행이 없으면 아무것도 하지 않고, 여러 번 돌아도 결과가 같다. 한 건씩 따로 커밋하고 건수를 로그로 남긴다.
+
+1. 변경 대기(`pending_start_at` · `pending_party_size`)가 남은 예약: 바꿀 값을 버리고 원래 값으로 `confirmed` 유지. 돈은 움직이지 않는다.
+2. `requested` 예약: 신청 시각이 이른 순으로, 가게를 잠그고 같은 시각 `confirmed` 수가 정원보다 적으면 `confirmed`(손님 `reservation_confirmed`), 아니면 `canceled` · `store_rejected`(보통 경로로 예약금 100% 환불 · 쿠폰 적용 취소 · 예산 반환, 손님 `reservation_canceled`).
+
+전환 뒤에는 `requested` · 변경 대기 행이 남지 않는다. 방문 · 취소 · 정산 이력은 건드리지 않는다.
 
 #### `POST /api/v1/owner/reservations/{id}/visit` — 방문 처리 (D11)
 
