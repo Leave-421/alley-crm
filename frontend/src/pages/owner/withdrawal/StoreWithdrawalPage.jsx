@@ -10,7 +10,7 @@ import WithdrawalFees from './WithdrawalFees.jsx';
  * O-16 가게 탈퇴 신청(B21). 기준: 07-screens O-16, FR-STO-03, FR-CPN-04 · 07, CONTRACTS_API.md C7.
  * 사장님이 신청하고 상인회가 A-09에서 처리한다. 철회는 없다.
  * 신청 중에는 새 예약 · 예약 변경(D25 #359) · 추천 노출 · 오늘의 코스 · 새 가게 쿠폰 발급(E #367)이 멈추고, 기존 예약과 이미 발급된 쿠폰은 유지된다.
- * 미정산이 있으면 서버가 409로 거절하고 그 사유를 보여 준다. 신청 전에 확정 전 달의 소개 수수료를 달별로 보여 준다(C7 후속 #380).
+ * 승인된 가게면 언제나 신청할 수 있다(#401). 남은 예약 · 정산 확정은 상인회 최종 처리 때만 확인하므로, 신청 전에 남은 예약 수와 확정을 기다리는 달을 보여 준다(#434).
  */
 export default function StoreWithdrawalPage() {
   const [reloadCount, setReloadCount] = useState(0);
@@ -75,8 +75,8 @@ export default function StoreWithdrawalPage() {
           <p className={styles.hint}>마지막 예약 달의 정산은 다음 달 8일부터 확정할 수 있어서, 신청부터 탈퇴 처리까지 최대 5 ~ 6주 걸릴 수 있어요.</p>
         </article>
         <article className={styles.card}>
-          <h3 className={styles.cardTitle}>미정산 소개 수수료</h3>
-          <p className={styles.hint}>상인회가 확정하지 않은 정산 달이 있으면 탈퇴할 수 없어요.</p>
+          <h3 className={styles.cardTitle}>남은 예약 · 확정을 기다리는 달</h3>
+          <p className={styles.hint}>신청은 언제든 할 수 있어요. 아래가 남아 있으면 상인회가 탈퇴를 처리할 수 없어 처리까지 기다려야 해요.</p>
           <WithdrawalFees />
           <Link to="/owner/settlement">소개 · 정산 보기 ›</Link>
         </article>
