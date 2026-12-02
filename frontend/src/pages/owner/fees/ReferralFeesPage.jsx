@@ -56,7 +56,7 @@ export default function ReferralFeesPage() {
 
   return (
     <main className={styles.page}>
-      <div className={styles.months} role="tablist" aria-label="정산 달">
+      <div className={styles.months} role="tablist" aria-label="정산 귀속 월">
         {months.map((key, index) => (
           <button key={key} type="button" role="tab" aria-selected={key === month} className={key === month ? `${styles.month} ${styles.monthOn}` : styles.month} onClick={() => setMonth(key)}>
             {monthLabel(key)}
@@ -80,6 +80,7 @@ export default function ReferralFeesPage() {
             <div className={`${styles.summarySub} ${styles.num}`}>
               소개 {data.count}건 · {statusLabel(data.settlementStatus)}
             </div>
+            <div className={styles.summarySub}>정산 귀속 월 기준</div>
           </section>
 
           <section className={`${styles.card} ${styles.rows}`}>

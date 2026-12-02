@@ -23,7 +23,7 @@ export const WALLET_TX_LABELS = Object.freeze({
 /** 가상 충전 한 번 금액(D10 「정책에 따라 정한 것」) */
 export const CHARGE_LIMITS = Object.freeze({ min: 1_000, max: 1_000_000 });
 
-/** 월별 소개 수수료 내역. month = 'YYYY-MM'(정산 달 = 방문 처리된 달) */
+/** 월별 소개 수수료 내역. month = 'YYYY-MM'(정산 귀속 월, CONTRACTS_API.md 「귀속 월」 #427: 소개 수수료가 있으면 수수료 정산 달, 늦은 방문은 예약 달) */
 export function getReferralFees(month) {
   return api.get('/api/v1/owner/referral-fees', { query: { month } });
 }
@@ -51,7 +51,7 @@ export function chargeMyWallet(amount) {
 // ── 상인회 월 정산(D17) — 권역은 로그인한 상인회 계정으로 정한다. 공동 기금 잔액 · 내역은 위 지갑 API(상인회 = 기금) ──
 
 /**
- * 월 정산(A-04). month = 'YYYY-MM'(정산 달 = 방문 처리된 달).
+ * 월 정산(A-04). month = 'YYYY-MM'(정산 귀속 월, CONTRACTS_API.md 「귀속 월」 #427).
  * @returns {Promise<{ month, status, confirmedAt, canConfirm, unprocessedReportCount, count, totalFee, stores: object[] }>}
  */
 export function getAssociationSettlement(month) {
