@@ -42,6 +42,12 @@ class CorrectionAndLateVisitTest {
     JdbcTemplate jdbc;
     @Autowired
     AppClock clock;
+    @Autowired
+    VisitAmountCorrectionService corrections;
+    @Autowired
+    com.alleycrm.wallet.FundBudgetService budgets;
+    @Autowired
+    org.springframework.transaction.PlatformTransactionManager txManager;
 
     long region;
     long storeA;
@@ -344,6 +350,40 @@ class CorrectionAndLateVisitTest {
         correct(r, 30000).andExpect(status().isOk()).andExpect(jsonPath("$.feeDifference").value(0));
         assertThat(balance("fund", region)).isEqualTo(4000);
         assertThat(jdbc.queryForObject("SELECT budget_counted_amount FROM coupon WHERE id = ?", Integer.class, coupon)).isEqualTo(3000);
+    }
+
+    @Test
+    void FR_CPN_14_6_정정이_쿠폰_행사를_잠근_동안_예산_반환은_기다렸다가_정정된_할인액으로_센다() throws Exception {
+        long r = referral("confirmed", null);
+        long coupon = appliedAssociationCoupon(r, false); // 아직 반환 전, 예산 30,000
+        visit(r, 30000).andExpect(status().isOk());       // 할인 3,000 · 수수료 1,080
+        report(r, "amount", "valid");
+        long reportId = jdbc.queryForObject("SELECT id FROM visit_report WHERE reservation_id = ?", Long.class, r);
+        clock.setTo(DEC_3); // 행사 유효기간이 지났다
+
+        // 정정: 쿠폰 → 행사 → 지갑을 잠근 채 잠시 버틴다. 그 사이 예산 반환이 시작된다
+        java.util.concurrent.CountDownLatch locked = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.CompletableFuture<Void> correction = java.util.concurrent.CompletableFuture.runAsync(() ->
+                new org.springframework.transaction.support.TransactionTemplate(txManager).executeWithoutResult(t -> {
+                    corrections.correct(storeB, r, 2000, reportId); // 할인 2,000 · 수수료 0
+                    locked.countDown();
+                    try {
+                        Thread.sleep(800);
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    }
+                }));
+        assertThat(locked.await(5, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+        java.util.concurrent.CompletableFuture<Integer> release = java.util.concurrent.CompletableFuture.supplyAsync(budgets::releaseDue);
+
+        correction.get(10, java.util.concurrent.TimeUnit.SECONDS); // 교착 없이 끝난다
+        assertThat(release.get(10, java.util.concurrent.TimeUnit.SECONDS)).isEqualTo(1);
+        // 반환은 정정된 할인액(2,000)으로 센다: 30,000 − 2,000 = 28,000 반환. 옛 값(3,000)으로 세면 27,000
+        assertThat(jdbc.queryForObject("SELECT budget_counted_amount FROM coupon WHERE id = ?", Integer.class, coupon)).isEqualTo(2000);
+        assertThat(jdbc.queryForObject("SELECT amount FROM wallet_tx WHERE type = 'fund_budget_released' AND reservation_id IS NULL",
+                Long.class)).isEqualTo(28_000L);
+        // 정정은 반환 전에 커밋됐으므로 할인 차액 기금 거래는 없다
+        assertThat(jdbc.queryForObject("SELECT budget_wallet_tx_id FROM visit_amount_correction WHERE reservation_id = ?", Long.class, r)).isNull();
     }
 
     /** 정액 3,000원 상인회 쿠폰을 그 예약에 '적용됨'으로. released면 행사 예산을 이미 돌려줬고 반환 때 한 장 최대(3,000)로 셌다 */
