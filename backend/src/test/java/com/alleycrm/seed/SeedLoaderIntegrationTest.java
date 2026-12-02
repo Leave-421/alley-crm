@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.alleycrm.TestcontainersConfiguration;
 import com.alleycrm.common.time.AppClock;
+import com.alleycrm.reservation.SettlementMonth;
 import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.Statement;
@@ -391,10 +392,11 @@ class SeedLoaderIntegrationTest {
                     .isAfterOrEqualTo(com.alleycrm.settlement.SettlementLock.confirmableAt((String) s.get("month")))
                     .isBefore(NOW);
         }
-        // 확정된 달에는 끝나지 않은 신고가 없다(확정 조건과 같은 기준)
+        // 확정된 달에는 끝나지 않은 신고가 없다(확정 조건과 같은 기준: 예약의 귀속 월, D26 ②)
         assertThat(jdbc.queryForObject("""
                 SELECT COUNT(*) FROM visit_report v JOIN reservation r ON r.id = v.reservation_id
-                JOIN settlement s ON s.month = DATE_FORMAT(DATE_ADD(r.start_at, INTERVAL 9 HOUR), '%Y-%m')
+                JOIN settlement s ON s.month = """ + SettlementMonth.SQL + """
+
                 WHERE v.status <> 'done'
                 """, Integer.class)).isZero();
         // 11-29 정책 결정 2: 노출 묶음은 방문 데이터 기반 먼저, 한 묶음 3곳 이하, 첫 묶음의 유형 안 순위는 1부터
@@ -408,6 +410,56 @@ class SeedLoaderIntegrationTest {
                     FROM recommendation_exposure WHERE data_source = 'demo' GROUP BY display_id
                 ) d
                 WHERE n > 3 OR last_visit > first_popular OR (page = 0 AND (min_visit <> 1 OR min_popular <> 1))
+                """, Integer.class)).isZero();
+    }
+
+    @Test
+    void 예약의_귀속_월은_D26_규칙과_같다_FR_STL_05_18() {
+        loader.resetAndLoad(data);
+
+        // 방문 · 방문 없는 취소는 귀속 월을 저장하고, 신청 · 확정은 비워 둔다(읽는 쪽이 예약 시작 월로 봄, SettlementMonth)
+        assertThat(jdbc.queryForObject(
+                "SELECT COUNT(*) FROM reservation WHERE status IN ('visited', 'canceled') AND settlement_month IS NULL",
+                Integer.class)).isZero();
+        assertThat(jdbc.queryForObject(
+                "SELECT COUNT(*) FROM reservation WHERE status IN ('requested', 'confirmed') AND settlement_month IS NOT NULL",
+                Integer.class)).isZero();
+
+        // 저장값 = D26 규칙(V202612011600 채우기와 같은 순서): 수수료가 있으면 수수료 정산 월 → 늦은 방문(방문이면서 인정된
+        // 미처리 신고)과 방문 없는 취소는 예약 시작 월 → 그 밖의 방문은 방문 처리 월. 모두 Asia/Seoul 달
+        Map<String, long[]> byKind = new java.util.HashMap<>(); // 종류 → [예약 수, 규칙과 다른 수]
+        jdbc.query("""
+                SELECT kind, COUNT(*) AS n, SUM(NOT (saved_month <=> expected)) AS mismatched
+                FROM (
+                    SELECT r.settlement_month AS saved_month,
+                           CASE WHEN f.id IS NOT NULL THEN 'fee'
+                                WHEN r.status = 'visited' AND late.reservation_id IS NOT NULL THEN 'late_visit'
+                                WHEN r.status = 'visited' THEN 'visit'
+                                ELSE 'canceled' END AS kind,
+                           CASE WHEN f.id IS NOT NULL THEN f.settlement_month
+                                WHEN r.status = 'visited' AND late.reservation_id IS NULL
+                                    THEN DATE_FORMAT(DATE_ADD(r.visited_at, INTERVAL 9 HOUR), '%Y-%m')
+                                ELSE DATE_FORMAT(DATE_ADD(r.start_at, INTERVAL 9 HOUR), '%Y-%m') END AS expected
+                    FROM reservation r
+                    LEFT JOIN referral_fee f ON f.reservation_id = r.id
+                    LEFT JOIN (SELECT DISTINCT reservation_id FROM visit_report
+                               WHERE type = 'not_processed' AND result = 'valid') late ON late.reservation_id = r.id
+                    WHERE r.status IN ('visited', 'canceled')
+                ) x
+                GROUP BY kind
+                """, rs -> {
+            byKind.put(rs.getString("kind"), new long[] {rs.getLong("n"), rs.getLong("mismatched")});
+        });
+        assertThat(byKind).as("가상 데이터의 귀속 월 종류별 [예약 수, 규칙과 다른 수]")
+                .containsKeys("fee", "visit", "canceled")
+                .allSatisfy((kind, counts) -> {
+                    assertThat(counts[0]).as(kind).isPositive();
+                    assertThat(counts[1]).as(kind + " 규칙과 다른 귀속 월").isZero();
+                });
+        // 소개 수수료의 정산 월과 예약의 귀속 월이 같다(같은 달 정산 · 신고 · 정정)
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM referral_fee f JOIN reservation r ON r.id = f.reservation_id
+                WHERE NOT (r.settlement_month <=> f.settlement_month)
                 """, Integer.class)).isZero();
     }
 

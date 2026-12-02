@@ -101,10 +101,14 @@ class CouponStoreWithdrawalTest {
     void 탈퇴_처리하면_그_가게의_다운로드됨과_예약에_적용됨_쿠폰은_적용_취소되고_사용_완료와_다른_가게_쿠폰은_그대로_FR_CPN_07_4()
             throws Exception {
         long downloaded = coupon(event, store, "downloaded", null);
-        long applied = coupon(event, store, "applied", reservation(store, "confirmed"));
-        long used = coupon(event, store, "used", reservation(store, "visited"));
+        // 최종 탈퇴는 남은 신청 · 확정 예약이 없어야 하므로(#401) 방문 처리 뒤 사용 확인 전인 적용 쿠폰
+        long applied = coupon(event, store, "applied", visited(store));
+        long used = coupon(event, store, "used", visited(store));
         long otherDownloaded = coupon(otherEvent, otherStore, "downloaded", null);
         long otherApplied = coupon(otherEvent, otherStore, "applied", reservation(otherStore, "confirmed"));
+        // 예약이 있는 달의 정산도 확정돼야 한다(#401)
+        jdbc.update("INSERT INTO settlement (region_id, month, status, confirmed_at) VALUES (?, '2026-12', 'confirmed', ?)",
+                region, NOW_UTC);
 
         requestWithdrawal().andExpect(status().isOk());
         withdraw().andExpect(status().isOk()).andExpect(jsonPath("$.joinStatus").value("withdrawn"));
@@ -256,6 +260,13 @@ class CouponStoreWithdrawalTest {
     private long event(long storeId) {
         return insert("INSERT INTO coupon_policy (store_id, benefit_type, discount_amount, valid_days, total_quantity, "
                 + "issued_count, confirmed_at) VALUES (" + storeId + ", 'fixed_discount', 3000, 7, 10, 0, UTC_TIMESTAMP(6))");
+    }
+
+    /** 실제 방문 처리된 예약처럼 방문 시각 · 귀속 월(방문 처리 달, D #427)을 채운다 */
+    private long visited(long storeId) {
+        long id = reservation(storeId, "visited");
+        jdbc.update("UPDATE reservation SET visited_at = start_at, settlement_month = '2026-12' WHERE id = ?", id);
+        return id;
     }
 
     private long reservation(long storeId, String status) {

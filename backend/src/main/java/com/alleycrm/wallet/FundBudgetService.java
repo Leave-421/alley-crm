@@ -52,8 +52,50 @@ public class FundBudgetService {
         this.perEvent.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
 
-    /** 잠근 상인회 쿠폰 행사. {@code tx}로 지금 트랜잭션에서 얻은 잠금인지 확인한다 */
-    public record LockedCouponEvent(long eventId, long regionId, boolean budgetReleased, long perCouponMax, TxToken tx) {
+    /**
+     * 잠근 상인회 쿠폰 행사. {@code tx}로 지금 트랜잭션에서 얻은 잠금인지 확인한다.
+     * 행사를 실제로 잠근 {@link #lockCouponEvent}만 만들 수 있다(생성자 private, record가 아닌 이유).
+     */
+    public static final class LockedCouponEvent {
+        private final long eventId;
+        private final long regionId;
+        private final boolean budgetReleased;
+        private final long perCouponMax;
+        private final TxToken tx;
+
+        private LockedCouponEvent(long eventId, long regionId, boolean budgetReleased, long perCouponMax, TxToken tx) {
+            this.eventId = eventId;
+            this.regionId = regionId;
+            this.budgetReleased = budgetReleased;
+            this.perCouponMax = perCouponMax;
+            this.tx = tx;
+        }
+
+        public long eventId() {
+            return eventId;
+        }
+
+        public long regionId() {
+            return regionId;
+        }
+
+        public boolean budgetReleased() {
+            return budgetReleased;
+        }
+
+        public long perCouponMax() {
+            return perCouponMax;
+        }
+
+        public TxToken tx() {
+            return tx;
+        }
+
+        @Override
+        public String toString() {
+            return "LockedCouponEvent[eventId=" + eventId + ", regionId=" + regionId + ", budgetReleased=" + budgetReleased
+                    + ", perCouponMax=" + perCouponMax + "]";
+        }
     }
 
     /** 예산을 잡고 행사의 reserved_budget에 남긴다. 같은 행사에 두 번 잡지 않는다 */
