@@ -200,6 +200,28 @@ class AssociationDiscountCorrectionServiceTest {
         assertThat(LockedAssociationCoupon.class.getConstructors()).isEmpty();
     }
 
+    @Test
+    void 행사_잠금_결과는_lockCouponEvent로만_만든다() {
+        // 외부(이 패키지 포함)에서 쓸 수 있는 생성자가 없다: 생성자는 모두 private(#447)
+        assertThat(LockedCouponEvent.class.getConstructors()).isEmpty();
+        assertThat(LockedCouponEvent.class.getDeclaredConstructors())
+                .isNotEmpty()
+                .allSatisfy(c -> assertThat(java.lang.reflect.Modifier.isPrivate(c.getModifiers())).as(c.toString()).isTrue());
+        assertThat(java.lang.reflect.Modifier.isFinal(LockedCouponEvent.class.getModifiers())).isTrue();
+
+        // 실제 lockCouponEvent 결과로 정정된다(지금 트랜잭션 · 같은 행사)
+        long coupon = associationCoupon(event, "applied", 3_000, visitedReservation());
+        AssociationDiscountCorrection result = tx.execute(s -> {
+            LockedAssociationCoupon locked = couponVisit.lockAssociationCouponForCorrection(reservationOf(coupon)).orElseThrow();
+            LockedCouponEvent lockedEvent = budgets.lockCouponEvent(locked.associationEventId());
+            assertThat(lockedEvent.eventId()).isEqualTo(event);
+            assertThat(lockedEvent.tx().isCurrent()).isTrue();
+            return couponVisit.correctAssociationDiscount(locked, lockedEvent, 20_000);
+        });
+        assertThat(result.discountAfter()).isEqualTo(2_000);
+        assertThat(discount(coupon)).isEqualTo(2_000);
+    }
+
     // ---- 도움 ----
 
     private record Locks(LockedAssociationCoupon coupon, LockedCouponEvent event) {

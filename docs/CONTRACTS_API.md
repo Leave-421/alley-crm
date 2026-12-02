@@ -2747,7 +2747,7 @@ DB가 막지 않는 것(유형별 필수 칸, 확정 뒤 변경 금지, 중단�
 
 - `discountBefore`는 고치기 전 `discount_applied` 그대로다. 기록이 없었으면 `null`을 그대로 돌려준다(값을 채워 넣지 않음). 정정 이력의 이전 값은 이것을 쓴다. `LockedAssociationCoupon.discountApplied()`는 잠근 쿠폰의 현재 값이라 ② 뒤에 읽으면 고친 값이다.
 - 예: 정률 10% · 최대 5,000원 쿠폰, 정정 금액 20,000원 → `discountAfter` 2,000원, 60,000원 → 5,000원.
-- ②는 행사 잠금 결과의 `tx` · `eventId`만 확인한다. `LockedCouponEvent`가 실제로 `lockCouponEvent`로 행사를 잠가 얻은 것인지는 확인하지 않으므로, 부르는 쪽(D27)이 ① → `lockCouponEvent` → ② 순서를 지킨다.
+- 두 잠금 결과는 각자의 잠금 메서드로만 만들어진다. `LockedAssociationCoupon`은 ①만, `LockedCouponEvent`는 2절 `lockCouponEvent`(행사 `FOR UPDATE`)만 만든다(둘 다 생성자를 공개하지 않음). 그래서 ②는 실제로 쿠폰 · 행사를 잠가 얻은 결과로만 할인 기록을 고치고, 그 결과가 지금 트랜잭션의 것인지(`tx`)와 같은 행사인지(`eventId`)를 확인한다. 잠금 순서(쿠폰 → 행사)는 부르는 쪽(D27)이 ① → `lockCouponEvent` → ②로 지킨다.
 - 기금 거래(예산 반환 뒤 할인 차액), `budget_counted_amount`, 수수료 차액, 정정 이력은 E25가 하지 않는다(D27 · 2절).
 
 #### 정책에 따라 정한 것 (3.10)

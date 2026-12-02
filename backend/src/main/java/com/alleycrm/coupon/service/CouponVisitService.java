@@ -80,9 +80,10 @@ public class CouponVisitService {
      * 할인액을 다시 계산해 쿠폰 할인 기록을 고친다. 기존 할인 한도를 그대로 쓰고, 쿠폰 상태 · 사용 시각은 바꾸지 않는다.
      * 정정 전 기록이 없으면 {@code discountBefore}는 null 그대로다.
      *
-     * <p>확인하는 것: 두 결과의 {@code TxToken}이 지금 트랜잭션의 것인지, 쿠폰의 행사와 잠근 행사가 같은지. 쿠폰 잠금 결과는 ①로만
-     * 만들 수 있지만 {@code LockedCouponEvent}는 공개 record라, 그것이 실제로 행사를 잠가 얻은 결과인지는 여기서 확인하지 않는다.
-     * 부르는 쪽(D27)이 ① → lockCouponEvent → ② 순서를 지킨다. 기금 거래 · 예산 센 금액 · 수수료 차액 · 정정 이력은 D27이 한다.
+     * <p>두 잠금 결과는 각자의 잠금 메서드로만 만들어진다: 쿠폰 잠금 결과는 ①, {@code LockedCouponEvent}는
+     * {@link FundBudgetService#lockCouponEvent}(행사 {@code FOR UPDATE}, 생성자 private)만 만든다. 여기서는 두 결과의
+     * {@code TxToken}이 지금 트랜잭션의 것인지, 쿠폰의 행사와 잠근 행사가 같은지 확인한다. 잠금 순서(쿠폰 → 행사)는 부르는 쪽(D27)이
+     * ① → lockCouponEvent → ②로 지킨다. 기금 거래 · 예산 센 금액 · 수수료 차액 · 정정 이력은 D27이 한다.
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public AssociationDiscountCorrection correctAssociationDiscount(LockedAssociationCoupon lockedCoupon,
