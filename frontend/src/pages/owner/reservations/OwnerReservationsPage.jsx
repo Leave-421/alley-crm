@@ -10,8 +10,8 @@ import styles from './OwnerReservations.module.css';
 
 /** 실시간 알림 종류별 안내(C15 RESERVATION_RELOAD_TYPES) */
 const REALTIME_NOTICES = {
-  reservation_requested: '새 예약 신청이 들어왔어요. 목록을 새로 불러왔어요.',
-  change_requested: '손님이 예약 변경을 요청했어요. 목록을 새로 불러왔어요.',
+  reservation_requested: '새 예약이 들어왔어요. 목록을 새로 불러왔어요.',
+  change_requested: '예약 변경이 들어왔어요. 목록을 새로 불러왔어요.',
   reservation_canceled: '예약이 취소됐어요. 목록을 새로 불러왔어요.',
   delay_reported: '손님이 늦는다고 알려 왔어요. 목록을 새로 불러왔어요.',
 };
@@ -24,8 +24,9 @@ const STREAM_LABELS = {
   [STREAM_STATUS.CLOSED]: '○ 실시간으로 받지 못하고 있어요. 새로 고침하면 최신 목록을 볼 수 있어요.',
 };
 
-const AUTO_RULES =
-  '신청은 예약 시각까지 승인하지 않으면 자동 거절돼요(예약금 100% 환불). 확정 예약은 예약일 다음 날까지 방문 처리나 취소가 없으면 자동 취소돼요(환불 없음).';
+const AUTO_RULES = '확정 예약은 예약일 다음 날까지 방문 처리나 취소가 없으면 자동 취소돼요(환불 없음).';
+/** 즉시 확정(D28) 전에 들어온 신청이 남아 있을 때만 보인다 */
+const WAITING_RULE = '남은 신청은 예약 시각까지 승인하지 않으면 자동 거절돼요(예약금 100% 환불).';
 
 /**
  * 서버 기준 '지금'. 시연 도구가 켜진 서버는 시각을 앞당길 수 있어서(D18) 서버 시각을 먼저 묻고,
@@ -170,7 +171,7 @@ export default function OwnerReservationsPage() {
 
       {state.status === 'ready' && (
         <p className={styles.summary}>
-          {isToday && `오늘 ${formatTime(nowMs)} 기준 · `}예약 {active.length}건 · 신청 대기 {waiting}건{changeRequests > 0 && `(변경 요청 ${changeRequests}건)`}
+          {isToday && `오늘 ${formatTime(nowMs)} 기준 · `}예약 {active.length}건{waiting > 0 && ` · 신청 대기 ${waiting}건`}{changeRequests > 0 && `(변경 요청 ${changeRequests}건)`}
         </p>
       )}
 
@@ -178,7 +179,10 @@ export default function OwnerReservationsPage() {
         {STREAM_LABELS[streamStatus]}
       </p>
 
-      <p className={styles.rules}>{AUTO_RULES}</p>
+      <p className={styles.rules}>
+        {AUTO_RULES}
+        {waiting > 0 && ` ${WAITING_RULE}`}
+      </p>
 
       {/* O-01 → O-03 '예약 운영 설정'(B10) · O-12 '가게 정보'(B24)(07-screens O-01 이동) */}
       <nav className={styles.links} aria-label="예약 관리 바로가기">

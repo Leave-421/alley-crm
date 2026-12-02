@@ -5,7 +5,7 @@ import { api } from '@/api/client.js';
 /** cancelRateByReason 키 → 취소 사유 글자(reservation.cancelReason과 같은 뜻) */
 export const CANCEL_RATE_REASON_LABELS = Object.freeze({
   customerCanceled: '손님 취소',
-  storeRejected: '가게 거절',
+  storeRejected: '가게 측 취소',
   autoCanceled: '자동 취소',
 });
 
