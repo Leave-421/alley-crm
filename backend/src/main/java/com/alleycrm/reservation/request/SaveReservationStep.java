@@ -5,7 +5,7 @@ import com.alleycrm.reservation.ReservationRepository;
 import java.security.SecureRandom;
 import org.springframework.stereotype.Component;
 
-/** 80 저장 (D2): 예약번호를 만들고 신청 상태로 저장한다. */
+/** 80 저장 (D2 · D28): 예약번호를 만들고 바로 확정 상태로 저장한다. */
 @Component
 class SaveReservationStep implements ReservationRequestStep {
 
@@ -31,7 +31,7 @@ class SaveReservationStep implements ReservationRequestStep {
         if (ctx.getCustomerId() == null) {
             throw new IllegalStateException("손님 식별 단계(20, C4)가 손님을 정하지 않았다");
         }
-        Reservation r = Reservation.requested(newReservationNo(), ctx.getStoreId(), ctx.getCustomerId(),
+        Reservation r = Reservation.booked(newReservationNo(), ctx.getStoreId(), ctx.getCustomerId(),
                 ctx.getStartAt(), ctx.getPartySize(), ctx.getRequestedAt(), ctx.getDepositAmount(),
                 ctx.getBody().requestNote(), ctx.getCourseRootId(), ctx.getCourseProposalId(),
                 ctx.getSenderStoreId());

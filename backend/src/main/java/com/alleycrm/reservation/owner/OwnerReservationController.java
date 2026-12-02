@@ -36,7 +36,7 @@ import org.springframework.web.bind.annotation.RestController;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * 사장님 예약: 승인 · 거절(D3), 날짜별 목록 · 상세(D4), 방문 처리(D11). 계약: CONTRACTS_API 「사장님 예약」.
+ * 사장님 예약: 확정 취소(D28), 날짜별 목록 · 상세(D4), 방문 처리(D11). 계약: CONTRACTS_API 「사장님 예약」.
  * 적용 쿠폰은 E14의 {@link CouponApplyService#appliedCouponFor}로 채운다(3.6 S-1).
  */
 @RestController
@@ -44,7 +44,7 @@ class OwnerReservationController {
 
     private static final String ITEM_COLUMNS = """
             SELECT r.id, r.reservation_no, r.start_at, r.party_size, r.status, r.cancel_reason, r.requested_at,
-                   r.request_note, r.deposit_amount, r.course_proposal_id, r.visit_amount, r.visited_at,
+                   r.request_note, r.cancel_note, r.deposit_amount, r.course_proposal_id, r.visit_amount, r.visited_at,
                    r.pending_start_at, r.pending_party_size, r.delay_eta,
                    r.customer_id, c.type AS customer_type, c.name, f.fee_amount AS referral_fee
             FROM reservation r JOIN customer c ON c.id = r.customer_id
@@ -70,17 +70,18 @@ class OwnerReservationController {
         this.json = json;
     }
 
-    @PostMapping("/api/v1/owner/reservations/{id}/confirm")
-    ReservationResponse confirm(@PathVariable long id, Authentication auth) {
-        Reservation r = states.confirm(owners.storeIdOf(auth), id);
+    /**
+     * 사장님 확정 취소(D28): 사유(1~200자)를 받아 가게 측 취소(store_rejected)로 바꾼다. 예약금 100% 환불 · 쿠폰 적용 취소.
+     * 쿠폰은 '적용 취소'가 되어 null이다.
+     */
+    @PostMapping("/api/v1/owner/reservations/{id}/cancel")
+    ReservationResponse cancel(@PathVariable long id, @RequestBody(required = false) CancelRequest body,
+            Authentication auth) {
+        Reservation r = states.cancelByOwner(owners.storeIdOf(auth), id, body == null ? null : body.reason());
         return ReservationResponse.of(r, couponApply.appliedCouponFor(r.getId()));
     }
 
-    @PostMapping("/api/v1/owner/reservations/{id}/reject")
-    ReservationResponse reject(@PathVariable long id, Authentication auth) {
-        // 거절하면 쿠폰은 '적용 취소'가 되어 null이다
-        Reservation r = states.reject(owners.storeIdOf(auth), id);
-        return ReservationResponse.of(r, couponApply.appliedCouponFor(r.getId()));
+    record CancelRequest(String reason) {
     }
 
     /**
@@ -165,6 +166,7 @@ class OwnerReservationController {
                 rs.getString("cancel_reason"),
                 instant(rs.getObject("requested_at", LocalDateTime.class)),
                 rs.getString("request_note"),
+                rs.getString("cancel_note"),
                 rs.getInt("deposit_amount"),
                 rs.getString("customer_type"),
                 String.valueOf(rs.getLong("customer_id")),
@@ -192,6 +194,7 @@ class OwnerReservationController {
             String cancelReason,
             Instant requestedAt,
             String requestNote,
+            String cancelNote,
             int depositAmount,
             String customerType,
             String customerId,

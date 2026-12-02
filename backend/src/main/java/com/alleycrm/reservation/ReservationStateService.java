@@ -35,7 +35,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * 예약 상태를 바꾸는 단 하나의 곳(D3 승인 · 거절 · 자동 거절, D4 자동 취소).
+ * 예약 상태를 바꾸는 단 하나의 곳(D6 손님 취소 · D8 변경, D28 사장님 확정 취소 · 옛 신청 전환, D4 자동 취소).
  * 바꿀 때마다 {@link ReservationStatusChangedEvent}를 내보낸다. 자동 작업의 실행 주기는 D7(스케줄)이 정한다.
  */
 @Service
@@ -69,23 +69,6 @@ public class ReservationStateService {
         this.settings = settings;
         this.slots = slots;
         this.wallets = wallets;
-    }
-
-    /** 사장님 승인: 신청 → 확정(FR-RSV-03 #1). 다른 가게 예약은 없는 것처럼 404 */
-    @Transactional
-    public Reservation confirm(long storeId, long reservationId) {
-        Reservation r = lockOwn(storeId, reservationId);
-        requireStatus(r, ReservationStatus.REQUESTED);
-        if (r.hasPendingChange()) {
-            return approveChange(r); // 변경 건(D8)
-        }
-        if (!r.getStartAt().isAfter(now())) {
-            // 예약 시각이 지난 신청은 자동 거절 대상이라 승인할 수 없다
-            throw new ApiException(ErrorCode.CONFLICT);
-        }
-        r.confirm(now());
-        publish(r, ReservationStatus.REQUESTED, false);
-        return r;
     }
 
     /**
@@ -143,22 +126,76 @@ public class ReservationStateService {
                 .setScale(0, RoundingMode.DOWN).intValueExact();
     }
 
-    /** 사장님 거절: 신청 → 취소(가게 거절)(FR-RSV-03 #2). 환불 · 쿠폰은 이벤트를 받는 쪽이 한다 */
+    /** 사장님 취소 사유 최대 길이(D28, reservation.cancel_note) */
+    static final int MAX_CANCEL_NOTE = 200;
+
+    /**
+     * 사장님 확정 취소(D28): 확정 → 취소(가게 측 취소 store_rejected). 예약 시각 전까지만. 사유(앞뒤 공백 뺀 1~200자)는 필수다.
+     * 환불 100% · 쿠폰 적용 취소 · 손님 알림은 상태 변경 이벤트를 받는 쪽이 한다. 다른 가게 예약은 없는 것처럼 404.
+     */
     @Transactional
-    public Reservation reject(long storeId, long reservationId) {
-        Reservation r = lockOwn(storeId, reservationId);
-        requireStatus(r, ReservationStatus.REQUESTED);
-        if (r.hasPendingChange()) {
-            // 변경 거절: 원래 예약으로 확정 유지(FR-RSV-07 #3), 돈은 그대로
-            r.revertChange();
-            publish(r, ReservationStatus.REQUESTED, false, ReservationStatusChangedEvent.CHANGE_REJECTED);
-            return r;
+    public Reservation cancelByOwner(long storeId, long reservationId, String reason) {
+        String note = reason == null ? "" : reason.strip();
+        if (note.isEmpty() || note.length() > MAX_CANCEL_NOTE) {
+            throw new ApiException(ErrorCode.INVALID);
         }
-        fundBudgets.lockForReservation(r.getId());
-        r.cancel(CancelReason.STORE_REJECTED, now());
-        publish(r, ReservationStatus.REQUESTED, false);
+        Reservation r = lockOwn(storeId, reservationId);
+        requireStatus(r, ReservationStatus.CONFIRMED);
+        Instant now = now();
+        if (!now.isBefore(r.getStartAt())) {
+            throw new ApiException(ErrorCode.CONFLICT); // 예약 시각이 지나면 방문 처리 · 자동 취소 쪽이다
+        }
+        fundBudgets.lockForReservation(r.getId()); // 잠금 순서 예약 → 쿠폰 → 행사 → 지갑
+        r.cancelByStore(note, now);
+        reservations.saveAndFlush(r);
+        publish(r, ReservationStatus.CONFIRMED, false);
         fundBudgets.returnCountedOnCancel(r.getId());
         return r;
+    }
+
+    /**
+     * 옛 신청 예약 한 건 전환(D28, {@link LegacyReservationTransition}): 가게를 잠그고 같은 시각 확정 예약 수가 정원보다 적으면 확정,
+     * 아니면 가게 측 취소(store_rejected, 100% 환불 · 쿠폰 적용 취소). 이미 처리된 행이면 아무것도 하지 않는다.
+     *
+     * @return 확정했으면 true, 취소했으면 false, 건너뛰었으면 null
+     */
+    @Transactional
+    public Boolean transitionLegacyRequested(long reservationId) {
+        Reservation r = reservations.findForUpdate(reservationId).orElse(null);
+        if (r == null || !ReservationStatus.REQUESTED.equals(r.getStatus())) {
+            return null;
+        }
+        if (r.getPendingStartAt() != null) {
+            // 옛 변경 대기(확정 → 신청): 바꿀 값을 버리고 원래 예약으로 확정 유지
+            r.discardPendingChange();
+            return null;
+        }
+        StoreSnapshot store = slots.lock(r.getStoreId()).orElseThrow();
+        Instant now = now();
+        if (slots.taken(store.id(), r.getStartAt()) < store.capacityPerSlot()) {
+            r.confirm(now);
+            publish(r, ReservationStatus.REQUESTED, true);
+            return true;
+        }
+        fundBudgets.lockForReservation(r.getId());
+        r.cancel(CancelReason.STORE_REJECTED, now);
+        publish(r, ReservationStatus.REQUESTED, true);
+        fundBudgets.returnCountedOnCancel(r.getId());
+        return false;
+    }
+
+    /** 옛 변경 대기가 남은 확정 예약 한 건(D28 전환): 바꿀 값을 버리고 원래 예약 유지. 버렸으면 true */
+    @Transactional
+    public boolean discardLegacyPendingChange(long reservationId) {
+        Reservation r = reservations.findForUpdate(reservationId).orElse(null);
+        if (r == null || (r.getPendingStartAt() == null && r.getPendingPartySize() == null)) {
+            return false;
+        }
+        if (!ReservationStatus.REQUESTED.equals(r.getStatus()) && !ReservationStatus.CONFIRMED.equals(r.getStatus())) {
+            return false;
+        }
+        r.discardPendingChange();
+        return true;
     }
 
     /** 방문 금액 상한(원). 입력 실수를 막는 값이다 */
@@ -216,45 +253,6 @@ public class ReservationStateService {
         // 쿠폰 복원 · 할인 기록(E, 같은 트랜잭션 리스너) 뒤: 이미 반환된 상인회 행사 예산이면 실제 할인액만큼 다시 잡는다
         fundBudgets.syncCountedDiscount(r.getId());
         return r;
-    }
-
-    /**
-     * 자동 거절(FR-RSV-03 #3): 예약 시각이 된 신청 예약 → 취소(가게 거절). D7이 주기적으로 부른다.
-     *
-     * 한 건씩 따로 커밋한다. 한 건이 실패해도 나머지는 처리하고, 실패한 건은 다음 회차에 다시 본다.
-     *
-     * @return 바꾼 건수
-     */
-    public int autoRejectDue() {
-        Instant now = now();
-        List<Long> ids = jdbc.queryForList("""
-                SELECT id FROM reservation
-                WHERE status = ? AND (start_at <= ? OR pending_start_at <= ?) ORDER BY id
-                """, Long.class, ReservationStatus.REQUESTED, utc(now), utc(now));
-        return eachInOwnTx(ids, "자동 거절", id -> {
-            Reservation r = reservations.findForUpdate(id).orElseThrow();
-            // 잠그는 사이에 사장님이 처리했으면 건너뛴다
-            if (!ReservationStatus.REQUESTED.equals(r.getStatus())) {
-                return false;
-            }
-            if (r.hasPendingChange()) {
-                // 변경만 자동 거절: 원래 시각과 바뀐 시각 중 이른 쪽까지 승인 없음 → 원래 예약 유지(FR-RSV-07 #4)
-                if (!changeDeadline(r).isAfter(now)) {
-                    r.revertChange();
-                    publish(r, ReservationStatus.REQUESTED, true, ReservationStatusChangedEvent.CHANGE_REJECTED);
-                    return true;
-                }
-                return false;
-            }
-            if (!r.getStartAt().isAfter(now)) {
-                fundBudgets.lockForReservation(r.getId());
-                r.cancel(CancelReason.STORE_REJECTED, now);
-                publish(r, ReservationStatus.REQUESTED, true);
-                fundBudgets.returnCountedOnCancel(r.getId());
-                return true;
-            }
-            return false;
-        });
     }
 
     /** 자동 작업의 한 건 = 한 트랜잭션. 실패한 건은 로그만 남기고 넘어간다(다음 회차에 다시 대상이 된다) */
@@ -317,18 +315,19 @@ public class ReservationStateService {
     }
 
     /**
-     * 손님 예약 변경(D8, FR-RSV-07 #1, 기획 11-27): 확정 예약만, 가게 취소 마감 전까지. 날짜 · 인원 중 바뀐 값이 대기하고
-     * 상태는 '신청'이 된다(원래 값은 그대로). 새 시각은 예약 신청과 같은 규칙(영업시간 · 휴무일 · 기간 · 자리 · 최대 인원)으로 확인한다.
-     * 인원이 늘어 회원이 더 내야 하면 지금 잔액을 확인한다(모자라면 insufficient_balance). 돈은 승인 때 정산한다.
+     * 손님 예약 변경(D8 · D28, FR-RSV-07): 확정 예약만, 가게 취소 마감 전까지. 새 시각 · 인원을 예약 신청과 같은 규칙
+     * (영업시간 · 휴무일 · 기간 · 자리 · 최대 인원)으로 가게 잠금 아래 확인하고, 맞으면 바로 반영한다(확정 유지).
+     * 예약금 차액은 예약할 때의 1인 예약금으로 세어 바로 정산한다. 더 내야 하는데 회원 잔액이 모자라면
+     * insufficient_balance로 거절하고 원래 예약 · 예약금 · 쿠폰은 그대로 둔다(트랜잭션 롤백).
      */
     @Transactional
-    public Reservation requestChange(long customerId, long reservationId, Instant newStart, Integer newParty) {
+    public Reservation change(long customerId, long reservationId, Instant newStart, Integer newParty) {
         Reservation r = reservations.findForUpdate(reservationId)
                 .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
         if (r.getCustomerId() != customerId) {
             throw new ApiException(ErrorCode.NOT_FOUND);
         }
-        if (!ReservationStatus.CONFIRMED.equals(r.getStatus()) || r.hasPendingChange()) {
+        if (!ReservationStatus.CONFIRMED.equals(r.getStatus())) {
             throw new ApiException(ErrorCode.CONFLICT);
         }
         Instant now = now();
@@ -344,44 +343,17 @@ public class ReservationStateService {
         if (slots.hasActiveOf(r.getStoreId(), r.getCustomerId(), start, r.getId())) {
             throw new ApiException(ErrorCode.CONFLICT); // 같은 손님 · 같은 시각 중복(12-01)
         }
-        int extra = bookedPerPerson(r) * party - r.getDepositAmount();
-        if (extra > 0 && !canPay(r, extra)) {
-            throw new ApiException(ErrorCode.INSUFFICIENT_BALANCE);
-        }
-        r.requestChange(start, party);
-        publish(r, ReservationStatus.CONFIRMED, false, ReservationStatusChangedEvent.CHANGE_REQUESTED);
-        return r;
-    }
-
-    /**
-     * 변경 승인(#2): 자리를 다시 확인하고 예약금 차액을 정산한 뒤 바꾼 값으로 확정.
-     * 차액은 예약할 때의 1인 예약금으로 센다(그 뒤 가게가 바꾼 값은 쓰지 않는다).
-     * 더 내야 하는데 회원 잔액이 모자라면 변경을 거절하고 원래 예약을 유지한다(12-01).
-     */
-    private Reservation approveChange(Reservation r) {
-        Instant now = now();
-        if (!changeDeadline(r).isAfter(now)) {
-            throw new ApiException(ErrorCode.CONFLICT); // 이미 자동 거절 대상
-        }
-        checkSlot(r, r.getPendingStartAt(), r.getPendingPartySize(), now);
-        int newDeposit = bookedPerPerson(r) * r.getPendingPartySize();
+        int newDeposit = bookedPerPerson(r) * party;
         int diff = newDeposit - r.getDepositAmount();
         if (diff > 0 && !canPay(r, diff)) {
-            r.revertChange();
-            publish(r, ReservationStatus.REQUESTED, false, ReservationStatusChangedEvent.CHANGE_REJECTED);
-            return r;
+            throw new ApiException(ErrorCode.INSUFFICIENT_BALANCE);
         }
         if (diff != 0) {
             settleDeposit(r, diff);
         }
-        r.approveChange(newDeposit, now);
-        publish(r, ReservationStatus.REQUESTED, false, ReservationStatusChangedEvent.CHANGE_APPROVED);
+        r.applyChange(start, party, newDeposit);
+        publish(r, ReservationStatus.CONFIRMED, false, ReservationStatusChangedEvent.CHANGED);
         return r;
-    }
-
-    /** 원래 시각과 바뀐 시각 중 이른 쪽(이때까지 승인이 없으면 변경만 자동 거절) */
-    private static Instant changeDeadline(Reservation r) {
-        return r.getStartAt().isBefore(r.getPendingStartAt()) ? r.getStartAt() : r.getPendingStartAt();
     }
 
     /** 새 시각 · 인원이 예약 신청 규칙에 맞는지(D2 · D5와 같은 규칙). 자기 예약이 이미 그 시각이면 자리 계산에서 뺀다 */
@@ -448,7 +420,7 @@ public class ReservationStateService {
         publish(r, from, byScheduler, null);
     }
 
-    /** change: 예약 변경(D8)일 때만 ReservationStatusChangedEvent.CHANGE_* 값 */
+    /** change: 예약 변경(D8)일 때만 ReservationStatusChangedEvent.CHANGED */
     private void publish(Reservation r, String from, boolean byScheduler, String change) {
         events.publishEvent(new ReservationStatusChangedEvent(r.getId(), r.getStoreId(), r.getCustomerId(),
                 from, r.getStatus(), r.getCancelReason(), byScheduler, change));

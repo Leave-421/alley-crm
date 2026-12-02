@@ -38,7 +38,7 @@ class GuestReservationController {
         if (body == null || (body.startAt() == null && body.partySize() == null)) {
             throw new ApiException(ErrorCode.INVALID);
         }
-        return ReservationResponse.of(states.requestChange(customerOf(guest, id), id, body.startAt(), body.partySize()), null);
+        return ReservationResponse.of(states.change(customerOf(guest, id), id, body.startAt(), body.partySize()), null);
     }
 
     /** 제한 세션 전화번호의 비회원 예약이면 그 예약의 손님 id. 아니면 존재를 숨기고 404 */
