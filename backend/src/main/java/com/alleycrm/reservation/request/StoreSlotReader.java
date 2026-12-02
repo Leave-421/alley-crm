@@ -39,11 +39,16 @@ public class StoreSlotReader {
         return first(jdbc.query(STORE_COLUMNS, (rs, i) -> map(rs), storeId));
     }
 
-    /** 같은 시작 시각의 신청 · 확정 예약 수 */
+    /**
+     * 같은 시작 시각의 신청 · 확정 예약 수. 가게 잠금({@link #lock}) 뒤 같은 트랜잭션에서 부른다.
+     * 잠금 읽기(FOR UPDATE)로 센다: 일반 SELECT는 트랜잭션 앞쪽 조회(손님 확인) 시점의 값을 보여 줘서,
+     * 가게 잠금을 기다리는 사이 앞사람이 커밋한 예약을 놓치고 정원을 넘겨 받는다(D29 재현).
+     */
     public int taken(long storeId, Instant startAt) {
         Integer n = jdbc.queryForObject("""
                 SELECT COUNT(*) FROM reservation
                 WHERE store_id = ? AND start_at = ? AND status IN (?, ?)
+                FOR UPDATE
                 """, Integer.class, storeId, utc(startAt), ReservationStatus.REQUESTED, ReservationStatus.CONFIRMED);
         return n == null ? 0 : n;
     }
@@ -53,13 +58,22 @@ public class StoreSlotReader {
         return hasActiveOf(storeId, customerId, startAt, 0);
     }
 
-    /** 같은 손님의 같은 시각 신청 · 확정 예약이 있나. exceptId 예약(예약 변경일 때 자기 자신)은 빼고 센다 */
+    /**
+     * 같은 손님의 같은 시각 신청 · 확정 예약이 있나. exceptId 예약(예약 변경일 때 자기 자신)은 빼고 센다.
+     * 비회원은 같은 전화번호의 비회원을 같은 손님으로 본다(12-01 결정): 같은 번호로 동시에 들어오면 손님 행이 따로
+     * 생길 수 있어 손님 ID만으로는 서로를 못 본다. 잠금 읽기로 센다(이유는 {@link #taken}).
+     */
     public boolean hasActiveOf(long storeId, long customerId, Instant startAt, long exceptId) {
+        // 비회원이면 전화번호로도 찾는다. (하위 쿼리는 바깥 FOR UPDATE가 있어도 잠금 읽기가 아니라서 JOIN으로 쓴다)
+        String guestPhone = jdbc.queryForList("SELECT phone FROM customer WHERE id = ? AND type = 'guest'", String.class, customerId)
+                .stream().findFirst().orElse(null);
         Integer n = jdbc.queryForObject("""
-                SELECT COUNT(*) FROM reservation
-                WHERE store_id = ? AND customer_id = ? AND start_at = ? AND status IN (?, ?) AND id <> ?
-                """, Integer.class, storeId, customerId, utc(startAt), ReservationStatus.REQUESTED,
-                ReservationStatus.CONFIRMED, exceptId);
+                SELECT COUNT(*) FROM reservation r JOIN customer c ON c.id = r.customer_id
+                WHERE r.store_id = ? AND r.start_at = ? AND r.status IN (?, ?) AND r.id <> ?
+                  AND (r.customer_id = ? OR (c.type = 'guest' AND c.phone = ? AND c.purged_at IS NULL))
+                FOR UPDATE
+                """, Integer.class, storeId, utc(startAt), ReservationStatus.REQUESTED, ReservationStatus.CONFIRMED,
+                exceptId, customerId, guestPhone);
         return n != null && n > 0;
     }
 
