@@ -135,7 +135,7 @@ class ReservationRequestApiTest {
     void FR_RSV_01_5_조건을_모두_만족하면_신청_상태로_저장() throws Exception {
         request(body(Map.of()))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.status").value("requested"))
+                .andExpect(jsonPath("$.status").value("confirmed")) // D28: 바로 확정
                 .andExpect(jsonPath("$.requestedAt").value(org.hamcrest.Matchers.startsWith("2026-11-27T01:00:00")))
                 .andExpect(jsonPath("$.startAt").value(START))
                 .andExpect(jsonPath("$.reservationNo").value(org.hamcrest.Matchers.matchesPattern("[A-HJ-NP-Z2-9]{8}")))

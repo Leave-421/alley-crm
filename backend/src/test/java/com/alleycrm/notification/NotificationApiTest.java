@@ -138,7 +138,7 @@ class NotificationApiTest {
 
             mvc.perform(get("/api/v1/notifications").session(login(ownerLogin)))
                     .andExpect(jsonPath("$.totalElements").value(1))
-                    .andExpect(jsonPath("$.items[0].type").value("reservation_requested"))
+                    .andExpect(jsonPath("$.items[0].type").value("reservation_booked"))
                     .andExpect(jsonPath("$.items[0].payload.reservationId").value("77"))
                     // 손님 개인정보는 넣지 않는다
                     .andExpect(jsonPath("$.items[0].payload.name").doesNotExist())

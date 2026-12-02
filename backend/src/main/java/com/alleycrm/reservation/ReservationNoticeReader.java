@@ -27,6 +27,12 @@ public class ReservationNoticeReader {
                 .stream().map(String::valueOf).toList();
     }
 
+    /** 가게 측 취소 사유(D28). 없으면 null */
+    public String cancelNote(long reservationId) {
+        return jdbc.queryForList("SELECT cancel_note FROM reservation WHERE id = ?", String.class, reservationId)
+                .stream().findFirst().orElse(null);
+    }
+
     /** 방문 일시가 (from, to]인 확정 예약(리마인드 대상, FR-NTF-03 #3) */
     public List<Upcoming> confirmedStartingIn(Instant from, Instant to) {
         return jdbc.query("""

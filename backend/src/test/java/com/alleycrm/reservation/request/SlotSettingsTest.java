@@ -181,7 +181,7 @@ class SlotSettingsTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.acceptingReservations").value(false));
         org.assertj.core.api.Assertions.assertThat(jdbc.queryForObject(
-                "SELECT COUNT(*) FROM reservation WHERE store_id = ? AND status = 'requested'", Integer.class, storeId)).isEqualTo(1);
+                "SELECT COUNT(*) FROM reservation WHERE store_id = ? AND status = 'confirmed'", Integer.class, storeId)).isEqualTo(1);
     }
 
     @Test

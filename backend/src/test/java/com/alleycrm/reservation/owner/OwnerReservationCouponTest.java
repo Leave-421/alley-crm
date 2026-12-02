@@ -133,12 +133,13 @@ class OwnerReservationCouponTest {
     }
 
     @Test
-    void 승인_응답의_쿠폰도_상태를_주고_적용_취소나_쿠폰_없는_예약은_null_S_1() throws Exception {
-        long requested = insert("INSERT INTO reservation (reservation_no, store_id, customer_id, start_at, party_size, status, requested_at)"
-                + " VALUES ('RES00003', " + storeA + ", " + customer + ", '2026-11-29 09:00:00', 2, 'requested', '2026-11-27 00:00:00')");
+    void 예약_상세의_쿠폰도_상태를_주고_적용_취소나_쿠폰_없는_예약은_null_S_1() throws Exception {
+        // D28: 승인이 없어져 확정 예약의 사장님 상세 응답으로 같은 계약을 본다
+        long booked = insert("INSERT INTO reservation (reservation_no, store_id, customer_id, start_at, party_size, status, requested_at, confirmed_at)"
+                + " VALUES ('RES00003', " + storeA + ", " + customer + ", '2026-11-29 09:00:00', 2, 'confirmed', '2026-11-27 00:00:00', '2026-11-27 00:00:00')");
         jdbc.update("INSERT INTO coupon (customer_id, coupon_policy_id, target_store_id, downloaded_at, expires_at, status, reservation_id)"
-                + " VALUES (?, ?, ?, NOW(6), NOW(6) + INTERVAL 7 DAY, 'applied', ?)", customer, policy, storeA, requested);
-        mvc.perform(post("/api/v1/owner/reservations/" + requested + "/confirm").with(TestCsrf.csrf(mvc)).with(user("ownerA")))
+                + " VALUES (?, ?, ?, NOW(6), NOW(6) + INTERVAL 7 DAY, 'applied', ?)", customer, policy, storeA, booked);
+        mvc.perform(get("/api/v1/owner/reservations/" + booked).with(user("ownerA")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("confirmed"))
                 .andExpect(jsonPath("$.coupon.status").value("applied"))

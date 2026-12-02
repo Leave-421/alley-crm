@@ -106,7 +106,7 @@ class GuestCancelChangeTest {
     }
 
     @Test
-    void 비회원_변경은_신청이_되고_바꿀_값이_대기한다() throws Exception {
+    void 비회원_변경은_바로_반영된다_D28() throws Exception {
         JsonNode r = reserve(PHONE, "2026-11-29T09:00:00Z");
         jdbc.update("UPDATE reservation SET status = 'confirmed' WHERE id = ?", id(r)); // 변경은 확정 예약만(D8)
         MockHttpSession guest = lookup(r, PHONE);
@@ -114,9 +114,9 @@ class GuestCancelChangeTest {
         mvc.perform(post("/api/v1/guest/reservations/{id}/change", id(r)).session(guest).with(TestCsrf.csrf(mvc))
                         .contentType(MediaType.APPLICATION_JSON).content("{\"startAt\": \"2026-11-29T10:00:00Z\"}"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("requested"))
-                .andExpect(jsonPath("$.startAt").value("2026-11-29T09:00:00Z"))
-                .andExpect(jsonPath("$.pendingStartAt").value("2026-11-29T10:00:00Z"));
+                .andExpect(jsonPath("$.status").value("confirmed")) // D28: 변경도 바로 반영
+                .andExpect(jsonPath("$.startAt").value("2026-11-29T10:00:00Z"))
+                .andExpect(jsonPath("$.pendingStartAt").value(org.hamcrest.Matchers.nullValue()));
 
         mvc.perform(post("/api/v1/guest/reservations/{id}/change", id(r)).session(guest).with(TestCsrf.csrf(mvc))
                         .contentType(MediaType.APPLICATION_JSON).content("{}"))
@@ -136,7 +136,7 @@ class GuestCancelChangeTest {
                 .andExpect(status().isNotFound());
         mvc.perform(post("/api/v1/guest/reservations/{id}/cancel", id(mine)).with(TestCsrf.csrf(mvc)))
                 .andExpect(status().isUnauthorized());
-        assertThat(jdbc.queryForObject("SELECT status FROM reservation WHERE id = ?", String.class, id(others))).isEqualTo("requested");
+        assertThat(jdbc.queryForObject("SELECT status FROM reservation WHERE id = ?", String.class, id(others))).isEqualTo("confirmed");
     }
 
     private JsonNode reserve(String phone, String startAt) throws Exception {

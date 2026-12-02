@@ -4,7 +4,7 @@ package com.alleycrm.reservation;
 public final class CancelReason {
 
     public static final String CUSTOMER_CANCELED = "customer_canceled";
-    /** 사장님 거절과 예약 시각까지 승인 없는 자동 거절(FR-RSV-03) */
+    /** 가게 측 취소: 사장님 확정 취소(D28) · 휴업 중 자동 취소 · 옛 신청 전환 때 자리 없음(옛 사장님 거절 · 자동 거절 행도 이 값) */
     public static final String STORE_REJECTED = "store_rejected";
     /** 확정 예약이 예약일 다음 날까지 방문 처리 · 취소 없음(FR-RSV-02) */
     public static final String AUTO_CANCELED = "auto_canceled";

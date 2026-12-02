@@ -3,13 +3,14 @@ package com.alleycrm.notification;
 /** 알림 종류 · 받는 쪽 값. CONTRACTS.md 「3」 `notification.type` · `notification.recipientType`과 같아야 한다. */
 public final class NotificationType {
 
-    public static final String RESERVATION_REQUESTED = "reservation_requested";
+    /** 사장님: 새 예약이 바로 확정됨(D28) */
+    public static final String RESERVATION_BOOKED = "reservation_booked";
+    /** 손님: 예약 확정(새 예약 · 옛 신청 전환) */
     public static final String RESERVATION_CONFIRMED = "reservation_confirmed";
-    public static final String RESERVATION_REJECTED = "reservation_rejected";
+    /** 사장님: 손님 취소 · 손님: 가게 측 취소 · 자동 취소 */
     public static final String RESERVATION_CANCELED = "reservation_canceled";
-    public static final String CHANGE_REQUESTED = "change_requested";
-    public static final String CHANGE_APPROVED = "change_approved";
-    public static final String CHANGE_REJECTED = "change_rejected";
+    /** 사장님: 손님이 예약을 바꿈(D28, 바로 반영) */
+    public static final String RESERVATION_CHANGED = "reservation_changed";
     public static final String REMINDER = "reminder";
     public static final String DELAY_REPORTED = "delay_reported";
     public static final String NEXT_STORE_RECOMMENDED = "next_store_recommended";

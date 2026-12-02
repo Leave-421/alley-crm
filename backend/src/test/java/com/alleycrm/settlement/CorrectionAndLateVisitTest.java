@@ -430,11 +430,12 @@ class CorrectionAndLateVisitTest {
     }
 
     @Test
-    void 예산_반환_뒤_상인회_쿠폰_예약이_거절되면_반환_때_센_금액을_기금으로_돌려준다() throws Exception {
-        long r = reservation(null, null, "requested", null);
+    void 예산_반환_뒤_상인회_쿠폰_예약을_가게가_취소하면_반환_때_센_금액을_기금으로_돌려준다() throws Exception {
+        long r = reservation(null, null, "confirmed", null); // 예약 시각 11-30 10:00 UTC, 지금 11-30 11:00 → 시각 전으로 옮긴다
+        clock.setTo(Instant.parse("2026-11-29T00:00:00Z"));
         long coupon = appliedAssociationCoupon(r, true); // 반환 때 3,000으로 셌다 · 기금 10,000
 
-        ownerPost(r, "reject", "").andExpect(status().isOk());
+        ownerPost(r, "cancel", "{\"reason\": \"재료 소진\"}").andExpect(status().isOk());
 
         assertThat(balance("fund", region)).isEqualTo(13_000);
         assertThat(jdbc.queryForObject("SELECT budget_counted_amount FROM coupon WHERE id = ?", Integer.class, coupon)).isNull();

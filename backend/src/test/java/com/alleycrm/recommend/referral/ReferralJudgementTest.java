@@ -174,7 +174,8 @@ class ReferralJudgementTest {
     @Test
     void A_예약이_취소돼도_B가_방문하면_확정_B가_수수료를_내고_A_보낸_실적이_는다_FR_STL_01_5() throws Exception {
         long b = courseReservationBeforeDeadline();
-        reservationStates.reject(storeA, base);
+        // A 예약이 가게 측 취소됨(예약 시각이 지나 사장님 취소 API는 못 쓰므로 상태만 바꾼다)
+        jdbc.update("UPDATE reservation SET status = 'canceled', cancel_reason = 'store_rejected' WHERE id = ?", base);
 
         visit(b);
 
@@ -194,7 +195,7 @@ class ReferralJudgementTest {
     void B_예약이_취소되면_소개가_아니다_FR_STL_01_6() throws Exception {
         long b = courseRequestBeforeDeadline();
 
-        reservationStates.reject(storeB, b); // 신청 상태에서 가게 거절 → 취소
+        reservationStates.cancelByOwner(storeB, b, "가게 사정"); // 사장님 확정 취소(D28)
 
         assertThatThrownBy(() -> reservationStates.visit(storeB, b, 30000)).isInstanceOf(ApiException.class);
         assertThat(feeCount(b)).isZero();
@@ -203,13 +204,11 @@ class ReferralJudgementTest {
     @Test
     void 기준_예약일을_바꾸면_이미_신청한_B는_그대로이고_새_신청은_바뀐_날_당일까지_소개_후보_FR_STL_01_7() throws Exception {
         long storeC = store("C 주점", "pub");
-        reservationStates.confirm(storeA, base);
         long b = courseRequestAt(storeB, B_START, NOW); // 11-25(원래 기준 예약일)에 B 신청
 
-        // A 예약을 11-27로 변경 · 사장님 확정(FR-RSV-07). 예약 2시간 전까지 바꿀 수 있는 가게
+        // A 예약을 11-27로 변경, 바로 반영(FR-RSV-07, D28). 예약 2시간 전까지 바꿀 수 있는 가게
         jdbc.update("UPDATE store SET cancel_deadline_hours = 2 WHERE id = ?", storeA);
-        reservationStates.requestChange(customer, base, CHANGED_BASE_START, null);
-        reservationStates.confirm(storeA, base);
+        reservationStates.change(customer, base, CHANGED_BASE_START, null);
         entityManager.flush(); // 실제로는 요청마다 커밋된다. 아래 JDBC 조회 · 추천 계산이 바뀐 날을 보게 한다
         assertThat(jdbc.queryForObject("SELECT DATE_FORMAT(start_at, '%Y-%m-%dT%H:%i:%sZ') FROM reservation WHERE id = ?",
                 String.class, base)).isEqualTo(CHANGED_BASE_START.toString());
@@ -265,25 +264,23 @@ class ReferralJudgementTest {
         return Long.parseLong(json.readTree(body).get("items").get(0).get("courseProposalId").asString());
     }
 
-    /** 그 시각에 정식 제안을 보고 '다음 코스로 예약하기'로 신청한(신청 상태) 예약. */
+    /** 그 시각에 정식 제안을 보고 '다음 코스로 예약하기'로 신청한(바로 확정) 예약. */
     private long courseRequestAt(long store, String startAt, Instant at) throws Exception {
         clock.setTo(at);
         long proposal = propose(store);
         return id(request(store, startAt, base, proposal, null).andExpect(status().isCreated()));
     }
 
-    /** FR-STL-01 #1처럼 마감 직전에 '다음 코스로 예약하기'로 신청한(신청 상태) 예약. */
+    /** FR-STL-01 #1처럼 마감 직전에 '다음 코스로 예약하기'로 신청한(바로 확정) 예약. */
     private long courseRequestBeforeDeadline() throws Exception {
         long proposal = proposeB();
         clock.setTo(JUST_BEFORE_DEADLINE);
         return id(request(storeB, B_START, base, proposal, null).andExpect(status().isCreated()));
     }
 
-    /** 위 예약을 B 사장님이 확정함. */
+    /** 위 예약(신청과 함께 바로 확정, D28). */
     private long courseReservationBeforeDeadline() throws Exception {
-        long b = courseRequestBeforeDeadline();
-        reservationStates.confirm(storeB, b);
-        return b;
+        return courseRequestBeforeDeadline();
     }
 
     /** B 사장님 방문 처리(D11, 확정된 예약). 방문 처리 시각 제한은 없다. */
@@ -291,9 +288,8 @@ class ReferralJudgementTest {
         reservationStates.visit(storeB, reservationB, 30000);
     }
 
-    /** 신청 상태 예약을 B 사장님이 확정하고 방문 처리. */
+    /** 확정 예약(D28)을 B 사장님이 방문 처리. */
     private void confirmAndVisit(long reservationB) {
-        reservationStates.confirm(storeB, reservationB);
         visit(reservationB);
     }
 

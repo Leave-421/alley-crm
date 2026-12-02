@@ -101,10 +101,10 @@ class OwnerNotificationStreamTest {
         String reservationId = reserve(storeA);
 
         String body = a.getResponse().getContentAsString();
-        assertThat(body).contains("event:notification").contains("\"type\":\"reservation_requested\"")
+        assertThat(body).contains("event:notification").contains("\"type\":\"reservation_booked\"")
                 .contains("\"reservationId\":\"" + reservationId + "\"");
         // 보낸 알림은 알림함(GET /notifications)의 항목과 같다
-        long stored = jdbc.queryForObject("SELECT id FROM notification WHERE recipient_id = ? AND type = 'reservation_requested'",
+        long stored = jdbc.queryForObject("SELECT id FROM notification WHERE recipient_id = ? AND type = 'reservation_booked'",
                 Long.class, ownerAId);
         assertThat(body).contains("id:" + stored).contains("\"id\":\"" + stored + "\"");
     }
@@ -125,7 +125,7 @@ class OwnerNotificationStreamTest {
         MvcResult a = open(login(ownerA));
 
         tx.executeWithoutResult(s -> {
-            notifications.notifyAccount(ownerAId, NotificationType.RESERVATION_REQUESTED, Map.of("reservationId", "1"));
+            notifications.notifyAccount(ownerAId, NotificationType.RESERVATION_BOOKED, Map.of("reservationId", "1"));
             s.setRollbackOnly();
         });
 

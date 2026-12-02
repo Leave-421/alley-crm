@@ -139,7 +139,8 @@ class RoleGuardTest {
 
         expectForbidden(get("/api/v1/owner/reservations").param("date", "2026-11-20").session(assoc));
         expectForbidden(get("/api/v1/owner/customers/{id}", guest).session(assoc));
-        expectForbidden(post("/api/v1/owner/reservations/{id}/confirm", reservationAtA).session(assoc).with(TestCsrf.csrf(mvc)));
+        expectForbidden(post("/api/v1/owner/reservations/{id}/cancel", reservationAtA).session(assoc).with(TestCsrf.csrf(mvc))
+                .contentType(org.springframework.http.MediaType.APPLICATION_JSON).content("{\"reason\": \"사유\"}"));
 
         // 로그인하지 않으면 역할 검사 전에 401
         mvc.perform(get("/api/v1/owner/segments")).andExpect(status().isUnauthorized());

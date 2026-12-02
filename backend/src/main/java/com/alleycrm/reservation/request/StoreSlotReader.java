@@ -40,26 +40,26 @@ public class StoreSlotReader {
     }
 
     /**
-     * 같은 시작 시각의 신청 · 확정 예약 수. 가게 잠금({@link #lock}) 뒤 같은 트랜잭션에서 부른다.
+     * 같은 시작 시각의 확정 예약 수(D28부터 신청 대기가 없다. 옛 신청 행은 시작 때 전환된다). 가게 잠금({@link #lock}) 뒤 같은 트랜잭션에서 부른다.
      * 잠금 읽기(FOR UPDATE)로 센다: 일반 SELECT는 트랜잭션 앞쪽 조회(손님 확인) 시점의 값을 보여 줘서,
      * 가게 잠금을 기다리는 사이 앞사람이 커밋한 예약을 놓치고 정원을 넘겨 받는다(D29 재현).
      */
     public int taken(long storeId, Instant startAt) {
         Integer n = jdbc.queryForObject("""
                 SELECT COUNT(*) FROM reservation
-                WHERE store_id = ? AND start_at = ? AND status IN (?, ?)
+                WHERE store_id = ? AND start_at = ? AND status = ?
                 FOR UPDATE
-                """, Integer.class, storeId, utc(startAt), ReservationStatus.REQUESTED, ReservationStatus.CONFIRMED);
+                """, Integer.class, storeId, utc(startAt), ReservationStatus.CONFIRMED);
         return n == null ? 0 : n;
     }
 
-    /** 같은 손님이 이 가게 · 이 시작 시각에 신청 · 확정 예약을 이미 갖고 있는지(12-01 결정, 중복 신청 막기) */
+    /** 같은 손님이 이 가게 · 이 시작 시각에 확정 예약을 이미 갖고 있는지(12-01 결정, 중복 신청 막기) */
     public boolean hasActiveOf(long storeId, long customerId, Instant startAt) {
         return hasActiveOf(storeId, customerId, startAt, 0);
     }
 
     /**
-     * 같은 손님의 같은 시각 신청 · 확정 예약이 있나. exceptId 예약(예약 변경일 때 자기 자신)은 빼고 센다.
+     * 같은 손님의 같은 시각 확정 예약이 있나. exceptId 예약(예약 변경일 때 자기 자신)은 빼고 센다.
      * 비회원은 같은 전화번호의 비회원을 같은 손님으로 본다(12-01 결정): 같은 번호로 동시에 들어오면 손님 행이 따로
      * 생길 수 있어 손님 ID만으로는 서로를 못 본다. 잠금 읽기로 센다(이유는 {@link #taken}).
      */
@@ -69,24 +69,24 @@ public class StoreSlotReader {
                 .stream().findFirst().orElse(null);
         Integer n = jdbc.queryForObject("""
                 SELECT COUNT(*) FROM reservation r JOIN customer c ON c.id = r.customer_id
-                WHERE r.store_id = ? AND r.start_at = ? AND r.status IN (?, ?) AND r.id <> ?
+                WHERE r.store_id = ? AND r.start_at = ? AND r.status = ? AND r.id <> ?
                   AND (r.customer_id = ? OR (c.type = 'guest' AND c.phone = ? AND c.purged_at IS NULL))
                 FOR UPDATE
-                """, Integer.class, storeId, utc(startAt), ReservationStatus.REQUESTED, ReservationStatus.CONFIRMED,
+                """, Integer.class, storeId, utc(startAt), ReservationStatus.CONFIRMED,
                 exceptId, customerId, guestPhone);
         return n != null && n > 0;
     }
 
-    /** [from, to) 구간의 시작 시각별 신청 · 확정 예약 수 */
+    /** [from, to) 구간의 시작 시각별 확정 예약 수 */
     public Map<Instant, Integer> takenBetween(long storeId, Instant from, Instant to) {
         Map<Instant, Integer> counts = new HashMap<>();
         jdbc.query("""
                 SELECT start_at, COUNT(*) AS n FROM reservation
-                WHERE store_id = ? AND start_at >= ? AND start_at < ? AND status IN (?, ?)
+                WHERE store_id = ? AND start_at >= ? AND start_at < ? AND status = ?
                 GROUP BY start_at
                 """, rs -> {
             counts.put(rs.getObject("start_at", LocalDateTime.class).toInstant(ZoneOffset.UTC), rs.getInt("n"));
-        }, storeId, utc(from), utc(to), ReservationStatus.REQUESTED, ReservationStatus.CONFIRMED);
+        }, storeId, utc(from), utc(to), ReservationStatus.CONFIRMED);
         return counts;
     }
 

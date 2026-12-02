@@ -25,7 +25,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
-/** D8 예약 변경 · 재승인 · 변경 자동 거절(FR-RSV-07 #1 ~ #4, 기획 11-27 예약금 차액 · 기한). 인원당 예약금 10,000원. */
+/** D8 · D28 예약 변경 바로 반영(FR-RSV-07, 기획 11-27 예약금 차액 · 기한). 인원당 예약금 10,000원. */
 @SpringBootTest
 @AutoConfigureMockMvc
 @Import(TestcontainersConfiguration.class)
@@ -68,34 +68,16 @@ class ChangeRequestTest {
     }
 
     @Test
-    void FR_RSV_07_1_변경하면_신청이_되고_원래_값은_그대로_바꿀_값이_대기() throws Exception {
+    void FR_RSV_07_1_변경하면_바로_반영되고_확정_유지_늘어난_인원만큼_더_낸다_D28() throws Exception {
         long r = reservation(2);
         change(r, "2026-11-29T10:00:00Z", 3)
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("requested"))
-                .andExpect(jsonPath("$.startAt").value("2026-11-29T09:00:00Z"))
-                .andExpect(jsonPath("$.partySize").value(2))
-                .andExpect(jsonPath("$.pendingStartAt").value("2026-11-29T10:00:00Z"))
-                .andExpect(jsonPath("$.pendingPartySize").value(3));
-        assertThat(balance()).isEqualTo(50000); // 신청 때는 돈이 움직이지 않는다
-
-        // 사장님 상세 · 목록에도 변경 대기 값이 보인다(B7 O-02)
-        mvc.perform(get("/api/v1/owner/reservations/" + r).with(user(ownerLogin())))
-                .andExpect(jsonPath("$.startAt").value("2026-11-29T09:00:00Z"))
-                .andExpect(jsonPath("$.pendingStartAt").value("2026-11-29T10:00:00Z"))
-                .andExpect(jsonPath("$.pendingPartySize").value(3))
-                .andExpect(jsonPath("$.expectedArrivalAt").doesNotExist());
-        mvc.perform(get("/api/v1/owner/reservations").param("date", "2026-11-29").with(user(ownerLogin())))
-                .andExpect(jsonPath("$.items[0].pendingStartAt").value("2026-11-29T10:00:00Z"))
-                .andExpect(jsonPath("$.items[0].pendingPartySize").value(3));
-    }
-
-    @Test
-    void FR_RSV_07_2_승인하면_바꾼_값으로_확정되고_늘어난_인원만큼_더_낸다() throws Exception {
-        long r = reservation(2);
-        change(r, "2026-11-29T10:00:00Z", 3).andExpect(status().isOk());
-
-        states.confirm(store, r);
+                .andExpect(jsonPath("$.status").value("confirmed"))
+                .andExpect(jsonPath("$.startAt").value("2026-11-29T10:00:00Z"))
+                .andExpect(jsonPath("$.partySize").value(3))
+                .andExpect(jsonPath("$.depositAmount").value(30000))
+                .andExpect(jsonPath("$.pendingStartAt").doesNotExist())
+                .andExpect(jsonPath("$.pendingPartySize").doesNotExist());
 
         Map<String, Object> row = row(r);
         assertThat(row.get("status")).isEqualTo("confirmed");
@@ -103,76 +85,70 @@ class ChangeRequestTest {
         assertThat(row.get("deposit_amount")).isEqualTo(30000);
         assertThat(row.get("pending_start_at")).isNull();
         assertThat(balance()).isEqualTo(40000);
+
+        // 사장님 상세에도 바뀐 값만 보인다
+        mvc.perform(get("/api/v1/owner/reservations/" + r).with(user(ownerLogin())))
+                .andExpect(jsonPath("$.startAt").value("2026-11-29T10:00:00Z"))
+                .andExpect(jsonPath("$.pendingStartAt").doesNotExist())
+                .andExpect(jsonPath("$.expectedArrivalAt").doesNotExist());
     }
 
     @Test
-    void 인원이_줄면_승인_때_차액을_돌려받는다() throws Exception {
+    void 인원이_줄면_바로_차액을_돌려받는다() throws Exception {
         long r = reservation(3);
-        change(r, null, 2).andExpect(status().isOk());
-        states.confirm(store, r);
+        change(r, null, 2).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("confirmed"));
         assertThat(balance()).isEqualTo(60000);
         assertThat(row(r).get("deposit_amount")).isEqualTo(20000);
     }
 
     @Test
-    void FR_RSV_07_3_거절하면_원래_값으로_확정_유지_돈은_그대로() throws Exception {
+    void 인원이_늘어_잔액이_모자라면_변경을_거절하고_원래_예약_예약금을_유지한다() throws Exception {
+        jdbc.update("UPDATE wallet SET balance = 5000 WHERE owner_id = ?", member);
         long r = reservation(2);
-        change(r, "2026-11-29T10:00:00Z", 3).andExpect(status().isOk());
-
-        states.reject(store, r);
+        change(r, "2026-11-29T10:00:00Z", 3).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("insufficient_balance"));
 
         Map<String, Object> row = row(r);
         assertThat(row.get("status")).isEqualTo("confirmed");
         assertThat(row.get("party_size")).isEqualTo(2);
-        assertThat(row.get("pending_start_at")).isNull();
-        assertThat(row.get("cancel_reason")).isNull();
-        assertThat(balance()).isEqualTo(50000);
-    }
-
-    @Test
-    void FR_RSV_07_4_원래_시각과_바뀐_시각_중_이른_쪽까지_응답이_없으면_변경만_자동_거절() throws Exception {
-        long r = reservation(2);
-        change(r, "2026-11-29T05:00:00Z", null).andExpect(status().isOk()); // 바뀐 시각(14:00 서울)이 더 이름
-
-        clock.setTo(Instant.parse("2026-11-29T05:00:00Z"));
-        assertThat(states.autoRejectDue()).isEqualTo(1);
-
-        Map<String, Object> row = row(r);
-        assertThat(row.get("status")).isEqualTo("confirmed");
-        assertThat(row.get("pending_start_at")).isNull();
-    }
-
-    @Test
-    void 인원이_늘어_잔액이_모자라면_변경_신청_거절() throws Exception {
-        jdbc.update("UPDATE wallet SET balance = 5000 WHERE owner_id = ?", member);
-        long r = reservation(2);
-        change(r, null, 3).andExpect(status().isConflict()).andExpect(jsonPath("$.error.code").value("insufficient_balance"));
-    }
-
-    @Test
-    void 승인_때_잔액이_모자라면_변경을_거절하고_원래_예약을_유지한다() throws Exception {
-        long r = reservation(2);
-        change(r, null, 4).andExpect(status().isOk());
-        jdbc.update("UPDATE wallet SET balance = 0 WHERE owner_id = ?", member);
-
-        mvc.perform(post("/api/v1/owner/reservations/" + r + "/confirm").with(TestCsrf.csrf(mvc)).with(user(ownerLogin())))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("confirmed"));
-        assertThat(row(r).get("status")).isEqualTo("confirmed");
-        assertThat(row(r).get("party_size")).isEqualTo(2);
-        assertThat(row(r).get("pending_party_size")).isNull();
-        assertThat(balance()).isZero();
+        assertThat(row.get("deposit_amount")).isEqualTo(20000);
+        assertThat(row.get("start_at").toString()).startsWith("2026-11-29T09:00");
+        assertThat(balance()).isEqualTo(5000);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM wallet_tx WHERE reservation_id = ?", Integer.class, r)).isZero();
     }
 
     @Test
     void 예약_뒤_가게가_1인_예약금을_바꿔도_차액은_예약할_때_금액으로_센다() throws Exception {
         long r = reservation(2);
         jdbc.update("UPDATE store SET deposit_per_person = 15000 WHERE id = ?", store);
+        change(r, "2026-11-29T10:00:00Z", 3).andExpect(status().isOk());
+
+        assertThat(row(r).get("deposit_amount")).isEqualTo(30000); // 10,000원 × 3
+        assertThat(balance()).isEqualTo(40000);
+    }
+
+    @Test
+    void 바꿀_슬롯이_차면_409_slot_unavailable_원래_예약은_그대로() throws Exception {
+        jdbc.update("UPDATE store SET capacity_per_slot = 1 WHERE id = ?", store);
+        long other = insert("INSERT INTO customer (type, name, phone) VALUES ('guest', '다른', '01099998888')");
+        insert("INSERT INTO reservation (reservation_no, store_id, customer_id, start_at, party_size, status, requested_at, deposit_amount)"
+                + " VALUES ('full0001', " + store + ", " + other + ", '2026-11-29 10:00:00', 2, 'confirmed', '2026-11-20 00:00:00', 20000)");
+        long r = reservation(2);
+
+        change(r, "2026-11-29T10:00:00Z", null).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("slot_unavailable"));
+        assertThat(row(r).get("start_at").toString()).startsWith("2026-11-29T09:00");
+        // 정원 1인 자기 슬롯에서 인원만 바꾸는 건 자기 자리를 빼고 센다
+        change(r, null, 3).andExpect(status().isOk()).andExpect(jsonPath("$.partySize").value(3));
+    }
+
+    @Test
+    void 변경_횟수_제한은_없다() throws Exception {
+        long r = reservation(2);
         change(r, "2026-11-29T10:00:00Z", null).andExpect(status().isOk());
-
-        states.confirm(store, r);
-
-        assertThat(row(r).get("deposit_amount")).isEqualTo(20000); // 시간만 바꿨으니 그대로
-        assertThat(balance()).isEqualTo(50000);
+        change(r, "2026-11-29T11:00:00Z", null).andExpect(status().isOk());
+        change(r, "2026-11-29T09:00:00Z", null).andExpect(status().isOk())
+                .andExpect(jsonPath("$.startAt").value("2026-11-29T09:00:00Z"));
     }
 
     @Test
@@ -182,19 +158,6 @@ class ChangeRequestTest {
                 + " VALUES ('dup00001', " + store + ", " + member + ", '2026-11-29 10:00:00', 2, 'confirmed', '2026-11-20 00:00:00', 20000)");
         change(r, "2026-11-29T10:00:00Z", null).andExpect(status().isConflict())
                 .andExpect(jsonPath("$.error.code").value("conflict"));
-    }
-
-    @Test
-    void 변경_신청_중에_취소하면_바꿀_값을_버린다() throws Exception {
-        long r = reservation(2);
-        change(r, "2026-11-29T10:00:00Z", 3).andExpect(status().isOk());
-
-        mvc.perform(post("/api/v1/reservations/" + r + "/cancel").with(TestCsrf.csrf(mvc)).with(user("m1")))
-                .andExpect(status().isOk());
-
-        assertThat(row(r).get("status")).isEqualTo("canceled");
-        assertThat(row(r).get("pending_start_at")).isNull();
-        assertThat(row(r).get("pending_party_size")).isNull();
     }
 
     @Test

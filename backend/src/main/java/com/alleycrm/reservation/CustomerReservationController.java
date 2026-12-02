@@ -28,13 +28,13 @@ class CustomerReservationController {
         return ReservationResponse.of(states.cancelByCustomer(members.customerId(auth), id), null);
     }
 
-    /** 예약 변경(D8, FR-RSV-07): 바꿀 날짜(startAt) · 인원(partySize) 중 하나 이상. 사장님이 다시 승인한다 */
+    /** 예약 변경(D8, FR-RSV-07): 바꿀 날짜(startAt) · 인원(partySize) 중 하나 이상. 자리가 있으면 바로 반영된다(D28) */
     @PostMapping("/api/v1/reservations/{id}/change")
     ReservationResponse change(@PathVariable long id, @RequestBody ChangeRequest body, Authentication auth) {
         if (body == null || (body.startAt() == null && body.partySize() == null)) {
             throw new ApiException(ErrorCode.INVALID);
         }
-        return ReservationResponse.of(states.requestChange(members.customerId(auth), id, body.startAt(), body.partySize()), null);
+        return ReservationResponse.of(states.change(members.customerId(auth), id, body.startAt(), body.partySize()), null);
     }
 
     record ChangeRequest(java.time.Instant startAt, Integer partySize) {

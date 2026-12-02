@@ -102,7 +102,7 @@ public class Reservation {
         this.canceledAt = null;
     }
 
-    /** 신청 → 확정(D3). 상태 확인은 부르는 쪽(ReservationStateService)이 한다 */
+    /** 옛 신청 → 확정(D28 전환). 상태 확인은 부르는 쪽(ReservationStateService)이 한다 */
     void confirm(Instant now) {
         this.status = ReservationStatus.CONFIRMED;
         this.confirmedAt = now;
@@ -124,45 +124,42 @@ public class Reservation {
         this.refundAmount = refund;
     }
 
-    /** 변경 신청 중에 바꿀 값(D8). 값이 있으면 변경 건이고, 원래 값(startAt · partySize)은 그대로다 */
+    /** 가게 측 취소 때 사장님이 적은 사유(D28). 다른 취소면 null */
+    @Column(name = "cancel_note", length = 200)
+    private String cancelNote;
+
+    /** 사장님 확정 취소(D28): 확정 → 취소(가게 측 취소). 환불 100% · 쿠폰 적용 취소는 이벤트를 받는 쪽이 한다 */
+    void cancelByStore(String note, Instant now) {
+        cancel(CancelReason.STORE_REJECTED, now);
+        this.cancelNote = note;
+    }
+
+    /**
+     * 옛 변경 대기 값(D8). D28부터 변경은 바로 반영되어 새로 생기지 않는다. 남은 행은 시작 때 전환이 버린다
+     * ({@link LegacyReservationTransition}).
+     */
     @Column(name = "pending_start_at")
     private Instant pendingStartAt;
 
     @Column(name = "pending_party_size")
     private Integer pendingPartySize;
 
-    /** 변경 대기 중인가(D8) */
-    public boolean hasPendingChange() {
-        return pendingStartAt != null;
-    }
-
-    /** 확정 → 신청(변경 건): 원래 값은 두고 바꿀 값만 남긴다(FR-RSV-07 #1) */
-    void requestChange(Instant newStart, int newParty) {
-        this.status = ReservationStatus.REQUESTED;
-        this.pendingStartAt = newStart;
-        this.pendingPartySize = newParty;
-    }
-
-    /** 변경 승인: 바꾼 값으로 확정(#2). 예약금은 부르는 쪽이 정산해 넘긴다 */
-    void approveChange(int newDeposit, Instant now) {
-        this.startAt = pendingStartAt;
-        this.partySize = pendingPartySize;
+    /** 손님 변경 바로 반영(D28): 시각 · 인원 · 예약금을 바꾸고 확정을 유지한다. 확인 · 차액 정산은 부르는 쪽이 한다 */
+    void applyChange(Instant newStart, int newParty, int newDeposit) {
+        this.startAt = newStart;
+        this.partySize = newParty;
         this.depositAmount = newDeposit;
-        this.pendingStartAt = null;
-        this.pendingPartySize = null;
-        this.status = ReservationStatus.CONFIRMED;
-        this.confirmedAt = now;
     }
 
-    /** 변경 거절 · 자동 거절: 원래 값으로 확정 유지(#3 · #4) */
-    void revertChange() {
+    /** 옛 변경 대기 버림(D28 전환): 원래 값으로 확정 유지 */
+    void discardPendingChange() {
         this.pendingStartAt = null;
         this.pendingPartySize = null;
         this.status = ReservationStatus.CONFIRMED;
     }
 
-    /** 신청 상태의 새 예약. 값 검사는 신청 단계들이 끝낸 뒤 부른다. */
-    public static Reservation requested(String reservationNo, Long storeId, Long customerId, Instant startAt,
+    /** 바로 확정된 새 예약(D28). 값 검사는 신청 단계들이 끝낸 뒤 부른다. */
+    public static Reservation booked(String reservationNo, Long storeId, Long customerId, Instant startAt,
             int partySize, Instant requestedAt, int depositAmount, String requestNote,
             Long courseRootId, Long courseProposalId, Long senderStoreId) {
         Reservation r = new Reservation();
@@ -171,8 +168,9 @@ public class Reservation {
         r.customerId = customerId;
         r.startAt = startAt;
         r.partySize = partySize;
-        r.status = ReservationStatus.REQUESTED;
+        r.status = ReservationStatus.CONFIRMED;
         r.requestedAt = requestedAt;
+        r.confirmedAt = requestedAt;
         r.depositAmount = depositAmount;
         r.requestNote = requestNote;
         r.courseRootId = courseRootId;

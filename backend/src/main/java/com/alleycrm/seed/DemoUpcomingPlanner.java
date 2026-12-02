@@ -19,15 +19,13 @@ import java.util.Random;
 import java.util.Set;
 
 /**
- * 다가올 예약 · 방문 신고(#315): 시드를 돌린 시각(서버 시계) 기준으로 사장님 화면(승인 · 방문 처리 · 변경 · 지연 · 신고)을
+ * 다가올 예약 · 방문 신고(#315): 시드를 돌린 시각(서버 시계) 기준으로 사장님 화면(확정 취소 · 방문 처리 · 지연 · 신고)을
  * 바로 시연할 수 있게 한다. DB 없이 계획만 만든다. 같은 seed · 같은 시각이면 같은 결과다.
  *
  * <ul>
  *   <li>예약: 오늘 ~ 6일 뒤, 지금보다 늦은 슬롯만. 가게 영업시간 · 휴무일 · 슬롯 · 슬롯당 팀 수(지난 기록 포함) · 예약 가능 기간 ·
  *       최대 인원을 지킨다. 신청 · 확정 시각은 지금보다 앞이다</li>
- *   <li>상태: 신청(확정 시각 없음)과 확정. 가게마다 신청 · 확정을 하나 이상, 오늘 남은 시간에 확정 몇 건</li>
- *   <li>변경 신청(D8): 확정됐다가 바꿀 값이 대기 중인 예약. 상태 '신청' · 확정 시각 있음 · 바꿀 시각(다른 빈 슬롯)과 인원.
- *       원래 시각 · 바꿀 시각이 모두 미래라 자동 거절(D7, 둘 중 이른 쪽)에 바로 걸리지 않는다</li>
+ *   <li>상태: 모두 확정(D28, 신청 · 변경 대기 없음). 가게마다 두 건 이상, 오늘 남은 시간에 확정 몇 건</li>
  *   <li>지연 입력(D14): 오늘 확정 예약 몇 건에 예상 도착 = 예약 시각 + 10 ~ 30분</li>
  *   <li>방문 신고(FR-STL-08): 최근 7일 방문 처리된 회원 예약의 금액 신고(접수 · 사장님 확인 요청). 정산 확정된 달은 빼고,
  *       신고 시각은 방문 처리 뒤 · 지금 전</li>
@@ -39,16 +37,12 @@ public final class DemoUpcomingPlanner {
 
     /** 다가올 예약을 만드는 날 수(오늘 포함). */
     static final int UPCOMING_DAYS = 7;
-    /** 다가올 예약 목표 수(권역 전체). 가게마다 신청 · 확정을 채운 뒤 모자라면 더한다. */
+    /** 다가올 예약 목표 수(권역 전체). 가게마다 확정 예약을 채운 뒤 모자라면 더한다. */
     static final int TARGET_RESERVATIONS = 36;
     /** 오늘 남은 시간의 확정 예약 수(방문 처리 · 지연 시연). */
     static final int TODAY_CONFIRMED = 4;
     /** 오늘 확정 예약 중 지연 입력 수. */
     static final int DELAYS = 2;
-    /** 변경 신청 대기 수. */
-    static final int CHANGE_REQUESTS = 4;
-    /** 변경 신청 원래 예약은 오늘 + 이 날 수 이후(신청할 때 가게 취소 마감 · 24시간 전 기준을 넉넉히 넘김). */
-    static final int CHANGE_MIN_DAYS_AHEAD = 2;
     /** 방문 신고 수(사장님 확인 요청 · 접수 반반). */
     static final int REPORTS = 4;
     /** 방문 신고 대상: 최근 며칠 안 방문. */
@@ -65,7 +59,7 @@ public final class DemoUpcomingPlanner {
     static final String REPORT_OWNER_CHECK_REQUESTED = "owner_check_requested";
 
     /**
-     * 다가올 예약 한 건. 변경 신청이면 {@code pendingStartAt}이 있고 상태는 신청, 확정 시각은 원래 확정 때 값이다.
+     * 다가올 예약 한 건. D28부터 늘 확정이고 {@code pendingStartAt} · {@code pendingPartySize}는 null이다.
      *
      * @param delayEta 지연 입력 예상 도착(없으면 null)
      */
@@ -142,26 +136,14 @@ public final class DemoUpcomingPlanner {
                 today++;
             }
         }
-        // ② 가게마다 확정 · 신청을 하나 이상
+        // ② 가게마다 확정 예약을 두 건 이상(예전 '신청' 자리도 확정으로 만든다)
         for (SeedRegionData.Store store : stores) {
             if (upcoming.stream().noneMatch(u -> u.storeCode().equals(store.code()) && CONFIRMED.equals(u.status()))) {
                 addIfFree(upcoming, store, period.today(), true);
             }
             addIfFree(upcoming, store, period.today(), false);
         }
-        // ③ 변경 신청 대기
-        int changes = 0;
-        for (SeedRegionData.Store store : ownerFirst) {
-            if (changes >= CHANGE_REQUESTS) {
-                break;
-            }
-            Upcoming change = changeRequest(store);
-            if (change != null) {
-                upcoming.add(change);
-                changes++;
-            }
-        }
-        // ④ 목표 수까지 임의 가게 · 날짜
+        // ③ 목표 수까지 임의 가게 · 날짜
         for (int attempt = 0; attempt < EXTRA_ATTEMPTS && upcoming.size() < TARGET_RESERVATIONS; attempt++) {
             addIfFree(upcoming, stores.get(random.nextInt(stores.size())), period.today(), random.nextBoolean());
         }
@@ -222,47 +204,17 @@ public final class DemoUpcomingPlanner {
         return teamsPerSlot.getOrDefault(DemoReservationPlanner.slotKey(store, at), 0) < store.capacityPerSlot();
     }
 
-    /** 신청(또는 확정) 예약 한 건. 신청 · 확정 시각은 지금보다 앞이고, 신청한 날 기준 예약 가능 기간 안이다. */
+    /** 확정 예약 한 건(D28). 신청 · 확정 시각은 지금보다 앞이고, 신청한 날 기준 예약 가능 기간 안이다. */
     private Upcoming book(SeedRegionData.Store store, LocalDateTime start, boolean confirmed, boolean delayed) {
         teamsPerSlot.merge(DemoReservationPlanner.slotKey(store, start), 1, Integer::sum);
         int party = partySize(store);
         Instant startAt = instant(start);
         Instant requestedAt = requestedAt(store, start.toLocalDate());
-        Instant confirmedAt = confirmed ? confirmedAt(requestedAt) : null;
+        // D28부터 새 예약은 바로 확정이라 신청 대기를 만들지 않는다. confirmed=false는 '바로 확정'(확정 시각 = 신청 시각)
+        Instant confirmedAt = confirmed ? confirmedAt(requestedAt) : requestedAt;
         Instant delayEta = delayed ? startAt.plus(between(10, 30), ChronoUnit.MINUTES) : null;
         return new Upcoming(reservationNo(), customer(start.toLocalDate()), store.code(), startAt, party, requestedAt,
-                confirmed ? CONFIRMED : REQUESTED, confirmedAt, store.depositPerPerson() * party, null, null, delayEta);
-    }
-
-    /**
-     * 변경 신청(D8): 원래는 확정 예약(오늘 + 2일 이후), 바꿀 시각은 같은 가게의 다른 빈 슬롯. 인원은 예약금이 없는 가게만 바꾼다
-     * — 예약금이 있는 가게에서 인원이 늘면 승인 때 회원 잔액에서 차액을 빼는데, 지난 기록처럼 가상 잔액 거래를 만들지 않으므로
-     * 잔액이 모자라 승인이 실패할 수 있다. 바꿀 슬롯도 자리를 하나 차지한 것으로 센다. 못 만들면 null.
-     */
-    private Upcoming changeRequest(SeedRegionData.Store store) {
-        LocalDate from = period.today().plusDays(CHANGE_MIN_DAYS_AHEAD);
-        LocalDate to = lastDay(store);
-        LocalDateTime original = freeSlot(store, from, to, null);
-        if (original == null) {
-            return null;
-        }
-        teamsPerSlot.merge(DemoReservationPlanner.slotKey(store, original), 1, Integer::sum);
-        LocalDateTime pending = freeSlot(store, period.today().plusDays(1), to, original);
-        if (pending == null) {
-            teamsPerSlot.merge(DemoReservationPlanner.slotKey(store, original), -1, Integer::sum);
-            return null;
-        }
-        teamsPerSlot.merge(DemoReservationPlanner.slotKey(store, pending), 1, Integer::sum);
-        int party = partySize(store);
-        int pendingParty = party;
-        if (store.depositPerPerson() == 0 && random.nextBoolean()) {
-            int max = store.maxPartySize() == null ? party + 1 : store.maxPartySize();
-            pendingParty = party < max ? party + 1 : Math.max(1, party - 1);
-        }
-        Instant requestedAt = requestedAt(store, original.toLocalDate());
-        return new Upcoming(reservationNo(), customer(original.toLocalDate()), store.code(), instant(original), party,
-                requestedAt, REQUESTED, confirmedAt(requestedAt), store.depositPerPerson() * party, instant(pending),
-                pendingParty, null);
+                CONFIRMED, confirmedAt, store.depositPerPerson() * party, null, null, delayEta);
     }
 
     /** 지금보다 1분 ~ 72시간 앞(분 단위). 예약일 − 예약 가능 기간 날짜 00:00보다 앞서지 않는다. */

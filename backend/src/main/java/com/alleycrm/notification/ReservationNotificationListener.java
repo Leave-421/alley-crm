@@ -7,6 +7,7 @@ import com.alleycrm.reservation.ReservationNoticeReader;
 import com.alleycrm.reservation.ReservationStatus;
 import com.alleycrm.reservation.ReservationStatusChangedEvent;
 import com.alleycrm.reservation.request.ReservationRequestedEvent;
+import java.util.HashMap;
 import java.util.Map;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
@@ -30,18 +31,26 @@ class ReservationNotificationListener {
         this.reservations = reservations;
     }
 
-    /** 새 예약 → 그 가게 사장님(FR-NTF-01 알림함 O-10). 사장님 계정이 아직 없는 가게면 남기지 않는다. */
+    /**
+     * 새 예약(바로 확정, D28) → 그 가게 사장님 reservation_booked(FR-NTF-01 알림함 O-10 · SSE),
+     * 예약한 손님 reservation_confirmed(FR-NTF-03 #1). 사장님 계정이 아직 없는 가게면 사장님 알림은 남기지 않는다.
+     */
     @TransactionalEventListener
     @Transactional(propagation = Propagation.REQUIRES_NEW) // 원래 트랜잭션은 이미 커밋돼 새 트랜잭션에서 저장한다
     void onRequested(ReservationRequestedEvent e) {
-        notifyOwner(e.storeId(), NotificationType.RESERVATION_REQUESTED, Map.of("reservationId", String.valueOf(e.reservationId())));
+        String id = String.valueOf(e.reservationId());
+        notifyOwner(e.storeId(), NotificationType.RESERVATION_BOOKED, Map.of("reservationId", id));
+        notifications.notifyReservationCustomer(e.reservationId(), e.customerId(), NotificationType.RESERVATION_CONFIRMED,
+                Map.of("reservationId", id));
     }
 
     /**
      * 상태 변경 → 알림.
      * <ul>
-     *   <li>예약 변경(D8): 요청 → 사장님 change_requested, 승인 · 거절(자동 거절 포함) → 손님 change_approved · change_rejected</li>
-     *   <li>확정 · 거절 · 자동 취소 → 예약한 손님(FR-NTF-03 #1). 거절이면 그대로 남는 다음 코스 예약 ID를 함께 준다(#2)</li>
+     *   <li>손님 예약 변경(D8 · D28, 바로 반영) → 사장님 reservation_changed</li>
+     *   <li>옛 신청 전환으로 확정 → 손님 reservation_confirmed</li>
+     *   <li>가게 측 취소(store_rejected) → 손님 reservation_canceled. 사장님이 적은 사유({@code cancelNote}, 없으면 null)와
+     *       그대로 남는 다음 코스 예약 ID를 함께 준다(FR-NTF-03 #2). 자동 취소 → 손님 reservation_canceled</li>
      *   <li>손님이 스스로 취소 → 사장님 reservation_canceled(FR-NTF-01 #2). 손님 본인에게는 남기지 않는다</li>
      * </ul>
      * 방문 처리는 남기지 않는다(방문 금액 알림은 D21).
@@ -50,24 +59,19 @@ class ReservationNotificationListener {
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     void onStatusChanged(ReservationStatusChangedEvent e) {
         String id = String.valueOf(e.reservationId());
-        if (e.change() != null) {
-            switch (e.change()) {
-                case ReservationStatusChangedEvent.CHANGE_REQUESTED ->
-                        notifyOwner(e.storeId(), NotificationType.CHANGE_REQUESTED, Map.of("reservationId", id));
-                case ReservationStatusChangedEvent.CHANGE_APPROVED ->
-                        notifyCustomer(e, NotificationType.CHANGE_APPROVED, Map.of("reservationId", id));
-                case ReservationStatusChangedEvent.CHANGE_REJECTED ->
-                        notifyCustomer(e, NotificationType.CHANGE_REJECTED, Map.of("reservationId", id));
-                default -> throw new IllegalStateException("알 수 없는 예약 변경 값: " + e.change());
-            }
+        if (ReservationStatusChangedEvent.CHANGED.equals(e.change())) {
+            notifyOwner(e.storeId(), NotificationType.RESERVATION_CHANGED, Map.of("reservationId", id));
             return;
         }
         if (ReservationStatus.CONFIRMED.equals(e.toStatus())) {
             notifyCustomer(e, NotificationType.RESERVATION_CONFIRMED, Map.of("reservationId", id));
         } else if (ReservationStatus.CANCELED.equals(e.toStatus())) {
             if (CancelReason.STORE_REJECTED.equals(e.cancelReason())) {
-                notifyCustomer(e, NotificationType.RESERVATION_REJECTED, Map.of("reservationId", id,
-                        "nextCourseReservationIds", reservations.liveNextCourseIds(e.reservationId())));
+                Map<String, Object> payload = new HashMap<>();
+                payload.put("reservationId", id);
+                payload.put("cancelNote", reservations.cancelNote(e.reservationId()));
+                payload.put("nextCourseReservationIds", reservations.liveNextCourseIds(e.reservationId()));
+                notifyCustomer(e, NotificationType.RESERVATION_CANCELED, payload);
             } else if (CancelReason.AUTO_CANCELED.equals(e.cancelReason())) {
                 notifyCustomer(e, NotificationType.RESERVATION_CANCELED, Map.of("reservationId", id));
             } else if (CancelReason.CUSTOMER_CANCELED.equals(e.cancelReason())) {

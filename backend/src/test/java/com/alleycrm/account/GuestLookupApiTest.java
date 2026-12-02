@@ -105,7 +105,7 @@ class GuestLookupApiTest {
         MockHttpSession guest = lookup(no(first), PHONE)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(first.get("id").asString()))
-                .andExpect(jsonPath("$.status").value("requested"))
+                .andExpect(jsonPath("$.status").value("confirmed")) // D28: 바로 확정
                 // 손님 개인정보는 응답에 없다
                 .andExpect(jsonPath("$.phone").doesNotExist())
                 .andExpect(jsonPath("$.guest").doesNotExist())
@@ -121,6 +121,7 @@ class GuestLookupApiTest {
 
     @Test
     void FR_AUTH_03_2_제한_세션은_그_예약들의_알림만_보고_읽는다() throws Exception {
+        jdbc.update("DELETE FROM notification"); // D28: 예약하면서 생긴 확정 알림은 빼고 이 테스트가 넣는 알림만 본다
         notifications.notifyGuestReservation(id(first), "reservation_confirmed", Map.of("reservationId", first.get("id").asString()));
         notifications.notifyGuestReservation(id(othersReservation), "reservation_confirmed", Map.of());
         long others = jdbc.queryForObject(

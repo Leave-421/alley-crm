@@ -13,11 +13,6 @@ import org.springframework.context.annotation.Configuration;
 class CoreScheduledJobs {
 
     @Bean
-    ScheduledJob autoRejectJob(ReservationStateService states) {
-        return job("auto_reject", states::autoRejectDue);       // FR-RSV-03 #3
-    }
-
-    @Bean
     ScheduledJob autoCancelJob(ReservationStateService states) {
         return job("auto_cancel", states::autoCancelDue);       // FR-RSV-02 #1
     }
