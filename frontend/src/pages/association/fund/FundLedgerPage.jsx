@@ -39,6 +39,7 @@ function stateText(settlement) {
  * 적립 내역, 수수료 · 정산 확정 안내. A-04 공동 기금 · 정산의 '공동 기금 적립 내역 ›'에서 들어온다.
  * 월 합계 · 확정 상태는 월 정산(D17), 적립 내역은 기금 거래 내역(D9)에서 온다. 손님 정보는 없다.
  * 적립 내역은 목업처럼 '가게 · 날짜 · 금액' 한 줄(기금 거래의 storeId · storeName).
+ * 공용 달 탭은 '조회 월'(12-02): 위 합계는 정산 귀속 월(「귀속 월」 #427), 아래 적립 내역은 거래가 일어난 달 기준이라 두 기준을 따로 적는다.
  */
 export default function FundLedgerPage() {
   const [months] = useState(() => recentMonths());
@@ -72,7 +73,7 @@ export default function FundLedgerPage() {
 
   return (
     <main className={styles.page}>
-      <div className={styles.months} role="tablist" aria-label="정산 달">
+      <div className={styles.months} role="tablist" aria-label="조회 월">
         {months.map((key) => (
           <button key={key} type="button" role="tab" aria-selected={key === month} className={key === month ? `${styles.month} ${styles.monthOn}` : styles.month} onClick={() => setMonth(key)}>
             {monthLabel(key)}
@@ -95,11 +96,13 @@ export default function FundLedgerPage() {
             <div className={`${styles.summarySub} ${styles.num}`}>
               소개 {data.count.toLocaleString('ko-KR')}건 · {stateText(data)}
             </div>
+            <div className={styles.summarySub}>정산 귀속 월 기준 합계</div>
           </section>
         </>
       )}
 
       <h2 className={styles.sectionTitle}>적립 내역</h2>
+      <p className={styles.cap}>거래가 일어난 날 기준이라, 늦은 방문 처리 · 정정 차액처럼 정산 귀속 월과 다른 달에 들어온 거래는 위 합계와 달이 다를 수 있어요.</p>
       <section className={`${styles.card} ${styles.list}`}>
         {!ledger && <p className={styles.cap}>불러오는 중이에요…</p>}
         {ledger?.error && <p className={styles.cap}>기금 입금 내역을 불러오지 못했어요.</p>}

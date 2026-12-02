@@ -203,7 +203,7 @@ function MonthlyFees({ month, isThisMonth, onMove, onThisMonth }) {
         <>
           <div className={styles.statusRow}>
             <Badge tone={status === 'confirmed' ? 'confirmed' : 'requested'}>{status ? SETTLEMENT_STATUS_LABELS[status] : '잠정'}</Badge>
-            <span className={styles.muted}>수수료율 {formatRate(data.referralFeeRate)}(설정값)</span>
+            <span className={styles.muted}>정산 귀속 월 기준 · 수수료율 {formatRate(data.referralFeeRate)}(설정값)</span>
           </div>
           <dl className={styles.kpis}>
             <div className={styles.kpi}>

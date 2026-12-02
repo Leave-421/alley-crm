@@ -168,7 +168,7 @@ function MonthlySettlement({ month, isThisMonth, now, onMove, onConfirmed }) {
           ) : (
             <div className={styles.tableWrap}>
               <table className={styles.table}>
-                <caption className={styles.muted}>가게별 소개 건(방문 처리된 달 기준). 평균 방문 금액은 쿠폰 할인 후 금액이에요.</caption>
+                <caption className={styles.muted}>가게별 소개 건(정산 귀속 월 기준). 평균 방문 금액은 쿠폰 할인 후 금액이에요.</caption>
                 <thead>
                   <tr>
                     <th scope="col">가게</th>

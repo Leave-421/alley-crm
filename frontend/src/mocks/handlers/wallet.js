@@ -36,7 +36,7 @@ const wallets = {
 };
 let nextTxId = 4;
 
-// 목 가게의 수수료 행(D15가 방문 처리 때 만든다). 정산 달 = 방문 처리된 달(Asia/Seoul)
+// 목 가게의 수수료 행(D15가 방문 처리 때 만든다). 정산 달 = 정산 귀속 월(Asia/Seoul, 수수료가 있으면 방문 처리 달)
 const FEES = [
   { reservationId: 'r-102', reservationNo: 'K7Q2M9XB', maskedName: '김*연', visitedAt: '2026-11-18T10:05:00Z', visitAmount: 41000, couponDiscount: 3000, feeBase: 38000, feeRate: 0.04, feeAmount: 1520, couponCost: 3000 },
   { reservationId: 'r-103', reservationNo: 'K7Q2M9XC', maskedName: '최*아', visitedAt: '2026-11-24T11:20:00Z', visitAmount: 42000, couponDiscount: 0, feeBase: 42000, feeRate: 0.04, feeAmount: 1680, couponCost: 2500 },
