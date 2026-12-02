@@ -1,8 +1,51 @@
-/* 상인회 방문 흐름 — 확정 목업 AssocFlow.dc.html */
+/* 상인회 방문 흐름 — 확정 목업 AssocFlow.dc.html. 넓은 화면은 지도가 주인공이라 본문 최대 폭까지 넓힌다 */
 .page {
   max-width: 720px;
   margin: 0 auto;
   padding: 8px var(--layout-gutter) 24px;
+}
+
+@media (min-width: 1024px) {
+  .page {
+    max-width: var(--layout-max-width);
+  }
+
+  /* 지도 아래 목록 두 개는 나란히 */
+  .lists {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    gap: 0 24px;
+    align-items: start;
+  }
+}
+
+/* 폰: 지도를 화면의 2배쯤(760px)으로 그리고 옆으로 밀어 본다(15곳 이름과 선이 붙지 않게) */
+.mapScroller {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  border-radius: 18px;
+  scrollbar-width: thin;
+}
+
+@media (max-width: 767px) {
+  /* 안의 지도(FlowMap)는 다른 CSS 모듈이라 자식 선택자로 */
+  .mapScroller > * {
+    width: 760px;
+  }
+}
+
+.scrollHint {
+  display: none;
+}
+
+@media (max-width: 767px) {
+  .scrollHint {
+    display: block;
+    margin: 6px 4px 0;
+    color: var(--color-ink-500);
+    font-size: 12px;
+    text-align: center;
+  }
 }
 
 .num {
@@ -63,87 +106,44 @@
   box-shadow: var(--shadow-card);
 }
 
-.map {
-  position: relative;
-  aspect-ratio: 330 / 163.1;
-  overflow: hidden;
-  border-radius: 18px;
-  background: #e1d4db;
-}
 
-.mapImage {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.mapVeil {
-  position: absolute;
-  inset: 0;
-  background: rgba(246, 244, 239, 0.22);
-}
-
-.mapLines {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-}
-
-/* 지도가 커져도 선 굵기는 목업(폭 330) 그대로 */
-.mapLines line {
-  vector-effect: non-scaling-stroke;
-}
-
-.baseLine {
-  stroke: #fff;
-  stroke-width: 0.5;
-  opacity: 0.35;
-}
-
-.flowLine {
-  stroke: #fff;
-  stroke-linecap: round;
-  opacity: 0.85;
-}
-
-.hiddenLine {
-  stroke: #fff;
-  stroke-linecap: round;
-  stroke-dasharray: 3 3;
-  opacity: 0.7;
-}
-
-.dot {
-  position: absolute;
-  width: 9px;
-  height: 9px;
-  margin: -4.5px 0 0 -4.5px;
-  border-radius: 50%;
-  background: #3f242a;
-  box-shadow:
-    0 0 0 2px #fff,
-    0 1px 4px rgba(19, 10, 13, 0.45);
-}
-
-.label {
-  position: absolute;
-  height: 18px;
-  margin-top: 15px;
-  padding: 0 6px;
-  transform: translate(-50%, -50%);
+.toggle {
+  display: inline-flex;
+  padding: 2px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.88);
-  box-shadow:
-    inset 0 0 0 1px #cdbbc5,
-    0 2px 8px rgba(19, 10, 13, 0.22);
-  color: #130a0d;
-  font-size: 11px;
-  line-height: 18px;
-  font-weight: 800;
-  white-space: nowrap;
+  background: rgba(255, 255, 255, 0.55);
+}
+
+.focusBar .toggle button {
+  border: 0;
+}
+
+.focusBar .toggle button[aria-pressed='true'] {
+  background: #523344;
+  color: #fff;
+}
+
+.focusBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 32px;
+  margin: 0 4px 10px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.focusBar button {
+  padding: 4px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--color-ink-800);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
 }
 
 .legend {
@@ -181,6 +181,46 @@
 
 .row:last-child {
   border-bottom: 0;
+}
+
+/* 연결별 목록: 줄 간격을 줄이고 넓은 칸이면 두 줄(column)로 나눠 아래로 덜 길어지게 */
+.listGrid {
+  display: grid;
+  grid-template-columns: 1fr;
+  column-gap: 28px;
+}
+
+@media (min-width: 560px) {
+  .listGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.listGrid .cap {
+  grid-column: 1 / -1;
+}
+
+.rowCompact {
+  padding: 8px 0;
+  font-size: 13px;
+}
+
+.moreButton {
+  display: block;
+  margin: 10px auto 0;
+  padding: 7px 18px;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--color-ink-800);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.moreButton:hover {
+  border-color: var(--color-ink-800);
 }
 
 .rank {

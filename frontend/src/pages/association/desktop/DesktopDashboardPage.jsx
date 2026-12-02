@@ -4,16 +4,13 @@ import { getSuccessMetrics, getVisitFlows } from '@/api/analytics.js';
 import { getAssociationExtraMetrics } from '@/api/extraMetrics.js';
 import { getStorePerformance } from '@/api/storePerformance.js';
 import Button from '@/components/Button/Button.jsx';
-import { neighborhoodPosition } from '@/map/neighborhoodMap.js';
 import { useStores } from '@/map/useStores.js';
-import flow from '@/pages/association/flow/VisitFlowPage.module.css';
-import neighborhoodPhoto from '@/pages/customer/home/assets/neighborhood.webp';
+import FlowMap from '@/pages/association/flow/FlowMap.jsx';
+import { TOP_LINES } from '@/pages/association/flow/flowLinks.js';
 import { formatWon } from '@/pages/owner/settlement/settlementFormat.js';
 import styles from './DesktopDashboardPage.module.css';
 
 const BELOW_MINIMUM = '5명 미만';
-const MAP_W = 330; // A-03과 같은 동네 그림 비율(330 × 163.1)
-const MAP_H = 163.1;
 
 /** 0.3333 → '33.3%' */
 const formatRate = (rate) => `${Math.round(rate * 1000) / 10}%`;
@@ -123,30 +120,9 @@ function Kpis({ success, extra }) {
   );
 }
 
-/** 두 가게 사이 선 하나(두 방향을 합친 확인된 연계 방문 수로 굵기). 5명 미만 연결은 숫자를 모르므로 가장 얇은 점선 */
-function pairLines(links, positions) {
-  const pairs = new Map();
-  for (const link of links) {
-    const group = link.moves;
-    if (!group.belowMinimum && !group.count) continue;
-    const key = [link.fromStoreId, link.toStoreId].sort().join('|');
-    const prev = pairs.get(key) ?? { a: link.fromStoreId, b: link.toStoreId, count: 0, hidden: false };
-    pairs.set(key, { ...prev, count: prev.count + (group.count ?? 0), hidden: prev.hidden || group.belowMinimum });
-  }
-  const list = [...pairs.values()].filter((pair) => positions.has(pair.a) && positions.has(pair.b));
-  const max = Math.max(1, ...list.map((pair) => pair.count));
-  return list.map((pair) => ({ ...pair, width: pair.count ? 1.6 + (3.4 * pair.count) / max : 1.2 }));
-}
-
 /** 15곳 연계 방문 흐름(C20 links, 선 굵기 = 확인된 연계 방문 수)과 인기 연결 TOP 3(C20 top) */
 function FlowPanel({ stores, flows }) {
-  const positions = new Map(
-    stores
-      .map((store) => [store.id, neighborhoodPosition(store)])
-      .filter(([, position]) => position)
-      .map(([id, [u, v]]) => [id, [u * MAP_W, v * MAP_H]]),
-  );
-  const lines = pairLines(flows.links ?? [], positions);
+  const [focus, setFocus] = useState(null); // 지도에서 고른 가게 ID
   const storeName = (id) => stores.find((store) => store.id === id)?.name ?? '가게';
   const top = flows.top ?? [];
 
@@ -155,31 +131,11 @@ function FlowPanel({ stores, flows }) {
       <h2 id="desk-flow" className={styles.panelTitle}>
         {stores.length}곳 연계 방문 흐름
       </h2>
-      <div className={flow.map}>
-        <img src={neighborhoodPhoto} alt={`${stores.length}개 가게 확인된 연계 방문 지도`} className={flow.mapImage} />
-        <div className={flow.mapVeil} aria-hidden="true" />
-        <svg className={flow.mapLines} viewBox={`0 0 ${MAP_W} ${MAP_H}`} preserveAspectRatio="none" aria-hidden="true">
-          {lines.map((pair) => {
-            const [x1, y1] = positions.get(pair.a);
-            const [x2, y2] = positions.get(pair.b);
-            return <line key={`${pair.a}|${pair.b}`} x1={x1} y1={y1} x2={x2} y2={y2} strokeWidth={pair.width} className={pair.count ? flow.flowLine : flow.hiddenLine} />;
-          })}
-        </svg>
-        {stores.map((store) => {
-          const [x, y] = positions.get(store.id) ?? [];
-          if (x === undefined) return null;
-          const style = { left: `${(x / MAP_W) * 100}%`, top: `${(y / MAP_H) * 100}%` };
-          return (
-            <span key={store.id}>
-              <span className={flow.dot} style={style} aria-hidden="true" />
-              <span className={flow.label} style={style}>
-                {store.name}
-              </span>
-            </span>
-          );
-        })}
-      </div>
-      <p className={styles.note}>선 굵기 = 확인된 연계 방문 수(두 방향 합). 5명 미만 연결은 가장 얇은 점선으로만 보여요.</p>
+      <FlowMap stores={stores} links={flows.links ?? []} label={`${stores.length}개 가게 확인된 연계 방문 지도`} focus={focus} onFocus={setFocus} />
+      <p className={styles.note}>
+        {focus ? `${storeName(focus)}의 연결만 보는 중이에요(이름을 다시 누르면 많은 연결 보기). ` : `많은 연결 ${TOP_LINES}개만 그렸어요. 가게 이름을 누르면 그 가게의 연결이 모두 보여요. `}
+        선 굵기 · 숫자 = 확인된 연계 방문 수(두 방향 합). 전체 연결은 방문 흐름 자세히에서 볼 수 있어요.
+      </p>
 
       <h3 className={styles.subTitle}>인기 연결 TOP 3</h3>
       {top.length === 0 ? (
