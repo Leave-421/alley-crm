@@ -4,6 +4,8 @@ import { CANCEL_RATE_REASON_LABELS } from '@/api/storePerformance.js';
 import Button from '@/components/Button/Button.jsx';
 import metrics from '@/pages/analytics/metrics.module.css';
 import styles from '@/pages/association/coupons/AssociationCoupons.module.css';
+import dash from '@/pages/association/dashboard/Dashboard.module.css';
+import Kpi from '@/pages/association/dashboard/Kpi.jsx';
 import CustomerTabs from './CustomerTabs.jsx';
 
 const BELOW_MINIMUM = '5명 미만';
@@ -82,35 +84,34 @@ export default function ReservationStatsPage() {
 function Stats({ data }) {
   const { reservations, revisit } = data;
   const decided = reservations.visited + reservations.canceled;
+  const revisitShown = !revisit.belowMinimum && revisit.rate != null;
   return (
     <>
+      {/* 핵심 숫자 타일(상인회 대시보드와 같은 모양): 기간 숫자 3개 + 전체 기간 재방문율 */}
       <section className={styles.section} aria-labelledby="stats-summary">
         <h2 id="stats-summary" className={styles.sectionTitle}>
           {formatDate(data.from, true)} ~ {formatDate(data.to)}
         </h2>
-        <article className={styles.card}>
-          <dl className={`${styles.facts} ${metrics.wide}`}>
-            <div>
-              <dt>예약</dt>
-              <dd>{count(reservations.total, '건')}</dd>
-            </div>
-            <div>
-              <dt>방문 완료</dt>
-              <dd>{count(reservations.visited, '건')}</dd>
-            </div>
-            <div>
-              <dt>취소</dt>
-              <dd>{count(reservations.canceled, '건')}</dd>
-            </div>
-            <div>
-              <dt>취소율</dt>
-              <dd>{reservations.cancelRate == null ? '아직 끝난 예약이 없어요' : `${formatRate(reservations.cancelRate)} (${count(reservations.canceled, '')} / ${count(decided, '건')})`}</dd>
-            </div>
-          </dl>
-          <p className={styles.hint}>
-            예약은 이 기간에 예약 시각이 있는 모든 예약이에요(앞으로 올 예약 포함). 취소율 = 취소 ÷ (방문 완료 + 취소)라서, 아직 신청 · 확정 중인 예약은 넣지 않아요.
-          </p>
-        </article>
+        <ul className={dash.kpis} aria-label="예약 · 취소 핵심 숫자">
+          <Kpi label="예약" value={count(reservations.total, '건')} note="앞으로 올 예약 포함" />
+          <Kpi label="방문 완료" value={count(reservations.visited, '건')} note="방문 처리된 예약" />
+          <Kpi
+            label="취소율"
+            value={reservations.cancelRate == null ? null : formatRate(reservations.cancelRate)}
+            empty="아직 없음"
+            note={reservations.cancelRate == null ? '아직 끝난 예약이 없어요.' : `취소 ${count(reservations.canceled, '')} / 끝난 예약 ${count(decided, '건')}`}
+          />
+          <Kpi
+            label={`재방문율(${data.revisitDays}일)`}
+            value={revisitShown ? formatRate(revisit.rate) : null}
+            empty={revisit.belowMinimum ? BELOW_MINIMUM : '아직 없음'}
+            note={`${revisitShown ? `다시 온 손님 ${count(revisit.revisitedCustomers, '')} / ${count(revisit.customers, '명')} · ` : ''}기간과 관계없이 전체 기간`}
+          />
+        </ul>
+        <p className={styles.hint}>
+          예약은 이 기간에 예약 시각이 있는 모든 예약이에요. 취소율 = 취소 ÷ (방문 완료 + 취소)라서, 아직 신청 · 확정 중인 예약은 넣지 않아요. 재방문율은 우리 가게에 방문
+          처리된 손님 중 {data.revisitDays}일 안에 다른 날 다시 방문한 비율이에요.
+        </p>
       </section>
 
       <section className={styles.section} aria-labelledby="stats-reasons">
@@ -137,20 +138,6 @@ function Stats({ data }) {
             <li>자동 취소는 확정된 예약이 예약 시각이 지나도 방문 처리 · 취소 없이 남아 있으면 예약일 다음 날 취소된 거예요. 노쇼 상태는 따로 없어요.</li>
             <li>비율은 위 취소율과 같은 분모(방문 완료 + 취소)로 계산해요.</li>
           </ul>
-        </article>
-      </section>
-
-      <section className={styles.section} aria-labelledby="stats-revisit">
-        <h2 id="stats-revisit" className={styles.sectionTitle}>
-          재방문율({data.revisitDays}일)
-        </h2>
-        <article className={styles.card}>
-          <p className={styles.cardTitle}>
-            {revisit.belowMinimum ? BELOW_MINIMUM : revisit.rate == null ? '아직 방문한 손님이 없어요' : `${formatRate(revisit.rate)} (${count(revisit.revisitedCustomers, '')} / ${count(revisit.customers, '명')})`}
-          </p>
-          <p className={styles.hint}>
-            우리 가게에 방문 처리된 손님 중 {data.revisitDays}일 안에 다른 날 다시 방문한 비율이에요. 위 기간과 관계없이 전체 기간 값이에요.
-          </p>
         </article>
       </section>
     </>
