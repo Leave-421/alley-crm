@@ -74,7 +74,9 @@
   pointer-events: none;
 }
 
+/* 건물 칸(230 × 390)은 투명한 영역이 넓고 3D로 서로 겹친다. 칸 자체가 탭을 받으면 다른 건물의 투명한 영역이 뒤 건물의 탭을 가로채므로, 탭은 .facadeHit만 받는다 */
 .facade {
+  pointer-events: none;
   position: absolute;
   left: -115px;
   top: -195px;
@@ -138,6 +140,7 @@
 }
 
 .facadeHit {
+  pointer-events: auto; /* 부모 .facade가 pointer-events: none이라 다시 켠다 */
   position: absolute;
   inset: 0;
   width: 100%;
