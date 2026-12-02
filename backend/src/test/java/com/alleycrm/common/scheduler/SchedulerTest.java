@@ -62,6 +62,9 @@ class SchedulerTest {
     @Test
     void 자동_작업이_모두_등록돼_있다() {
         assertThat(runner.jobNames()).contains("auto_reject", "auto_cancel", "coupon_expiry", "fund_budget_release");
+        // 한 회차 안에서 자동 취소가 예산 반환보다 먼저 돈다. 자동 취소 예정 시각이 반환 시각 이전이면 반환 때 이미 '적용 취소'다
+        // (D27 마이그레이션 V202612021000이 자동 취소 예정 시각으로 '반환 때 적용 상태였는지'를 가리는 근거)
+        assertThat(runner.jobNames()).containsSubsequence("auto_cancel", "fund_budget_release");
     }
 
     @Test
