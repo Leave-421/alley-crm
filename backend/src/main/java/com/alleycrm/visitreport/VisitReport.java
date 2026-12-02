@@ -70,6 +70,10 @@ public class VisitReport {
     @Column(name = "accepted_amount")
     private Integer acceptedAmount;
 
+    /** 상인회 판단 근거(상인회만 본다, 12-01). 이 칸이 생기기 전 판정은 null */
+    @Column(name = "association_reason", length = 1000)
+    private String associationReason;
+
     /** 판정 시각 */
     @Column(name = "handled_at")
     private Instant handledAt;
@@ -102,9 +106,10 @@ public class VisitReport {
     }
 
     /** 불인정은 끝. 인정은 고칠 게 없으면(nothingToFix) 바로 끝, 아니면 상인회 대리 처리를 기다린다 */
-    void decide(String result, Integer acceptedAmount, boolean nothingToFix, Instant now) {
+    void decide(String result, Integer acceptedAmount, String reason, boolean nothingToFix, Instant now) {
         this.result = result;
         this.acceptedAmount = acceptedAmount;
+        this.associationReason = reason;
         this.handledAt = now;
         if (RESULT_INVALID.equals(result)) {
             status = STATUS_DONE;

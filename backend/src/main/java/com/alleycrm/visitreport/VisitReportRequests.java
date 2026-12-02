@@ -15,8 +15,9 @@ final class VisitReportRequests {
     }
 
     /** 상인회 판정. 인정이면 인정 금액 필수, 불인정이면 없어야 한다(서비스에서 확인) */
+    /** reason: 판단 근거. 앞뒤 공백을 뺀 길이로 검사하므로 Service가 본다(12-01) */
     record Result(@NotNull @Pattern(regexp = VisitReport.RESULTS) String result,
-                  @Min(0) @Max(10_000_000) Integer acceptedAmount) {
+                  @Min(0) @Max(10_000_000) Integer acceptedAmount, String reason) {
     }
 
     /** 사장님 답변과 확인 근거(텍스트, 생략 가능) */

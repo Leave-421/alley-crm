@@ -34,6 +34,9 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class VisitReportService {
 
+    /** 판단 근거 최대 길이(UTF-16 단위, DB 칸과 같다) */
+    static final int MAX_REASON = 1000;
+
     private final VisitReportRepository reports;
     private final CustomerService customers;
     private final StoreService stores;
@@ -117,29 +120,30 @@ public class VisitReportService {
 
     /** 상인회: 자기 권역 가게 예약의 신고, 오래된 것부터. status가 null이면 전부 */
     @Transactional(readOnly = true)
-    public Page associationPage(AccountPrincipal me, String status, int page, int size) {
+    public Page<VisitReportResponses.AssociationDetail> associationPage(AccountPrincipal me, String status, int page, int size) {
         me.requireRole(AccountRole.ASSOCIATION);
-        return page("s.region_id = ?", me.regionId(), status, false, page, size);
+        return page("s.region_id = ?", me.regionId(), status, false, page, size, associationMapper());
     }
 
     /** 사장님: 내 가게 예약의 신고 중 확인 요청을 받은 것(확인 요청 · 조치 대기 · 끝), 최근 것부터 */
     @Transactional(readOnly = true)
-    public Page ownerPage(AccountPrincipal me, int page, int size) {
+    public Page<VisitReportResponses.Detail> ownerPage(AccountPrincipal me, int page, int size) {
         long storeId = stores.requireApprovedOwnStore(me);
-        return page("r.store_id = ? AND v.status <> '" + VisitReport.STATUS_RECEIVED + "'", storeId, null, true, page, size);
+        return page("r.store_id = ? AND v.status <> '" + VisitReport.STATUS_RECEIVED + "'", storeId, null, true, page, size,
+                detailMapper());
     }
 
     /** 상인회: 신고 한 건(목록과 같은 모양). 다른 권역은 404 */
     @Transactional(readOnly = true)
-    public VisitReportResponses.Detail associationDetail(AccountPrincipal me, long reportId) {
+    public VisitReportResponses.AssociationDetail associationDetail(AccountPrincipal me, long reportId) {
         me.requireRole(AccountRole.ASSOCIATION);
-        return detail("s.region_id = ?", me.regionId(), reportId);
+        return detail("s.region_id = ?", me.regionId(), reportId, associationMapper());
     }
 
     /** 사장님: 내 가게 신고 한 건. 다른 가게는 404 */
     @Transactional(readOnly = true)
     public VisitReportResponses.Detail ownerDetail(AccountPrincipal me, long reportId) {
-        return detail("r.store_id = ?", stores.requireApprovedOwnStore(me), reportId);
+        return detail("r.store_id = ?", stores.requireApprovedOwnStore(me), reportId, detailMapper());
     }
 
     /** 상인회: 접수된 신고를 그 가게 사장님에게 확인 요청한다. 커밋 뒤 사장님 알림 */
@@ -173,13 +177,18 @@ public class VisitReportService {
      * 상인회: 확인 요청한 신고를 판정한다(FR-STL-08 #4, 11-29 · 11-30). 사장님 답변 · 근거가 없어도 판정할 수 있고 자동 인정은 없다.
      * 인정이면 인정 금액(쿠폰 할인 전 방문 금액)이 필수, 불인정이면 넣지 않는다. 금액 신고의 인정 금액이 지금 방문 금액과 같으면
      * 고칠 것이 없어 바로 끝난다(③). 그 밖의 인정은 상인회 대리 처리(D25)를 기다린다. 커밋 뒤 회원 알림.
+     * 판단 근거는 인정 · 불인정 모두 필수: 앞뒤 공백(String.strip)을 뺀 1 ~ 1,000자(String.length, UTF-16), 12-01.
      */
     @Transactional
-    public VisitReport recordResult(AccountPrincipal me, long reportId, String result, Integer acceptedAmount) {
+    public VisitReport recordResult(AccountPrincipal me, long reportId, String result, Integer acceptedAmount, String reason) {
         me.requireRole(AccountRole.ASSOCIATION);
         boolean valid = VisitReport.RESULT_VALID.equals(result);
         if (valid != (acceptedAmount != null)) {
             throw new ApiException(ErrorCode.INVALID, valid ? "인정하면 인정 금액이 필요합니다." : "불인정에는 인정 금액을 넣지 않습니다.");
+        }
+        String reasonText = reason == null ? "" : reason.strip();
+        if (reasonText.isEmpty() || reasonText.length() > MAX_REASON) {
+            throw new ApiException(ErrorCode.INVALID, "판단 근거는 1 ~ 1,000자로 적어 주세요.");
         }
         VisitReport report = lockInRegion(reportId, me.regionId());
         if (!VisitReport.STATUS_OWNER_CHECK_REQUESTED.equals(report.getStatus())) {
@@ -188,7 +197,7 @@ public class VisitReportService {
         Integer visitAmount = jdbc.queryForObject("SELECT " + CurrentVisitAmount.SQL + " FROM reservation r WHERE r.id = ?", Integer.class,
                 report.getReservationId());
         boolean nothingToFix = valid && VisitReport.TYPE_AMOUNT.equals(report.getType()) && acceptedAmount.equals(visitAmount);
-        report.decide(result, acceptedAmount, nothingToFix, now());
+        report.decide(result, acceptedAmount, reasonText, nothingToFix, now());
         events.publishEvent(new VisitReportUpdatedEvent(report.getId(), report.getReservationId(), report.getCustomerId(),
                 report.getStatus(), report.getResult()));
         return report;
@@ -246,7 +255,8 @@ public class VisitReportService {
     }
 
     /** scope는 이 클래스 안의 고정 문자열뿐이고 값은 모두 바인딩한다 */
-    private Page page(String scope, Object scopeValue, String status, boolean newestFirst, int page, int size) {
+    private <T> Page<T> page(String scope, Object scopeValue, String status, boolean newestFirst, int page, int size,
+                             RowMapper<T> mapper) {
         List<Object> args = new ArrayList<>(List.of(scopeValue));
         String where = scope;
         if (status != null) {
@@ -258,14 +268,12 @@ public class VisitReportService {
         args.add(size);
         args.add((long) page * size);
         String order = newestFirst ? "v.created_at DESC, v.id DESC" : "v.created_at, v.id";
-        List<VisitReportResponses.Detail> items = jdbc.query(DETAIL_SELECT + from + " ORDER BY " + order + " LIMIT ? OFFSET ?",
-                detailMapper(), args.toArray());
-        return new Page(items, total);
+        List<T> items = jdbc.query(DETAIL_SELECT + from + " ORDER BY " + order + " LIMIT ? OFFSET ?", mapper, args.toArray());
+        return new Page<>(items, total);
     }
 
-    private VisitReportResponses.Detail detail(String scope, Object scopeValue, long reportId) {
-        List<VisitReportResponses.Detail> rows = jdbc.query(DETAIL_SELECT + FROM_JOINS + "WHERE v.id = ? AND " + scope,
-                detailMapper(), reportId, scopeValue);
+    private <T> T detail(String scope, Object scopeValue, long reportId, RowMapper<T> mapper) {
+        List<T> rows = jdbc.query(DETAIL_SELECT + FROM_JOINS + "WHERE v.id = ? AND " + scope, mapper, reportId, scopeValue);
         if (rows.isEmpty()) {
             throw new ApiException(ErrorCode.NOT_FOUND);
         }
@@ -282,7 +290,8 @@ public class VisitReportService {
                            WHERE st.region_id = s.region_id AND st.status = 'confirmed'
                              AND st.month =\s""" + SettlementMonth.SQL + ") AS month_confirmed\n";
     private static final String DETAIL_SELECT = """
-            SELECT v.id, v.type, v.status, v.result, v.accepted_amount, v.owner_reply, v.owner_evidence, v.owner_replied_at,
+            SELECT v.id, v.type, v.status, v.result, v.accepted_amount, v.association_reason,
+                   v.owner_reply, v.owner_evidence, v.owner_replied_at,
                    v.created_at, v.handled_at, v.action_completed_at, s.id AS store_id, s.name AS store_name,
                    r.id AS reservation_id, r.reservation_no, r.start_at,
             """ + SettlementMonth.SQL + " AS month,\n" + CurrentVisitAmount.SQL + " AS visit_amount,\n" + MONTH_CONFIRMED;
@@ -304,6 +313,12 @@ public class VisitReportService {
         };
     }
 
+    /** 상인회 응답: 신고 건 + 판단 근거 */
+    private static RowMapper<VisitReportResponses.AssociationDetail> associationMapper() {
+        RowMapper<VisitReportResponses.Detail> detail = detailMapper();
+        return (rs, i) -> new VisitReportResponses.AssociationDetail(detail.mapRow(rs, i), rs.getString("association_reason"));
+    }
+
     private static Instant instant(LocalDateTime utc) {
         return utc == null ? null : utc.toInstant(ZoneOffset.UTC);
     }
@@ -312,6 +327,6 @@ public class VisitReportService {
         return Instant.now(clock);
     }
 
-    record Page(List<VisitReportResponses.Detail> items, long totalElements) {
+    record Page<T>(List<T> items, long totalElements) {
     }
 }

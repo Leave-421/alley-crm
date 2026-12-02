@@ -41,6 +41,7 @@ class VisitReportApiTest {
     /** 2026-12-02 10:00 KST */
     static final Instant NOW = Instant.parse("2026-12-02T01:00:00Z");
     /** 2026-11-20 19:00 KST — 11월 예약 */
+    static final String REASON = "사장님 카드 승인 내역과 신고 내용을 비교했습니다.";
     static final Instant NOVEMBER_VISIT = Instant.parse("2026-11-20T10:00:00Z");
     /** 2026-11-30 23:00 Asia/Seoul: 시작은 11월, 2시간 뒤 방문 처리하면 12월 */
     static final Instant MONTH_BOUNDARY = Instant.parse("2026-11-30T14:00:00Z");
@@ -334,8 +335,58 @@ class VisitReportApiTest {
         assertThat(json.readTree(body).get("items").get(0).propertyNames())
                 .containsExactlyInAnyOrder("id", "type", "status", "result", "storeId", "storeName", "reservationId",
                         "reservationNo", "startAt", "month", "monthConfirmed", "visitAmount", "acceptedAmount", "ownerReply",
-                        "ownerEvidence", "ownerRepliedAt", "createdAt", "handledAt", "actionCompletedAt");
+                        "ownerEvidence", "ownerRepliedAt", "createdAt", "handledAt", "actionCompletedAt", "associationReason");
         assertThat(body).doesNotContain(MEMBER_NAME);
+    }
+
+    @Test
+    void FR_STL_08_12_판단_근거는_필수이고_상인회만_본다() throws Exception {
+        long reportId = reportId(report(login(memberLogin), visited, Map.of("type", "amount")));
+        MockHttpSession association = login(associationLogin);
+        // 판정 전에는 null(확인 요청 응답에도 칸은 있다)
+        mvc.perform(post("/api/v1/association/visit-reports/{id}/owner-check", reportId).session(association)
+                        .with(TestCsrf.csrf(mvc)))
+                .andExpect(jsonPath("$.associationReason").value(Matchers.nullValue()))
+                .andExpect(jsonPath("$.associationReason").hasJsonPath());
+
+        // 없음 · 공백만(전각 공백 포함) · 1,001자는 400, 판정은 저장되지 않는다
+        for (String bad : new String[] {null, "   ", "\u3000\u3000", "가".repeat(1001)}) {
+            result(association, reportId, "invalid", null, bad)
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.error.code").value("invalid"));
+        }
+        assertThat(jdbc.queryForMap("SELECT status, result, association_reason FROM visit_report WHERE id = ?", reportId))
+                .containsEntry("status", "owner_check_requested").containsEntry("result", null)
+                .containsEntry("association_reason", null);
+
+        // 앞뒤 공백을 뺀 1,000자는 받는다
+        String thousand = "가".repeat(1000);
+        result(association, reportId, "valid", 28000, "  " + thousand + "\u3000")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.associationReason").value(thousand));
+        mvc.perform(get("/api/v1/association/visit-reports").session(association))
+                .andExpect(jsonPath("$.items[0].associationReason").value(thousand));
+
+        // 사장님 · 회원 응답에는 칸 자체가 없다
+        mvc.perform(get("/api/v1/owner/visit-reports").session(login(ownerLogin)))
+                .andExpect(jsonPath("$.items[0].id").value(String.valueOf(reportId)))
+                .andExpect(jsonPath("$.items[0].associationReason").doesNotExist());
+        mvc.perform(get("/api/v1/visit-reports/mine").session(login(memberLogin)))
+                .andExpect(jsonPath("$.items[0].associationReason").doesNotExist());
+    }
+
+    @Test
+    void FR_STL_08_15_근거_칸이_생기기_전_판정은_근거가_비어_있고_다른_칸은_그대로() throws Exception {
+        long reportId = reportId(report(login(memberLogin), visited, Map.of("type", "amount")));
+        jdbc.update("""
+                UPDATE visit_report SET status = 'done', result = 'invalid', handled_at = ?, association_reason = NULL
+                WHERE id = ?""", utc(NOW), reportId);
+
+        mvc.perform(get("/api/v1/association/visit-reports").session(login(associationLogin)))
+                .andExpect(jsonPath("$.items[0].status").value("done"))
+                .andExpect(jsonPath("$.items[0].result").value("invalid"))
+                .andExpect(jsonPath("$.items[0].handledAt").isNotEmpty())
+                .andExpect(jsonPath("$.items[0].associationReason").value(Matchers.nullValue()));
     }
 
     @Test
@@ -470,9 +521,15 @@ class VisitReportApiTest {
 
     private ResultActions result(MockHttpSession session, long reportId, String result, Integer acceptedAmount)
             throws Exception {
+        return result(session, reportId, result, acceptedAmount, REASON);
+    }
+
+    private ResultActions result(MockHttpSession session, long reportId, String result, Integer acceptedAmount,
+                                 String reason) throws Exception {
         Map<String, Object> body = new java.util.HashMap<>();
         body.put("result", result);
         body.put("acceptedAmount", acceptedAmount);
+        body.put("reason", reason);
         return mvc.perform(post("/api/v1/association/visit-reports/{id}/result", reportId).session(session)
                 .with(TestCsrf.csrf(mvc)).contentType(MediaType.APPLICATION_JSON)
                 .content(json.writeValueAsString(body)));

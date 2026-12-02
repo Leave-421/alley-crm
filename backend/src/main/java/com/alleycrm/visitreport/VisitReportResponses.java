@@ -1,5 +1,6 @@
 package com.alleycrm.visitreport;
 
+import com.fasterxml.jackson.annotation.JsonUnwrapped;
 import java.time.Instant;
 
 /** 신고 API 응답들. 상인회 · 사장님 응답에도 손님 이름 · 연락처는 넣지 않는다(FR-STL-08 #5). 수수료도 없다. */
@@ -35,6 +36,13 @@ final class VisitReportResponses {
                   String reservationId, String reservationNo, Instant startAt, String month, boolean monthConfirmed,
                   Integer visitAmount, Integer acceptedAmount, String ownerReply, String ownerEvidence,
                   Instant ownerRepliedAt, Instant createdAt, Instant handledAt, Instant actionCompletedAt) {
+    }
+
+    /**
+     * 상인회가 보는 신고 건: {@link Detail}에 판단 근거를 더한다(12-01, 상인회만). 판정 전 · 칸이 생기기 전 판정은 null.
+     * 사장님 · 회원 응답에는 이 칸 자체가 없다.
+     */
+    record AssociationDetail(@JsonUnwrapped Detail report, String associationReason) {
     }
 
     private VisitReportResponses() {

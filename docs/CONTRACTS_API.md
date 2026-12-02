@@ -473,6 +473,11 @@ C2 ~ C21. 로그인 · 회원가입 · 역할 · 비회원 조회, 가게 가입
 - `handledAt`: 판정 시각. `actionCompletedAt`: 인정된 신고가 끝난 시각(대리 처리 성공 · 같은 금액으로 바로 완료). 그 밖은 `null`.
 - 11-29 결정으로 `claimedAmount`(손님이 적은 금액)는 없다.
 
+**상인회 신고 건 `AssociationVisitReport`** (상인회만, C25 ①, 12-01): `VisitReport`의 모든 칸 + `"associationReason": "string | null"`.
+
+- `associationReason`: 상인회 판단 근거(판정 때 적은 글, 앞뒤 공백 뺀 값). 판정 전 · 이 칸이 생기기 전(12-01 이전) 판정은 `null`.
+- 상인회 신고 목록 · 확인 요청 응답 · 판정 응답만 이 모양이다. 사장님 신고 응답(`VisitReport`)과 회원 내 신고(`MyVisitReport`)에는 **칸 자체가 없다**(`null`로도 보내지 않는다).
+
 **내 신고 `MyVisitReport`** (회원)
 
 ```json
@@ -507,27 +512,28 @@ C2 ~ C21. 로그인 · 회원가입 · 역할 · 비회원 조회, 가게 가입
 
 - 역할: 상인회. 자기 권역 가게 예약의 신고만.
 - 쿼리: `status`(선택, 없으면 전부. `received` · `owner_check_requested` · `action_pending` · `done`) + 페이지네이션(공통 규칙). 오래된 신고부터(처리할 순서).
-- 응답 `200`: 공통 페이지, `items[]` = `VisitReport`
+- 응답 `200`: 공통 페이지, `items[]` = `AssociationVisitReport`
 - 실패: `invalid`(status 값 · page · size) · `unauthorized` · `forbidden_role`
 
 #### `POST /api/v1/association/visit-reports/{reportId}/owner-check` — 사장님에게 확인 요청 (상인회)
 
 - 역할: 상인회. 다른 권역 신고는 `404`. `X-XSRF-TOKEN` 필요. 요청 본문 없음.
 - `received`만 `owner_check_requested`로 바꾼다. 커밋 뒤 그 가게 사장님에게 `visit_report_check_requested` 알림(`{ "visitReportId", "reservationId" }`).
-- 응답 `200`: `VisitReport`
+- 응답 `200`: `AssociationVisitReport`
 - 실패: `not_found` · `conflict`(접수 상태가 아님) · `unauthorized` · `forbidden_role` · `csrf_invalid`
 
 #### `POST /api/v1/association/visit-reports/{reportId}/result` — 판정 (상인회)
 
 - 역할: 상인회. 다른 권역 신고는 `404`. `X-XSRF-TOKEN` 필요.
-- 요청: `{ "result": "valid", "acceptedAmount": 25000 }`
+- 요청: `{ "result": "valid", "acceptedAmount": 25000, "reason": "string" }`
   - `result`: `valid` 인정 · `invalid` 불인정.
   - `acceptedAmount`: 인정이면 필수, 0 ~ 10,000,000 정수(쿠폰 할인 전 방문 금액). 미처리 신고는 늦은 방문 처리 때 방문 금액이 된다. 불인정이면 넣지 않는다(넣으면 `invalid`).
+  - `reason`: 판단 근거, 인정 · 불인정 모두 필수(12-01). 서버가 앞뒤 공백을 `String.strip()`으로 빼고 `String.length()`(UTF-16 단위)로 1 ~ 1,000자인지 본다. 없음 · 공백만(전각 공백 포함) · 1,000자 초과는 `invalid`이고 판정은 저장되지 않는다. 서버 검증이 최종 기준이고 프론트 검사는 입력 편의용이다.
 - `owner_check_requested`인 신고만 판정한다. 사장님 답변 · 근거가 없어도 판정할 수 있다. 판정만으로는 금액 · 예약을 바꾸지 않는다(정정 · 늦은 방문 처리는 D25).
   - 불인정 → `done`. 인정 → `action_pending`. 금액 신고이고 `acceptedAmount` = 지금 `visitAmount` → 바로 `done`(`actionCompletedAt` = 판정 시각).
   - 커밋 뒤 회원 알림 `visit_report_updated`.
-- 응답 `200`: `VisitReport`
-- 실패: `invalid`(결과 값 · 인정 금액 없음 · 범위 밖 · 불인정에 금액) · `not_found` · `conflict`(확인 요청 상태가 아님 · 이미 판정됨) · `unauthorized` · `forbidden_role` · `csrf_invalid`
+- 응답 `200`: `AssociationVisitReport`
+- 실패: `invalid`(결과 값 · 인정 금액 없음 · 범위 밖 · 불인정에 금액 · 판단 근거 없음 · 1,000자 초과) · `not_found` · `conflict`(확인 요청 상태가 아님 · 이미 판정됨) · `unauthorized` · `forbidden_role` · `csrf_invalid`
 
 #### `GET /api/v1/owner/visit-reports` — 내 가게 신고 (사장님, O-10 · O-13)
 
