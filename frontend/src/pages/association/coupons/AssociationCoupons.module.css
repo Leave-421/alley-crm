@@ -48,6 +48,11 @@
   gap: var(--space-3);
 }
 
+/* 쿠폰 화면만: 넓은 화면에서 카드가 왼쪽에 붙지 않게 가운데(.card는 대시보드 · 가게 성과 등 여러 화면이 같이 쓴다) */
+.centered .card {
+  margin-inline: auto;
+}
+
 .section {
   display: flex;
   flex-direction: column;
@@ -80,7 +85,6 @@
   width: 100%;
   max-width: 720px;
   height: 100%;
-  margin-inline: auto; /* 넓은 화면에서 왼쪽에 붙지 않게 가운데 */
   padding: var(--space-5) var(--space-4);
   border: 1px solid var(--color-surface-border);
   border-radius: var(--radius-xl);

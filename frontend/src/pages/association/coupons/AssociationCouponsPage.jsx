@@ -56,7 +56,7 @@ export default function AssociationCouponsPage() {
   const reload = () => setReloadCount((count) => count + 1);
 
   return (
-    <main className={styles.page}>
+    <main className={`${styles.page} ${styles.centered}`}>
       <header className={styles.intro}>
         <h1 className={styles.title}>상인회 쿠폰</h1>
         <p className={styles.lead}>골목 전체를 위한 쿠폰 행사를 만들어요. 할인은 공동 기금이 부담하고, 회원이 선착순으로 받아요.</p>
