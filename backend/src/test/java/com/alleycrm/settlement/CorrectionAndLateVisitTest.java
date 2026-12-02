@@ -386,6 +386,61 @@ class CorrectionAndLateVisitTest {
         assertThat(jdbc.queryForObject("SELECT budget_wallet_tx_id FROM visit_amount_correction WHERE reservation_id = ?", Long.class, r)).isNull();
     }
 
+    @Test
+    void 반환이_먼저_커밋된_뒤_정정이_이어져도_반환이_센_금액을_기준으로_차액을_한_번만() {
+        long r = referral("confirmed", null);
+        long coupon = appliedAssociationCoupon(r, false);
+        recordVisit(r, 30000); // 할인 3,000
+        long reportId = acceptedReport(r);
+        clock.setTo(DEC_3);
+
+        // 정정 트랜잭션이 먼저 시작해 읽기 기준 시점을 잡은 뒤, 예산 반환이 끝까지 커밋되고, 그다음 정정이 이어진다
+        new org.springframework.transaction.support.TransactionTemplate(txManager).executeWithoutResult(t -> {
+            jdbc.queryForObject("SELECT budget_counted_amount FROM coupon WHERE id = ?", Integer.class, coupon); // 반환 전 값(NULL)을 본 시점
+            assertThat(budgets.releaseDue()).isEqualTo(1); // 다른 트랜잭션: 3,000으로 세고 27,000 반환
+            corrections.correct(storeB, r, 2000, reportId);  // 할인 3,000 → 2,000
+        });
+
+        // 반환이 센 3,000을 기준으로 +1,000 한 번만. 옛 값(NULL)을 읽으면 2,000을 기금에서 다시 잡는다
+        assertThat(jdbc.queryForObject("SELECT budget_counted_amount FROM coupon WHERE id = ?", Integer.class, coupon)).isEqualTo(2000);
+        Long budgetTx = jdbc.queryForObject("SELECT budget_wallet_tx_id FROM visit_amount_correction WHERE reservation_id = ?", Long.class, r);
+        assertThat(jdbc.queryForObject("SELECT amount FROM wallet_tx WHERE id = ?", Long.class, budgetTx)).isEqualTo(1000L);
+        assertThat(count("SELECT COUNT(*) FROM wallet_tx WHERE type = 'fund_budget_reserved' AND reservation_id IS NOT NULL")).isZero();
+    }
+
+    @Test
+    void 반환이_먼저_커밋된_뒤_할인액이_그대로인_정정이면_기금_거래가_없다() {
+        long r = referral("confirmed", null);
+        long coupon = appliedAssociationCoupon(r, false);
+        recordVisit(r, 30000); // 할인 3,000(정액)
+        long reportId = acceptedReport(r);
+        clock.setTo(DEC_3);
+
+        new org.springframework.transaction.support.TransactionTemplate(txManager).executeWithoutResult(t -> {
+            jdbc.queryForObject("SELECT budget_counted_amount FROM coupon WHERE id = ?", Integer.class, coupon);
+            assertThat(budgets.releaseDue()).isEqualTo(1);
+            corrections.correct(storeB, r, 25000, reportId); // 할인은 그대로 3,000
+        });
+
+        assertThat(jdbc.queryForObject("SELECT budget_counted_amount FROM coupon WHERE id = ?", Integer.class, coupon)).isEqualTo(3000);
+        assertThat(jdbc.queryForObject("SELECT budget_wallet_tx_id FROM visit_amount_correction WHERE reservation_id = ?", Long.class, r)).isNull();
+        assertThat(count("SELECT COUNT(*) FROM wallet_tx WHERE type IN ('fund_budget_reserved', 'fund_budget_released') AND reservation_id IS NOT NULL")).isZero();
+    }
+
+    /** 방문 처리(API와 같은 서비스 경로, 커밋까지) */
+    private void recordVisit(long r, int amount) {
+        try {
+            visit(r, amount).andExpect(status().isOk());
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private long acceptedReport(long r) {
+        report(r, "amount", "valid");
+        return jdbc.queryForObject("SELECT id FROM visit_report WHERE reservation_id = ?", Long.class, r);
+    }
+
     /** 정액 3,000원 상인회 쿠폰을 그 예약에 '적용됨'으로. released면 행사 예산을 이미 돌려줬고 반환 때 한 장 최대(3,000)로 셌다 */
     private long appliedAssociationCoupon(long reservation, boolean released) {
         long event = insert("INSERT INTO association_coupon_event (region_id, title, benefit_type, discount_amount, total_quantity, issued_count,"

@@ -53,23 +53,47 @@ class CouponBudgetBackfillTest {
     }
 
     @Test
-    void 반환_전_방문은_할인액_반환_뒤_방문과_방문_전은_최대_할인액_늦은_방문은_실제_할인액() throws IOException {
-        long before = coupon(reservation("visited", "2026-11-29 10:00:00"), "used", 2000);
-        long after = coupon(reservation("visited", "2026-12-01 10:00:00"), "applied", 1500);
-        long notYet = coupon(reservation("confirmed", null), "applied", null);
-        long lateRes = reservation("visited", "2026-12-02 10:00:00");
-        long late = coupon(lateRes, "applied", 2500);
-        jdbc.update("INSERT INTO visit_report (reservation_id, customer_id, type, status, result, created_at)"
-                + " VALUES (?, ?, 'not_processed', 'done', 'valid', NOW(6))", lateRes, customer);
-        long canceled = coupon(reservation("canceled", null), "apply_canceled", null);
+    void 반환_전_방문은_할인액_반환_뒤_방문과_방문_전은_최대_할인액() throws IOException {
+        long before = coupon(reservation("visited", "2026-11-28 10:00:00", "2026-11-29 10:00:00", null), "used", 2000);
+        long after = coupon(reservation("visited", "2026-11-28 10:00:00", "2026-12-01 10:00:00", null), "applied", 1500);
+        long notYet = coupon(reservation("confirmed", "2026-11-28 10:00:00", null, null), "applied", null);
 
         runBackfill();
 
         assertThat(counted(before)).isEqualTo(2000);
         assertThat(counted(after)).isEqualTo(3000);
         assertThat(counted(notYet)).isEqualTo(3000);
-        assertThat(counted(late)).isEqualTo(2500);
-        assertThat(counted(canceled)).isNull();
+    }
+
+    @Test
+    void 적용_취소_쿠폰은_반환_뒤에_취소됐으면_최대_할인액_반환_전에_취소됐으면_세지_않음() throws IOException {
+        long canceledAfter = coupon(reservation("canceled", "2026-11-29 10:00:00", null, "2026-12-01 15:00:00"), "apply_canceled", null);
+        long canceledBefore = coupon(reservation("canceled", "2026-11-28 10:00:00", null, "2026-11-29 15:00:00"), "apply_canceled", null);
+
+        runBackfill();
+
+        assertThat(counted(canceledAfter)).isEqualTo(3000); // 반환 때는 적용 상태라 최대 할인액으로 셌다
+        assertThat(counted(canceledBefore)).isNull();        // 반환 때 이미 적용 취소 → 세지 않았다
+    }
+
+    @Test
+    void 늦은_방문_복원_쿠폰은_실제_할인액에_반환_때_셌으면_최대_할인액을_더한다() throws IOException {
+        // 자동 취소 시각(예약일 다음 날 끝, 서울) = 11-30 00:00 서울 = 11-29 15:00 UTC < 반환(11-30 12:00) → 반환 때 세지 않음
+        long lateBefore = lateVisited("2026-11-28 10:00:00", 2500);
+        // 자동 취소 시각 = 12-01 00:00 서울 = 11-30 15:00 UTC > 반환 → 반환 때 최대 3,000으로 셌고, 예전 코드가 2,500을 또 잡았다
+        long lateAfter = lateVisited("2026-11-29 10:00:00", 2500);
+
+        runBackfill();
+
+        assertThat(counted(lateBefore)).isEqualTo(2500);
+        assertThat(counted(lateAfter)).isEqualTo(5500);
+    }
+
+    private long lateVisited(String startAt, int discount) {
+        long r = reservation("visited", startAt, "2026-12-02 10:00:00", null);
+        jdbc.update("INSERT INTO visit_report (reservation_id, customer_id, type, status, result, created_at)"
+                + " VALUES (?, ?, 'not_processed', 'done', 'valid', NOW(6))", r, customer);
+        return coupon(r, "applied", discount);
     }
 
     private void runBackfill() throws IOException {
@@ -80,10 +104,15 @@ class CouponBudgetBackfillTest {
                 .forEach(jdbc::update);
     }
 
-    private long reservation(String status, String visitedAt) {
-        return insert("INSERT INTO reservation (reservation_no, store_id, customer_id, start_at, party_size, status, requested_at, visited_at)"
-                + " VALUES ('" + java.util.UUID.randomUUID().toString().substring(0, 8) + "', " + store + ", " + customer
-                + ", '2026-11-28 10:00:00', 2, '" + status + "', '2026-11-27 00:00:00', " + (visitedAt == null ? "NULL" : "'" + visitedAt + "'") + ")");
+    private long reservation(String status, String startAt, String visitedAt, String canceledAt) {
+        return insert("INSERT INTO reservation (reservation_no, store_id, customer_id, start_at, party_size, status, cancel_reason, requested_at,"
+                + " visited_at, canceled_at) VALUES ('" + java.util.UUID.randomUUID().toString().substring(0, 8) + "', " + store + ", " + customer
+                + ", '" + startAt + "', 2, '" + status + "', " + ("canceled".equals(status) ? "'auto_canceled'" : "NULL")
+                + ", '2026-11-27 00:00:00', " + q(visitedAt) + ", " + q(canceledAt) + ")");
+    }
+
+    private static String q(String v) {
+        return v == null ? "NULL" : "'" + v + "'";
     }
 
     private long coupon(long reservation, String status, Integer discount) {

@@ -255,7 +255,9 @@ public class FundBudgetService {
         if (!event.budgetReleased()) {
             return null;
         }
-        Integer counted = jdbc.queryForObject("SELECT budget_counted_amount FROM coupon WHERE id = ?", Integer.class, couponId);
+        // 잠근 쿠폰의 최신 값을 읽는다(잠금 읽기). 일반 SELECT는 트랜잭션 앞쪽 조회 시점의 값을 보여 줘서,
+        // 그 사이 먼저 커밋된 예산 반환이 남긴 센 금액을 놓치고 차액을 한 번 더 반영할 수 있다
+        Integer counted = jdbc.queryForObject("SELECT budget_counted_amount FROM coupon WHERE id = ? FOR UPDATE", Integer.class, couponId);
         long delta = (counted == null ? 0 : counted) - (long) discountAfter;
         Long txId = null;
         if (delta != 0) {
