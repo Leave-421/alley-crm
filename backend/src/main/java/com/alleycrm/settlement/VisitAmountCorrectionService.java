@@ -16,6 +16,10 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Clock;
 import com.alleycrm.reservation.SettlementMonth;
+import com.alleycrm.coupon.dto.AssociationDiscountCorrection;
+import com.alleycrm.coupon.service.LockedAssociationCoupon;
+import com.alleycrm.wallet.FundBudgetService;
+import java.util.Optional;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -31,7 +35,10 @@ import org.springframework.transaction.annotation.Transactional;
  *   <li>원래 방문 금액 · 수수료 기록(reservation · referral_fee)은 고치지 않고 visit_amount_correction을 더한다</li>
  *   <li>소개 예약이면 수수료를 원래 수수료율로 다시 계산해(쿠폰 할인은 정정 금액 기준) 지금까지 낸 수수료와의 차액을 옮긴다.
  *       늘면 가게 → 공동 기금, 줄면 공동 기금 → 가게(11-27 (2)). 기금은 마이너스가 될 수 없어 모자라면 거절</li>
- *   <li>정산 달 = 원래 방문(예약) 달: 수수료 행의 정산 달, 수수료가 없으면 예약 달</li>
+ *   <li>정산 달 = 예약의 귀속 월(SettlementMonth)</li>
+ *   <li>상인회 쿠폰 예약(D27 2단계): 쿠폰 잠금(E25 ①) → 행사 잠금 → 할인 기록 수정(E25 ②) → 수수료 차액(가게 → 기금)
+ *       → 반환 뒤 할인 차액(기금) → 정정 이력. 수수료는 정정 후 할인액으로 계산하고, 소개 수수료가 없는 예약도 할인 기록 ·
+ *       할인 차액을 처리한다. 가게 쿠폰 기록은 바꾸지 않는다. 기금 부족 · 실패면 전부 되돌린다</li>
  * </ul>
  */
 @Service
@@ -44,10 +51,12 @@ public class VisitAmountCorrectionService {
     private final CouponVisitService couponVisit;
     private final Clock clock;
     private final SettlementLock locks;
+    private final FundBudgetService fundBudgets;
 
     VisitAmountCorrectionService(JdbcTemplate jdbc, WalletService wallets, CouponVisitService couponVisit, Clock clock,
-            SettlementLock locks) {
+            SettlementLock locks, FundBudgetService fundBudgets) {
         this.locks = locks;
+        this.fundBudgets = fundBudgets;
         this.jdbc = jdbc;
         this.wallets = wallets;
         this.couponVisit = couponVisit;
@@ -74,6 +83,15 @@ public class VisitAmountCorrectionService {
                 Integer.class, reservationId);
         int original = last.isEmpty() ? ((Number) r.get("visit_amount")).intValue() : last.get(0);
 
+        // 상인회 쿠폰: 쿠폰 → 행사 순서로 잠그고(지갑보다 먼저) 할인 기록을 정정 금액으로 고친다(E25)
+        Optional<LockedAssociationCoupon> lockedCoupon = couponVisit.lockAssociationCouponForCorrection(reservationId);
+        FundBudgetService.LockedCouponEvent lockedEvent = null;
+        AssociationDiscountCorrection discountCorrection = null;
+        if (lockedCoupon.isPresent()) {
+            lockedEvent = fundBudgets.lockCouponEvent(lockedCoupon.get().associationEventId());
+            discountCorrection = couponVisit.correctAssociationDiscount(lockedCoupon.get(), lockedEvent, correctedAmount);
+        }
+
         int difference = 0;
         String month;
         List<Map<String, Object>> fee = jdbc.queryForList(
@@ -85,8 +103,8 @@ public class VisitAmountCorrectionService {
             month = reservationMonth;
         } else {
             BigDecimal rate = (BigDecimal) fee.get(0).get("fee_rate");
-            int discount = couponVisit.discountFor(reservationId, correctedAmount)
-                    .map(VisitCouponDiscount::discountAmount).orElse(0);
+            int discount = discountCorrection != null ? discountCorrection.discountAfter()
+                    : couponVisit.discountFor(reservationId, correctedAmount).map(VisitCouponDiscount::discountAmount).orElse(0);
             int newFee = rate.multiply(BigDecimal.valueOf(Math.max(0, correctedAmount - discount)))
                     .setScale(0, RoundingMode.DOWN).intValueExact();
             Integer paidDiffs = jdbc.queryForObject(
@@ -101,12 +119,19 @@ public class VisitAmountCorrectionService {
         locks.requireOpen(regionId, month, reservationMonth);
 
         Long txId = difference == 0 ? null : moveDifference(regionId, storeId, reservationId, difference);
+        // 예산을 이미 돌려준 행사면 할인 차액을 기금과 주고받는다(가게 → 기금 지갑 순서 뒤)
+        Long budgetTxId = discountCorrection == null ? null
+                : fundBudgets.settleCorrectedDiscount(lockedEvent, discountCorrection.couponId(), reservationId,
+                        discountCorrection.discountAfter());
         Instant now = Instant.now(clock);
         jdbc.update("""
                 INSERT INTO visit_amount_correction (reservation_id, report_id, original_amount, corrected_amount,
-                                                     fee_difference, wallet_tx_id, settlement_month, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                """, reservationId, reportId, original, correctedAmount, difference, txId, month, utc(now));
+                                                     fee_difference, wallet_tx_id, settlement_month, created_at,
+                                                     discount_before, discount_after, budget_wallet_tx_id)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """, reservationId, reportId, original, correctedAmount, difference, txId, month, utc(now),
+                discountCorrection == null ? null : discountCorrection.discountBefore(),
+                discountCorrection == null ? null : discountCorrection.discountAfter(), budgetTxId);
         return new Correction(String.valueOf(reservationId), original, correctedAmount, difference, month, now);
     }
 

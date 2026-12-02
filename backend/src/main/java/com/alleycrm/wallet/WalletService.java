@@ -56,7 +56,7 @@ public class WalletService {
         return postTx(owner, txType, amount, reservationId, null);
     }
 
-    private long postTx(WalletOwner owner, String txType, long amount, Long reservationId, Long associationEventId) {
+    public long postTx(WalletOwner owner, String txType, long amount, Long reservationId, Long associationEventId) {
         if (amount == 0) {
             throw new IllegalArgumentException("0원 거래는 남기지 않는다");
         }

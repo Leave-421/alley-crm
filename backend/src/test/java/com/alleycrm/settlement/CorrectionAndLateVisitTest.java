@@ -42,6 +42,12 @@ class CorrectionAndLateVisitTest {
     JdbcTemplate jdbc;
     @Autowired
     AppClock clock;
+    @Autowired
+    VisitAmountCorrectionService corrections;
+    @Autowired
+    com.alleycrm.wallet.FundBudgetService budgets;
+    @Autowired
+    org.springframework.transaction.PlatformTransactionManager txManager;
 
     long region;
     long storeA;
@@ -284,6 +290,168 @@ class CorrectionAndLateVisitTest {
         assertThat(jdbc.queryForObject("SELECT status FROM coupon WHERE id = ?", String.class, coupon)).isEqualTo("apply_canceled");
         assertThat(count("SELECT COUNT(*) FROM referral_fee")).isZero();
         assertThat(balance("fund", region)).isEqualTo(1000);
+    }
+
+    @Test
+    void D27_상인회_쿠폰_예약을_예산_반환_전에_정정하면_할인_기록과_수수료만_바뀌고_기금_예산_거래는_없다() throws Exception {
+        long r = referral("confirmed", null);
+        long coupon = appliedAssociationCoupon(r, false);
+        visit(r, 30000).andExpect(status().isOk()); // 할인 3,000 · 수수료 (30,000 − 3,000) × 4% = 1,080
+        report(r, "amount", "valid");
+
+        correct(r, 2000).andExpect(status().isOk()).andExpect(jsonPath("$.feeDifference").value(-1080)); // 할인 2,000 → 수수료 0
+
+        assertThat(jdbc.queryForObject("SELECT discount_applied FROM coupon WHERE id = ?", Integer.class, coupon)).isEqualTo(2000);
+        Map<String, Object> h = jdbc.queryForMap("SELECT discount_before, discount_after, budget_wallet_tx_id FROM visit_amount_correction WHERE reservation_id = ?", r);
+        assertThat(h.get("discount_before")).isEqualTo(3000);
+        assertThat(h.get("discount_after")).isEqualTo(2000);
+        assertThat(h.get("budget_wallet_tx_id")).isNull();
+        assertThat(count("SELECT COUNT(*) FROM wallet_tx WHERE type IN ('fund_budget_released', 'fund_budget_reserved')")).isZero();
+    }
+
+    @Test
+    void D27_예산_반환_뒤_정정으로_할인이_줄면_차이를_기금에_넣고_센_금액을_바꾼다() throws Exception {
+        long r = referral("confirmed", null);
+        long coupon = appliedAssociationCoupon(r, true);
+        visit(r, 30000).andExpect(status().isOk());
+        report(r, "amount", "valid");
+        long fundBefore = balance("fund", region);
+
+        correct(r, 2000).andExpect(status().isOk());
+
+        // 수수료 차액 −1,080(기금 → 가게) + 할인 차액 +1,000(반환 때 3,000으로 셌는데 이제 2,000)
+        assertThat(balance("fund", region)).isEqualTo(fundBefore - 1080 + 1000);
+        assertThat(jdbc.queryForObject("SELECT budget_counted_amount FROM coupon WHERE id = ?", Integer.class, coupon)).isEqualTo(2000);
+        Long budgetTx = jdbc.queryForObject("SELECT budget_wallet_tx_id FROM visit_amount_correction WHERE reservation_id = ?", Long.class, r);
+        Map<String, Object> tx = jdbc.queryForMap("SELECT type, amount, reservation_id FROM wallet_tx WHERE id = ?", budgetTx);
+        assertThat(tx.get("type")).isEqualTo("fund_budget_released");
+        assertThat(((Number) tx.get("amount")).longValue()).isEqualTo(1000);
+        assertThat(((Number) tx.get("reservation_id")).longValue()).isEqualTo(r);
+    }
+
+    @Test
+    void D27_예산_반환_뒤_정정으로_할인이_늘면_기금에서_다시_잡고_모자라면_전부_되돌린다() throws Exception {
+        long r = reservation(null, null, "confirmed", null); // 소개가 아닌 예약: 수수료 없이 할인 차액만
+        long coupon = appliedAssociationCoupon(r, true);
+        visit(r, 2000).andExpect(status().isOk()); // 할인 2,000
+        jdbc.update("UPDATE coupon SET budget_counted_amount = 2000 WHERE id = ?", coupon); // 반환 때 2,000으로 셌다고 둔다
+        report(r, "amount", "valid");
+        jdbc.update("UPDATE wallet SET balance = 500 WHERE owner_type = 'fund' AND owner_id = ?", region);
+
+        // 30,000으로 정정 → 할인 3,000. 기금에서 1,000을 다시 잡아야 하는데 500뿐
+        correct(r, 30000).andExpect(status().isConflict()).andExpect(jsonPath("$.error.code").value("insufficient_balance"));
+        assertThat(jdbc.queryForObject("SELECT discount_applied FROM coupon WHERE id = ?", Integer.class, coupon)).isEqualTo(2000);
+        assertThat(jdbc.queryForObject("SELECT budget_counted_amount FROM coupon WHERE id = ?", Integer.class, coupon)).isEqualTo(2000);
+        assertThat(count("SELECT COUNT(*) FROM visit_amount_correction")).isZero();
+        assertThat(jdbc.queryForObject("SELECT status FROM visit_report WHERE reservation_id = ?", String.class, r)).isEqualTo("action_pending");
+        assertThat(balance("fund", region)).isEqualTo(500);
+
+        jdbc.update("UPDATE wallet SET balance = 5000 WHERE owner_type = 'fund' AND owner_id = ?", region);
+        correct(r, 30000).andExpect(status().isOk()).andExpect(jsonPath("$.feeDifference").value(0));
+        assertThat(balance("fund", region)).isEqualTo(4000);
+        assertThat(jdbc.queryForObject("SELECT budget_counted_amount FROM coupon WHERE id = ?", Integer.class, coupon)).isEqualTo(3000);
+    }
+
+    @Test
+    void FR_CPN_14_6_정정이_쿠폰_행사를_잠근_동안_예산_반환은_기다렸다가_정정된_할인액으로_센다() throws Exception {
+        long r = referral("confirmed", null);
+        long coupon = appliedAssociationCoupon(r, false); // 아직 반환 전, 예산 30,000
+        visit(r, 30000).andExpect(status().isOk());       // 할인 3,000 · 수수료 1,080
+        report(r, "amount", "valid");
+        long reportId = jdbc.queryForObject("SELECT id FROM visit_report WHERE reservation_id = ?", Long.class, r);
+        clock.setTo(DEC_3); // 행사 유효기간이 지났다
+
+        // 정정: 쿠폰 → 행사 → 지갑을 잠근 채 잠시 버틴다. 그 사이 예산 반환이 시작된다
+        java.util.concurrent.CountDownLatch locked = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.CompletableFuture<Void> correction = java.util.concurrent.CompletableFuture.runAsync(() ->
+                new org.springframework.transaction.support.TransactionTemplate(txManager).executeWithoutResult(t -> {
+                    corrections.correct(storeB, r, 2000, reportId); // 할인 2,000 · 수수료 0
+                    locked.countDown();
+                    try {
+                        Thread.sleep(800);
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    }
+                }));
+        assertThat(locked.await(5, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+        java.util.concurrent.CompletableFuture<Integer> release = java.util.concurrent.CompletableFuture.supplyAsync(budgets::releaseDue);
+
+        correction.get(10, java.util.concurrent.TimeUnit.SECONDS); // 교착 없이 끝난다
+        assertThat(release.get(10, java.util.concurrent.TimeUnit.SECONDS)).isEqualTo(1);
+        // 반환은 정정된 할인액(2,000)으로 센다: 30,000 − 2,000 = 28,000 반환. 옛 값(3,000)으로 세면 27,000
+        assertThat(jdbc.queryForObject("SELECT budget_counted_amount FROM coupon WHERE id = ?", Integer.class, coupon)).isEqualTo(2000);
+        assertThat(jdbc.queryForObject("SELECT amount FROM wallet_tx WHERE type = 'fund_budget_released' AND reservation_id IS NULL",
+                Long.class)).isEqualTo(28_000L);
+        // 정정은 반환 전에 커밋됐으므로 할인 차액 기금 거래는 없다
+        assertThat(jdbc.queryForObject("SELECT budget_wallet_tx_id FROM visit_amount_correction WHERE reservation_id = ?", Long.class, r)).isNull();
+    }
+
+    @Test
+    void 반환이_먼저_커밋된_뒤_정정이_이어져도_반환이_센_금액을_기준으로_차액을_한_번만() {
+        long r = referral("confirmed", null);
+        long coupon = appliedAssociationCoupon(r, false);
+        recordVisit(r, 30000); // 할인 3,000
+        long reportId = acceptedReport(r);
+        clock.setTo(DEC_3);
+
+        // 정정 트랜잭션이 먼저 시작해 읽기 기준 시점을 잡은 뒤, 예산 반환이 끝까지 커밋되고, 그다음 정정이 이어진다
+        new org.springframework.transaction.support.TransactionTemplate(txManager).executeWithoutResult(t -> {
+            jdbc.queryForObject("SELECT budget_counted_amount FROM coupon WHERE id = ?", Integer.class, coupon); // 반환 전 값(NULL)을 본 시점
+            assertThat(budgets.releaseDue()).isEqualTo(1); // 다른 트랜잭션: 3,000으로 세고 27,000 반환
+            corrections.correct(storeB, r, 2000, reportId);  // 할인 3,000 → 2,000
+        });
+
+        // 반환이 센 3,000을 기준으로 +1,000 한 번만. 옛 값(NULL)을 읽으면 2,000을 기금에서 다시 잡는다
+        assertThat(jdbc.queryForObject("SELECT budget_counted_amount FROM coupon WHERE id = ?", Integer.class, coupon)).isEqualTo(2000);
+        Long budgetTx = jdbc.queryForObject("SELECT budget_wallet_tx_id FROM visit_amount_correction WHERE reservation_id = ?", Long.class, r);
+        assertThat(jdbc.queryForObject("SELECT amount FROM wallet_tx WHERE id = ?", Long.class, budgetTx)).isEqualTo(1000L);
+        assertThat(count("SELECT COUNT(*) FROM wallet_tx WHERE type = 'fund_budget_reserved' AND reservation_id IS NOT NULL")).isZero();
+    }
+
+    @Test
+    void 반환이_먼저_커밋된_뒤_할인액이_그대로인_정정이면_기금_거래가_없다() {
+        long r = referral("confirmed", null);
+        long coupon = appliedAssociationCoupon(r, false);
+        recordVisit(r, 30000); // 할인 3,000(정액)
+        long reportId = acceptedReport(r);
+        clock.setTo(DEC_3);
+
+        new org.springframework.transaction.support.TransactionTemplate(txManager).executeWithoutResult(t -> {
+            jdbc.queryForObject("SELECT budget_counted_amount FROM coupon WHERE id = ?", Integer.class, coupon);
+            assertThat(budgets.releaseDue()).isEqualTo(1);
+            corrections.correct(storeB, r, 25000, reportId); // 할인은 그대로 3,000
+        });
+
+        assertThat(jdbc.queryForObject("SELECT budget_counted_amount FROM coupon WHERE id = ?", Integer.class, coupon)).isEqualTo(3000);
+        assertThat(jdbc.queryForObject("SELECT budget_wallet_tx_id FROM visit_amount_correction WHERE reservation_id = ?", Long.class, r)).isNull();
+        assertThat(count("SELECT COUNT(*) FROM wallet_tx WHERE type IN ('fund_budget_reserved', 'fund_budget_released') AND reservation_id IS NOT NULL")).isZero();
+    }
+
+    /** 방문 처리(API와 같은 서비스 경로, 커밋까지) */
+    private void recordVisit(long r, int amount) {
+        try {
+            visit(r, amount).andExpect(status().isOk());
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private long acceptedReport(long r) {
+        report(r, "amount", "valid");
+        return jdbc.queryForObject("SELECT id FROM visit_report WHERE reservation_id = ?", Long.class, r);
+    }
+
+    /** 정액 3,000원 상인회 쿠폰을 그 예약에 '적용됨'으로. released면 행사 예산을 이미 돌려줬고 반환 때 한 장 최대(3,000)로 셌다 */
+    private long appliedAssociationCoupon(long reservation, boolean released) {
+        long event = insert("INSERT INTO association_coupon_event (region_id, title, benefit_type, discount_amount, total_quantity, issued_count,"
+                + " eligible_store_scope, issue_start_at, issue_end_at, valid_start_at, valid_end_at, reserved_budget, budget_released_at,"
+                + " confirmed_at) VALUES (" + region + ", '행사', 'fixed_discount', 3000, 10, 1, 'all', '2026-11-01 00:00:00',"
+                + " '2026-11-20 00:00:00', '2026-11-01 00:00:00', '2026-11-30 12:00:00', 30000, "
+                + (released ? "'2026-11-30 12:00:00'" : "NULL") + ", '2026-11-01 00:00:00')");
+        jdbc.update("INSERT INTO wallet (owner_type, owner_id, balance) VALUES ('fund', ?, 10000)", region);
+        return insert("INSERT INTO coupon (customer_id, issuer_kind, association_event_id, downloaded_at, expires_at, status, reservation_id,"
+                + " budget_counted_amount) VALUES (" + customer + ", 'association', " + event + ", '2026-11-10 00:00:00', '2026-11-30 12:00:00',"
+                + " 'applied', " + reservation + ", " + (released ? "3000" : "NULL") + ")");
     }
 
     /** 정액 3,000원 상인회 쿠폰 행사(이미 끝나 예산 반환됨)의 쿠폰을 그 예약에 '적용 취소'로 */
