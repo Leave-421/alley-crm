@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
 import buttonStyles from '@/components/Button/Button.module.css';
 import { ApiError } from '@/api/client.js';
-import { AGE_GROUP_LABELS, GENDER_LABELS, GUEST_LIMITS, createReservation, getAvailableSlots } from '@/api/reservations.js';
+import { AGE_GROUP_LABELS, GENDER_LABELS, GUEST_LIMITS, createReservation, getAvailableSlots, getMyReservations } from '@/api/reservations.js';
 import { SESSION_STATUS, useSession } from '@/auth/session.js';
 import { useStores } from '@/map/useStores.js';
 import { couponBenefitText, getUsableCoupons } from '@/api/coupons.js';
@@ -18,6 +18,11 @@ const PARTY_FALLBACK_MAX = 8; // 가게가 한 팀 최대 인원을 정하지 �
 const SHARE_ITEMS = '이름 · 연락처 · 방문한 가게 목록(꼭 필요한 항목), 인원 · 방문 일시 · 성별 · 연령대';
 
 const EMPTY_GUEST = Object.freeze({ name: '', phone: '', gender: null, ageGroup: null });
+
+const UNCONFIRMED_RESERVATION = {
+  message: '예약이 접수됐는지 확인하지 못했어요. 내 예약에서 확인해 주세요.',
+  to: '/reservations',
+};
 
 /** 서버 실패 코드 → 화면 문구(CONTRACTS_API 「POST /reservations」) */
 function submitErrorMessage(error) {
@@ -37,6 +42,30 @@ function submitErrorMessage(error) {
       return '입력한 내용을 확인해 주세요.';
     default:
       return error?.message || '예약을 신청하지 못했어요. 잠시 뒤 다시 시도해 주세요.';
+  }
+}
+
+async function memberReservationNotice(error, storeId, startAt) {
+  // 연결이 응답 본문을 읽는 중에 끊기면 브라우저가 TypeError를 던진다.
+  if (error instanceof TypeError || (error instanceof ApiError && error.status === 0)) {
+    return UNCONFIRMED_RESERVATION;
+  }
+  if (!(error instanceof ApiError) || error.status !== 409) return null;
+
+  // 409는 쿠폰과 기준 예약에도 쓰이므로, 내 예약에서 접수가 확인된 경우만 안내한다.
+  try {
+    const { items } = await getMyReservations();
+    const startTime = Date.parse(startAt);
+    const existing = items.flatMap((group) => group.reservations).find((reservation) => (
+      reservation.storeId === storeId
+      && Date.parse(reservation.startAt) === startTime
+      && (reservation.status === 'requested' || reservation.status === 'confirmed')
+    ));
+    return existing
+      ? { message: '이미 접수된 예약이 있어요.', to: `/reservations?focus=${encodeURIComponent(existing.id)}` }
+      : null;
+  } catch {
+    return UNCONFIRMED_RESERVATION;
   }
 }
 
@@ -78,7 +107,7 @@ export function ReserveFlow({ store, alley, course = null, initialStartAt = null
   const [availability, setAvailability] = useState(null); // 마지막으로 받은 { key, data | error }
   const [reloadCount, setReloadCount] = useState(0);
   const [submitting, setSubmitting] = useState(false);
-  const [submitError, setSubmitError] = useState(null);
+  const [submitFailure, setSubmitFailure] = useState(null);
   const [result, setResult] = useState(null);
   const [coupons, setCoupons] = useState(null); // 회원의 이 가게 사용 가능한 쿠폰 { data } | { error }
   const [couponId, setCouponId] = useState(null); // 기본값 '적용 안 함', 자동 선택 없음(FR-CPN-06)
@@ -164,7 +193,7 @@ export function ReserveFlow({ store, alley, course = null, initialStartAt = null
   async function submit() {
     if (blockedReason || submitting) return;
     setSubmitting(true);
-    setSubmitError(null);
+    setSubmitFailure(null);
     try {
       const reservation = await createReservation({
         storeId: store.id,
@@ -177,7 +206,8 @@ export function ReserveFlow({ store, alley, course = null, initialStartAt = null
       });
       setResult(reservation);
     } catch (error) {
-      setSubmitError(error);
+      const notice = isMember ? await memberReservationNotice(error, store.id, slotStartAt) : null;
+      setSubmitFailure({ error, notice });
       if (error instanceof ApiError && error.code === 'slot_unavailable') {
         setSlotStartAt(null);
         setReloadCount((count) => count + 1);
@@ -429,10 +459,15 @@ export function ReserveFlow({ store, alley, course = null, initialStartAt = null
           {/* 예약금이 없는 가게는 예약금 · 환불 안내를 생략한다(#59) */}
           {deposit > 0 && <p className={styles.cap}>예약 24시간 전까지 취소하면 100% 환불 · 그 뒤 마감 전까지는 가게가 정한 비율만큼 · 실제 결제는 발생하지 않아요.</p>}
 
-          {submitError && (
+          {submitFailure && (
             <div className={styles.error} role="alert">
-              {submitErrorMessage(submitError)}
-              {submitError instanceof ApiError && submitError.code === 'insufficient_balance' && (
+              {submitFailure.notice?.message ?? submitErrorMessage(submitFailure.error)}
+              {submitFailure.notice && (
+                <Link to={submitFailure.notice.to} className={styles.errorLink}>
+                  내 예약 보기
+                </Link>
+              )}
+              {submitFailure.error instanceof ApiError && submitFailure.error.code === 'insufficient_balance' && (
                 <Link to="/my" className={styles.errorLink}>
                   마이에서 충전하기
                 </Link>
