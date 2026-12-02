@@ -11,10 +11,10 @@ export const RESERVATION_STATUS_LABELS = Object.freeze({
   canceled: '취소',
 });
 
-/** 취소 사유 enum(CONTRACTS.md 「3」 reservation.cancelReason)과 화면 글자. 자동 거절도 '가게 거절'이다. */
+/** 취소 사유 enum(CONTRACTS.md 「3」 reservation.cancelReason)과 화면 글자. 사장님 거절 · 자동 거절 · 휴업 중 자동 취소 모두 '가게 측 취소'다. */
 export const CANCEL_REASON_LABELS = Object.freeze({
   customer_canceled: '손님 취소',
-  store_rejected: '가게 거절',
+  store_rejected: '가게 측 취소',
   auto_canceled: '자동 취소',
 });
 

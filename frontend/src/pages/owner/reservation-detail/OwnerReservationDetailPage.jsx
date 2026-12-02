@@ -18,7 +18,7 @@ function progressSteps(reservation) {
   const confirmedOrLater = status === 'confirmed' || status === 'visited';
   return [
     { key: 'requested', title: '신청', done: true, sub: `${DATE_TIME.format(new Date(reservation.requestedAt))} · 손님이 공유 동의 후 신청` },
-    { key: 'confirmed', title: '확정', done: confirmedOrLater, sub: confirmedOrLater ? '사장님 승인' : '예약 시각까지 승인하지 않으면 자동 거절돼요' },
+    { key: 'confirmed', title: '확정', done: confirmedOrLater, sub: confirmedOrLater ? '예약 확정' : '예약 시각까지 승인하지 않으면 자동 거절돼요' },
     {
       key: 'visited',
       title: '방문 처리',

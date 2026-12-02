@@ -100,9 +100,9 @@ function customerText(type, payload, stores) {
 function ownerText(type, payload) {
   switch (type) {
     case 'reservation_requested':
-      return { badge: '새 예약', title: '새 예약 신청이 들어왔어요.', to: '/owner' };
+      return { badge: '새 예약', title: '새 예약이 들어왔어요.', to: '/owner' };
     case 'change_requested':
-      return { badge: '변경 요청', title: '손님이 예약 변경을 요청했어요.', to: '/owner' };
+      return { badge: '예약 변경', title: '예약 변경이 들어왔어요.', to: '/owner' };
     case 'reservation_canceled':
       return { badge: '취소', title: '손님이 예약을 취소했어요.', to: '/owner' };
     case 'delay_reported':

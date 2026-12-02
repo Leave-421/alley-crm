@@ -374,7 +374,7 @@ function DecisionActions({ reservation, onDecided, onOutdated }) {
         onDecided(result, `${who}님 예약을 승인했어요 · 손님에게 확정 알림이 가요.`);
       } else {
         const result = await rejectReservation(reservation.id);
-        onDecided(result, `${who}님 예약을 거절했어요 · 사유: 가게 거절 · ${refund}. 손님에게 알림이 가요.`);
+        onDecided(result, `${who}님 예약을 거절했어요 · 사유: 가게 측 취소 · ${refund}. 손님에게 알림이 가요.`);
       }
     } catch (caught) {
       if (caught instanceof ApiError && (caught.code === 'conflict' || caught.code === 'not_found')) {
@@ -389,7 +389,7 @@ function DecisionActions({ reservation, onDecided, onOutdated }) {
   if (confirmingReject) {
     return (
       <div className={styles.decision}>
-        <p className={styles.warning}>거절하면 예약이 취소(사유 ‘가게 거절’)되고 {refund}. 되돌릴 수 없어요.</p>
+        <p className={styles.warning}>거절하면 예약이 취소(사유 ‘가게 측 취소’)되고 {refund}. 되돌릴 수 없어요.</p>
         {error && (
           <p className={styles.error} role="alert">
             {error}

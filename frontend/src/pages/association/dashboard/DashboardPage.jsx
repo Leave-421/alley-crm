@@ -12,7 +12,7 @@ import dash from './Dashboard.module.css';
 import Kpi from './Kpi.jsx';
 
 const BELOW_MINIMUM = '5명 미만';
-const CANCEL_REASONS = Object.entries(CANCEL_RATE_REASON_LABELS); // [키, 손님 취소 · 가게 거절 · 자동 취소]
+const CANCEL_REASONS = Object.entries(CANCEL_RATE_REASON_LABELS); // [키, 손님 취소 · 가게 측 취소 · 자동 취소]
 const DAY_LABELS = ['', '월', '화', '수', '목', '금', '토', '일'];
 const TOP_SLOTS = 5;
 
