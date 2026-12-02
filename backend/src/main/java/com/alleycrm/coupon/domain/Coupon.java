@@ -162,6 +162,20 @@ public class Coupon {
         this.discountApplied = discount;
     }
 
+    /**
+     * 금액 정정(FR-STL-09 · FR-CPN-14, E25)으로 다시 계산한 할인액을 남긴다. '예약에 적용됨' · '사용 완료' 쿠폰만 고치고,
+     * 상태 · 사용 시각은 그대로 둔다. 쿠폰 · 행사 잠금 확인은 부르는 쪽(CouponVisitService)이 한다.
+     */
+    public void correctDiscount(int discount) {
+        if (status != CouponStatus.APPLIED && status != CouponStatus.USED) {
+            throw new IllegalStateException("예약에 적용됐거나 사용 완료된 쿠폰만 할인액을 정정한다: " + status);
+        }
+        if (discount < 0) {
+            throw new IllegalArgumentException("할인액은 0 이상이다: " + discount);
+        }
+        this.discountApplied = discount;
+    }
+
     /** 사장님 사용 확인(FR-CPN-08 #1). 방문 처리됐는지는 부르는 쪽이 확인한다. */
     /** 기한이 지난 '다운로드됨' 쿠폰을 '기간 만료'로(FR-CPN-05 #2). 다른 상태는 바꾸지 않는다. */
     public void expire() {

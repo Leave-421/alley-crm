@@ -2736,6 +2736,20 @@ DB가 막지 않는 것(유형별 필수 칸, 확정 뒤 변경 금지, 중단�
 - **수수료(D15)**: 계산 금액 = 방문 금액 − 상인회 쿠폰 할인. `referral_fee.coupon_cost`는 0(가게 부담 아님). 가게 잔액에서 쿠폰 비용을 빼지 않는다(FR-CPN-14 #3) — D15가 `issuerKind`로 이미 이렇게 한다.
 - **기금 부담 기록**: 할인액은 행사를 만들 때 잡은 기금 예산(3.8 `reservedBudget`)에서 쓰인 것으로 본다. 쿠폰의 `discount_applied`가 그 기록이고, 3.8 `usedBudget`과 2절 D20 `releaseDue`(쓰지 않은 예산 돌려주기)가 이 값을 읽는다. 따로 거래를 만들지 않는다(예산을 잡을 때 기금에서 이미 뺐다).
 
+#### 금액 정정의 할인 기록 수정 (서버 내부, E25 → D27이 씀, FR-STL-09 · FR-CPN-14)
+
+인정된 금액 신고로 방문 금액을 정정할 때, 상인회 쿠폰의 할인 기록을 정정 금액으로 다시 계산한다. 같은 트랜잭션에서 **쿠폰 잠금(①) → D의 행사 잠금(2절 `lockCouponEvent`) → 할인 기록 수정(②)** 순서로 부른다(2절 「잠금 순서」 쿠폰 → 행사 → 지갑).
+
+| 메서드 | 하는 일 |
+| --- | --- |
+| ① `CouponVisitService.lockAssociationCouponForCorrection(long reservationId)` → `Optional<LockedAssociationCoupon>` | `MANDATORY`. 그 예약의 `applied` · `used` 쿠폰 행을 잠그고(`FOR UPDATE`, 트랜잭션 끝까지 유지) 상인회 쿠폰인지 확인한다. 쿠폰이 없거나 가게 쿠폰이면 빈 값이다(가게 쿠폰 기록은 바꾸지 않음). 아무것도 쓰지 않는다. 결과에는 쿠폰 · 행사 · 예약 ID, 잠글 때의 할인 기록, 지금 트랜잭션의 `TxToken`이 들어 있고, 생성자는 공개하지 않아 ①로만 만든다 |
+| ② `CouponVisitService.correctAssociationDiscount(LockedAssociationCoupon, LockedCouponEvent, int correctedAmount)` → `AssociationDiscountCorrection(couponId, associationEventId, Integer discountBefore, int discountAfter)` | `MANDATORY`. 두 결과의 `tx`가 모두 지금 트랜잭션의 토큰(`TxToken.isCurrent()`)이 아니면 `IllegalStateException`, 행사 ID가 다르면 `IllegalArgumentException`, 결과가 `null`이면 `NullPointerException`, 정정 금액이 음수면 `IllegalArgumentException`이고 아무것도 쓰지 않는다. 통과하면 3.2 「할인액」과 같은 계산(정률 최대 할인액 포함)으로 정정 금액의 할인액을 구해 `discount_applied`를 고친다. 쿠폰 상태 · `used_at`은 그대로다 |
+
+- `discountBefore`는 고치기 전 `discount_applied` 그대로다. 기록이 없었으면 `null`을 그대로 돌려준다(값을 채워 넣지 않음). 정정 이력의 이전 값은 이것을 쓴다. `LockedAssociationCoupon.discountApplied()`는 잠근 쿠폰의 현재 값이라 ② 뒤에 읽으면 고친 값이다.
+- 예: 정률 10% · 최대 5,000원 쿠폰, 정정 금액 20,000원 → `discountAfter` 2,000원, 60,000원 → 5,000원.
+- 두 잠금 결과는 각자의 잠금 메서드로만 만들어진다. `LockedAssociationCoupon`은 ①만, `LockedCouponEvent`는 2절 `lockCouponEvent`(행사 `FOR UPDATE`)만 만든다(둘 다 생성자를 공개하지 않음). 그래서 ②는 실제로 쿠폰 · 행사를 잠가 얻은 결과로만 할인 기록을 고치고, 그 결과가 지금 트랜잭션의 것인지(`tx`)와 같은 행사인지(`eventId`)를 확인한다. 잠금 순서(쿠폰 → 행사)는 부르는 쪽(D27)이 ① → `lockCouponEvent` → ②로 지킨다.
+- 기금 거래(예산 반환 뒤 할인 차액), `budget_counted_amount`, 수수료 차액, 정정 이력은 E25가 하지 않는다(D27 · 2절).
+
 #### 정책에 따라 정한 것 (3.10)
 
 | 항목 | 정한 것 | 근거 |
