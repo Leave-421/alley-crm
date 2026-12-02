@@ -45,6 +45,8 @@ class CorrectionAndLateVisitTest {
     @Autowired
     VisitAmountCorrectionService corrections;
     @Autowired
+    com.alleycrm.reservation.ReservationStateService states;
+    @Autowired
     com.alleycrm.wallet.FundBudgetService budgets;
     @Autowired
     org.springframework.transaction.PlatformTransactionManager txManager;
@@ -425,6 +427,70 @@ class CorrectionAndLateVisitTest {
         assertThat(jdbc.queryForObject("SELECT budget_counted_amount FROM coupon WHERE id = ?", Integer.class, coupon)).isEqualTo(3000);
         assertThat(jdbc.queryForObject("SELECT budget_wallet_tx_id FROM visit_amount_correction WHERE reservation_id = ?", Long.class, r)).isNull();
         assertThat(count("SELECT COUNT(*) FROM wallet_tx WHERE type IN ('fund_budget_reserved', 'fund_budget_released') AND reservation_id IS NOT NULL")).isZero();
+    }
+
+    @Test
+    void 예산_반환_뒤_상인회_쿠폰_예약이_거절되면_반환_때_센_금액을_기금으로_돌려준다() throws Exception {
+        long r = reservation(null, null, "requested", null);
+        long coupon = appliedAssociationCoupon(r, true); // 반환 때 3,000으로 셌다 · 기금 10,000
+
+        ownerPost(r, "reject", "").andExpect(status().isOk());
+
+        assertThat(balance("fund", region)).isEqualTo(13_000);
+        assertThat(jdbc.queryForObject("SELECT budget_counted_amount FROM coupon WHERE id = ?", Integer.class, coupon)).isNull();
+        // 기금 거래 내역: 예산 조정 거래에는 가게 이름을 붙이지 않는다(수수료를 낸 가게처럼 보이지 않게)
+        mvc.perform(get("/api/v1/wallets/me/transactions").with(user("assoc")))
+                .andExpect(jsonPath("$.items[0].type").value("fund_budget_released"))
+                .andExpect(jsonPath("$.items[0].storeName").doesNotExist());
+    }
+
+    @Test
+    void 예산_반환_뒤_자동_취소되면_돌려주고_늦은_방문으로_복원되면_실제_할인액만큼_다시_잡는다() throws Exception {
+        long r = referral("confirmed", null);
+        long coupon = appliedAssociationCoupon(r, true); // 기금 10,000, 반환 때 3,000으로 셈
+        clock.setTo(DEC_3); // 예약일(11-30) 다음 날이 끝남
+
+        assertThat(states.autoCancelDue()).isEqualTo(2); // 소개한 쪽 기준 예약도 함께 자동 취소된다
+        assertThat(balance("fund", region)).isEqualTo(13_000);
+        assertThat(jdbc.queryForObject("SELECT budget_counted_amount FROM coupon WHERE id = ?", Integer.class, coupon)).isNull();
+
+        report(r, "not_processed", "valid");
+        lateVisit(r, 30000).andExpect(status().isOk());
+        // 13,000 − 다시 잡은 3,000 + 소개 수수료 (30,000 − 3,000) × 4% = 1,080
+        assertThat(balance("fund", region)).isEqualTo(11_080);
+        assertThat(jdbc.queryForObject("SELECT budget_counted_amount FROM coupon WHERE id = ?", Integer.class, coupon)).isEqualTo(3000);
+    }
+
+    @Test
+    void 정산_확정이_권역을_잠근_동안_기다린_대리_처리는_확정된_달을_보고_거절된다() throws Exception {
+        long r = referral("confirmed", null);
+        visit(r, 30000).andExpect(status().isOk());
+        report(r, "amount", "valid");
+        long reportId = jdbc.queryForObject("SELECT id FROM visit_report WHERE reservation_id = ?", Long.class, r);
+        jdbc.update("UPDATE visit_report SET accepted_amount = 40000 WHERE id = ?", reportId);
+        clock.setTo(DEC_3);
+
+        // 확정 쪽: 권역을 잠그고 11월 확정 행을 넣은 채 잠시 버틴다
+        java.util.concurrent.CountDownLatch locked = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.CompletableFuture<Void> confirm = java.util.concurrent.CompletableFuture.runAsync(() ->
+                new org.springframework.transaction.support.TransactionTemplate(txManager).executeWithoutResult(t -> {
+                    jdbc.queryForList("SELECT id FROM region WHERE id = ? FOR UPDATE", Long.class, region);
+                    jdbc.update("INSERT INTO settlement (region_id, month, status, confirmed_at) VALUES (?, '2026-11', 'confirmed', NOW(6))", region);
+                    locked.countDown();
+                    try {
+                        Thread.sleep(800);
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    }
+                }));
+        assertThat(locked.await(5, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+        // 대리 처리: 잠그기 전에 조회부터 하고(읽기 기준 시점) 권역 잠금을 기다린다. 확정이 커밋된 뒤 그 확정을 봐야 한다
+        mvc.perform(post("/api/v1/association/visit-reports/" + reportId + "/action").with(TestCsrf.csrf(mvc)).with(user("assoc")))
+                .andExpect(status().isConflict());
+        confirm.get(5, java.util.concurrent.TimeUnit.SECONDS);
+
+        assertThat(count("SELECT COUNT(*) FROM visit_amount_correction")).isZero();
+        assertThat(count("SELECT COUNT(*) FROM wallet_tx WHERE type LIKE 'fee_difference%'")).isZero();
     }
 
     /** 방문 처리(API와 같은 서비스 경로, 커밋까지) */

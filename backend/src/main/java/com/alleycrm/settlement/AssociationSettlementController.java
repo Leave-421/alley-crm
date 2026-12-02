@@ -1,6 +1,5 @@
 package com.alleycrm.settlement;
 
-import com.alleycrm.reservation.SettlementMonth;
 import static com.alleycrm.common.time.ServiceTime.instant;
 
 import com.alleycrm.common.error.ApiException;
@@ -84,7 +83,8 @@ class AssociationSettlementController {
      * 그 달 수수료 행에 정산 id를 단다. 잔액은 바꾸지 않는다.
      */
     @PostMapping("/api/v1/association/settlements/{month}/confirm")
-    @Transactional
+    // READ COMMITTED: 권역 잠금을 얻은 뒤의 미처리 신고 수 조회가, 잠금을 기다리는 사이 커밋된 신고 접수를 본다
+    @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     Map<String, Object> confirm(@PathVariable String month, Authentication auth) {
         long regionId = regionOf(auth);
         String m = month(month);

@@ -48,7 +48,8 @@ public class ReportActionService {
         this.clock = clock;
     }
 
-    @Transactional
+    // READ COMMITTED: 권역 잠금을 얻은 뒤의 조회(신고 상태 · 확정 여부 · 금액)가 잠금을 기다리는 사이 커밋된 확정 · 처리를 본다
+    @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public Result act(long regionId, long reportId) {
         // 신고가 이 권역 가게 예약의 것인지(다른 권역 · 없음 = 404). 잠그기 전 확인이라 잠근 뒤 다시 본다
         List<Map<String, Object>> rows = jdbc.queryForList("""
