@@ -1,0 +1,243 @@
+/* 동네 그림 위 가게 연결 지도(FlowMap) — A-03 방문 흐름 · A-06 데스크톱 대시보드 공용. 페이지 CSS와 따로 두어 한쪽을 고쳐도 다른 쪽 지도가 깨지지 않게 */
+
+.map {
+  position: relative;
+  aspect-ratio: 330 / 163.1;
+  overflow: hidden;
+  border-radius: 18px;
+  background: #e1d4db;
+}
+
+/* 바탕 사진은 뒤로 물러나게: 채도 · 밝기를 낮춰 선과 이름이 먼저 읽히게 한다 */
+.mapImage {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: saturate(0.35) brightness(0.92) contrast(0.9);
+}
+
+.mapVeil {
+  position: absolute;
+  inset: 0;
+  background: rgba(63, 36, 42, 0.28);
+}
+
+.mapLines {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/* 지도가 커져도 선 굵기는 목업(폭 330) 그대로 */
+.mapLines path {
+  fill: none;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+
+/* 이름 · 선 hover 미리 보기: 자주 하는 동작이라 짧게(140ms), 불투명도만 */
+.mapLines g {
+  transition: opacity 140ms ease-out;
+}
+
+/*
+ * 진한 선(많은 순 위 5개 · 고른 가게의 선): 밝은 분홍 + 짙은 테두리로 어두운 사진 위에서도 또렷하게.
+ * 보기가 바뀌면 순서대로 스며 나온다(가끔 하는 동작, 240ms · 30ms 간격). 굵기 고정 선은 점선 길이 계산이 어긋나 '그려지기' 대신 불투명도로.
+ */
+.line_strong {
+  animation: appear 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: calc(var(--order) * 30ms);
+}
+
+.line_strong path {
+  stroke: var(--color-pink-100);
+}
+
+.line_strong .lineCasing {
+  stroke: var(--color-brand-700);
+  opacity: 0.85;
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
+/* 5명 미만: 숫자를 모르는 연결 */
+.line_hidden path {
+  stroke: #fff;
+  stroke-dasharray: 2 4;
+}
+
+.line_hidden {
+  opacity: 0.22;
+}
+
+/* 다른 선 · 다른 가게에 마우스를 올렸을 때 */
+.mapLines .lineMuted {
+  opacity: 0.08;
+}
+
+/* 이름에 마우스를 올린 가게의 선: 단계와 상관없이 진한 분홍으로 */
+.mapLines .lineLift {
+  opacity: 1;
+}
+
+.lineLift path:not(.lineCasing):not(.lineHit) {
+  stroke: var(--color-pink-100);
+}
+
+/* 보이지 않는 굵은 선: 마우스로 선을 집기 쉽게 */
+.mapLines .lineHit {
+  stroke: transparent;
+  stroke-width: 14;
+  stroke-dasharray: none;
+  animation: none;
+  pointer-events: stroke;
+  cursor: default;
+}
+
+/* 진한 선 가운데 숫자(두 방향 합) */
+.badge {
+  position: absolute;
+  min-width: 22px;
+  height: 18px;
+  padding: 0 5px;
+  transform: translate(-50%, -50%);
+  border-radius: 999px;
+  background: var(--color-brand-700);
+  box-shadow: 0 0 0 1.5px var(--color-pink-100);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 18px;
+  text-align: center;
+  pointer-events: none;
+}
+
+/* 선 툴팁: 방향별 숫자 */
+.tip {
+  position: absolute;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 160px;
+  padding: 8px 10px;
+  transform: translate(-50%, calc(-100% - 14px));
+  border-radius: 10px;
+  background: rgba(255, 251, 252, 0.97);
+  box-shadow: 0 6px 20px rgba(19, 10, 13, 0.28);
+  color: var(--color-ink-900);
+  font-size: 12px;
+  line-height: 1.45;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.tipBelow {
+  transform: translate(-50%, 14px);
+}
+
+.tip strong {
+  font-size: 13px;
+}
+
+.tip span {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--color-ink-500);
+}
+
+.tip b {
+  color: var(--color-ink-900);
+  font-variant-numeric: tabular-nums;
+}
+
+.dot {
+  position: absolute;
+  width: 9px;
+  height: 9px;
+  margin: -4.5px 0 0 -4.5px;
+  border-radius: 50%;
+  background: #3f242a;
+  box-shadow:
+    0 0 0 2px #fff,
+    0 1px 4px rgba(19, 10, 13, 0.45);
+}
+
+.label {
+  position: absolute;
+  height: 18px;
+  margin-top: 15px;
+  padding: 0 6px;
+  transform: translate(-50%, -50%);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.88);
+  box-shadow:
+    inset 0 0 0 1px #cdbbc5,
+    0 2px 8px rgba(19, 10, 13, 0.22);
+  color: #130a0d;
+  font-size: 11px;
+  line-height: 18px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+/* 점 자체도 눌러 고를 수 있다: 작은 점 둘레로 누를 자리를 넓힌다 */
+.dotButton {
+  cursor: pointer;
+}
+
+.dotButton::after {
+  content: '';
+  position: absolute;
+  inset: -9px;
+  border-radius: 50%;
+}
+
+/* 지금 그린 선에 없는 가게: 점 · 이름을 작게 물러나게(눌러서 고를 수는 있다) */
+.dotQuiet {
+  width: 7px;
+  height: 7px;
+  margin: -3.5px 0 0 -3.5px;
+  background: #8f7a84;
+  box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.8);
+}
+
+.labelQuiet {
+  background: rgba(255, 255, 255, 0.6);
+  box-shadow: none;
+  color: var(--color-ink-500);
+  font-weight: 700;
+}
+
+/* 이름을 눌러 그 가게의 연결만 보기 */
+.labelButton {
+  border: 0;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.labelButton:hover {
+  box-shadow:
+    inset 0 0 0 1.5px var(--color-brand-500),
+    0 2px 8px rgba(19, 10, 13, 0.22);
+}
+
+.labelOn {
+  z-index: 1;
+  background: var(--color-brand-600);
+  box-shadow: 0 2px 8px rgba(19, 10, 13, 0.3);
+  color: var(--color-on-brand);
+}
+
+.labelOn:hover {
+  box-shadow: 0 2px 8px rgba(19, 10, 13, 0.3);
+}
