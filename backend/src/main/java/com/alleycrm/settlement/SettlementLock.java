@@ -33,7 +33,10 @@ public class SettlementLock {
     }
 
     public boolean isConfirmed(long regionId, String month) {
-        Integer n = jdbc.queryForObject("SELECT COUNT(*) FROM settlement WHERE region_id = ? AND month = ? AND status = 'confirmed'",
+        // 잠금 읽기: 일반 SELECT는 트랜잭션 앞쪽 조회 시점의 값을 보여 줘서, 권역 잠금을 기다리는 사이 커밋된 확정을 놓친다.
+        // (배포 DB TiDB는 FOR SHARE를 지원하지 않아 FOR UPDATE를 쓴다)
+        Integer n = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM settlement WHERE region_id = ? AND month = ? AND status = 'confirmed' FOR UPDATE",
                 Integer.class, regionId, month);
         return n != null && n > 0;
     }

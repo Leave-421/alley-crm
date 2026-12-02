@@ -22,7 +22,6 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import org.springframework.context.ApplicationEventPublisher;
@@ -114,9 +113,11 @@ public class ReservationStateService {
         if (refund == null) {
             throw new ApiException(ErrorCode.CONFLICT); // 가게 취소 마감이 지남(#3)
         }
+        fundBudgets.lockForReservation(r.getId()); // 잠금 순서 쿠폰 → 행사 → 지갑
         r.cancelByCustomer(refund, now);
         reservations.saveAndFlush(r); // 리스너가 DB에서 refund_amount를 읽는다
         publish(r, from, false);
+        fundBudgets.returnCountedOnCancel(r.getId());
         return r;
     }
 
@@ -153,8 +154,10 @@ public class ReservationStateService {
             publish(r, ReservationStatus.REQUESTED, false, ReservationStatusChangedEvent.CHANGE_REJECTED);
             return r;
         }
+        fundBudgets.lockForReservation(r.getId());
         r.cancel(CancelReason.STORE_REJECTED, now());
         publish(r, ReservationStatus.REQUESTED, false);
+        fundBudgets.returnCountedOnCancel(r.getId());
         return r;
     }
 
@@ -193,13 +196,15 @@ public class ReservationStateService {
         if (visitAmount == null || visitAmount < 0 || visitAmount > MAX_VISIT_AMOUNT) {
             throw new ApiException(ErrorCode.INVALID);
         }
+        // 잠금 순서 권역 → 예약(신고 접수 · 정산 확정 · 대리 처리와 같은 순서). 가게의 권역은 바뀌지 않으므로 먼저 읽는다
+        long regionId = jdbc.queryForObject("SELECT region_id FROM store WHERE id = ?", Long.class, storeId);
+        settlementLocks.lockRegion(regionId);
         Reservation r = lockOwn(storeId, reservationId);
         requireStatus(r, ReservationStatus.CANCELED);
         if (!CancelReason.AUTO_CANCELED.equals(r.getCancelReason())) {
             throw new ApiException(ErrorCode.CONFLICT);
         }
         // 정산 달은 원래 예약 달. 그 달이 확정됐으면 바꾸지 않는다(11-29 결정 5)
-        long regionId = jdbc.queryForObject("SELECT region_id FROM store WHERE id = ?", Long.class, r.getStoreId());
         settlementLocks.requireOpen(regionId, ServiceTime.month(r.getStartAt()));
         // 잠금 순서 쿠폰 → 행사 → 지갑(D27): 수수료 · 쿠폰 리스너가 지갑을 잠그기 전에 상인회 쿠폰과 행사를 먼저 잠근다
         fundBudgets.lockForReservation(r.getId());
@@ -242,8 +247,10 @@ public class ReservationStateService {
                 return false;
             }
             if (!r.getStartAt().isAfter(now)) {
+                fundBudgets.lockForReservation(r.getId());
                 r.cancel(CancelReason.STORE_REJECTED, now);
                 publish(r, ReservationStatus.REQUESTED, true);
+                fundBudgets.returnCountedOnCancel(r.getId());
                 return true;
             }
             return false;
@@ -287,8 +294,11 @@ public class ReservationStateService {
             if (!ReservationStatus.CONFIRMED.equals(r.getStatus())) {
                 return false;
             }
+            fundBudgets.lockForReservation(r.getId());
             r.cancel(storeClosedAtStart(id) ? CancelReason.STORE_REJECTED : CancelReason.AUTO_CANCELED, now);
             publish(r, ReservationStatus.CONFIRMED, true);
+            // 늦은 방문으로 복원되면 그때 실제 할인액만큼 다시 잡는다(syncCountedDiscount)
+            fundBudgets.returnCountedOnCancel(r.getId());
             return true;
         });
     }
@@ -447,5 +457,4 @@ public class ReservationStateService {
     private Instant now() {
         return Instant.now(clock);
     }
-
-    /** DB 시각은 UTC 벽시계(hibernate.jdbc.time_zone=UTC) */}
+}

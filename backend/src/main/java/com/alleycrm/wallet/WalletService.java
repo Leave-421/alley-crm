@@ -119,6 +119,7 @@ public class WalletService {
                 SELECT t.id, t.type, t.amount, t.reservation_id, t.created_at, s.id AS store_id, s.name AS store_name
                 FROM wallet_tx t JOIN wallet w ON w.id = t.wallet_id
                 LEFT JOIN reservation r ON r.id = t.reservation_id AND w.owner_type = 'fund'
+                    AND t.type IN ('fund_deposited', 'fee_difference_deposited', 'fee_difference_withdrawn')
                 LEFT JOIN store s ON s.id = r.store_id
                 WHERE w.owner_type = ? AND w.owner_id = ?
                 ORDER BY t.created_at DESC, t.id DESC

@@ -237,6 +237,35 @@ public class FundBudgetService {
     }
 
     /**
+     * 예산을 돌려준 뒤 상인회 쿠폰 예약이 취소되면(손님 취소 · 가게 거절 · 자동 거절 · 자동 취소), 반환 때 그 쿠폰 몫으로 센 금액을
+     * 기금으로 돌려주고 센 금액을 비운다. 쓰지 않은 쿠폰 몫이 기금에서 빠진 채 남지 않게 한다.
+     * 늦은 방문으로 복원되면 센 금액이 비어 있으므로 {@link #syncCountedDiscount}가 실제 할인액만큼 다시 잡는다.
+     * {@link #lockForReservation}으로 쿠폰 → 행사를 먼저 잠근 같은 트랜잭션에서 부른다.
+     *
+     * @return 기금에 돌려준 금액(없으면 0)
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public long returnCountedOnCancel(long reservationId) {
+        List<Map<String, Object>> rows = jdbc.queryForList("""
+                SELECT c.id, c.budget_counted_amount, e.id AS event_id, e.region_id
+                FROM coupon c JOIN association_coupon_event e ON e.id = c.association_event_id
+                WHERE c.reservation_id = ? AND e.budget_released_at IS NOT NULL AND c.budget_counted_amount IS NOT NULL
+                FOR UPDATE
+                """, reservationId);
+        long returned = 0;
+        for (Map<String, Object> c : rows) {
+            long counted = ((Number) c.get("budget_counted_amount")).longValue();
+            if (counted > 0) {
+                wallets.post(WalletOwner.fund(((Number) c.get("region_id")).longValue()), WalletTxType.FUND_BUDGET_RELEASED,
+                        counted, reservationId, ((Number) c.get("event_id")).longValue());
+                returned += counted;
+            }
+            jdbc.update("UPDATE coupon SET budget_counted_amount = NULL WHERE id = ?", ((Number) c.get("id")).longValue());
+        }
+        return returned;
+    }
+
+    /**
      * 금액 정정으로 상인회 쿠폰 할인액이 바뀐 뒤(E25 ②) 예산 차이를 맞춘다(D27 2단계, FR-STL-09).
      * 행사 잠금(lockCouponEvent)을 쥔 같은 트랜잭션에서 부른다.
      * <ul>
