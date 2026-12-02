@@ -35,7 +35,8 @@
   height: 0;
   transform-style: preserve-3d;
   transition-property: transform;
-  transition-timing-function: cubic-bezier(0.62, 0, 0.32, 1);
+  /* 누른 순간 출발하고 천천히 멈춘다(ease-out). 시작이 느린 ease-in-out은 탭이 안 먹힌 것처럼 느껴졌다 */
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 /* left · top · width · height는 길 폭에 맞춰 JS가 정한다(목업은 -150 · -195 · 300 · 390) */
@@ -156,43 +157,92 @@
   backface-visibility: hidden;
 }
 
-.bracket {
-  position: absolute;
-  width: 10px;
-  height: 3px;
-  border-radius: 2px;
-  background: #2a2226;
+/* 돌출 간판(라이트박스). 바탕 · 글자색은 그 가게 건물 색(--sign-bg · --sign-ink, signToneOf), 얇은 금속 테두리, 안에서 비치는 빛. 크기 · 위치는 그대로(88 × 44) */
+.sign {
+  --sign-bg: #5e3b4e;
+  --sign-ink: #fbf5fa;
+  --sign-frame: #2b2427;
 }
+
+/* 팔걸이: 벽에서 뻗어 나온 굵은 철제 막대 + 비스듬한 받침대 + 간판을 거는 고리 두 개 */
+.signArm {
+  position: absolute;
+  top: -7px;
+  width: 30px;
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(180deg, #6a6165, #2b2427);
+  box-shadow: 0 1px 2px rgba(19, 10, 13, 0.35);
+}
+
+/* 받침대: 벽 쪽 아래에서 막대 끝으로 비스듬히 */
+.signArm::before {
+  content: '';
+  position: absolute;
+  top: 3px;
+  width: 22px;
+  height: 2px;
+  background: #3a3236;
+}
+
+/* 고리 */
+.signArm::after {
+  content: '';
+  position: absolute;
+  top: 4px;
+  width: 2px;
+  height: 7px;
+  background: #2b2427;
+}
+
+.signArmLeft { left: -22px; }
+.signArmLeft::before { left: 0; transform-origin: left center; transform: rotate(32deg); }
+.signArmLeft::after { left: 26px; }
+
+.signArmRight { right: -22px; }
+.signArmRight::before { right: 0; transform-origin: right center; transform: rotate(-32deg); }
+.signArmRight::after { right: 26px; }
 
 .signBoard {
   position: relative;
   display: flex;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
   width: 88px;
   height: 44px;
   padding: 0 6px;
   border: 0;
-  border-radius: 8px;
-  background: linear-gradient(180deg, #5e3b4e 0%, var(--color-ink-800) 100%);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 6px 12px rgba(19, 10, 13, 0.3);
-  color: #fff;
+  border-radius: 3px;
+  /* 아크릴 면: 가운데가 밝게 비치고 위쪽에 얇은 반사광 */
+  background:
+    radial-gradient(120% 95% at 50% 45%, rgba(255, 255, 255, 0.26), rgba(255, 255, 255, 0) 62%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.12), rgba(0, 0, 0, 0.1)),
+    var(--sign-bg);
+  box-shadow:
+    inset 0 0 0 2px var(--sign-frame),
+    inset 0 3px 0 rgba(255, 255, 255, 0.18),
+    0 2px 0 rgba(19, 10, 13, 0.35),
+    0 5px 10px rgba(19, 10, 13, 0.22);
+  color: var(--sign-ink);
   cursor: pointer;
 }
 
+.signBoard:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 2px;
+}
+
 .signName {
-  font-size: 13px;
-  line-height: 17px;
+  font-size: 14px;
   font-weight: 800;
+  line-height: 18px;
+  letter-spacing: -0.3px;
   white-space: nowrap;
 }
 
-.signCat {
-  font-size: 10.5px;
-  line-height: 14px;
-  font-weight: 600;
-  color: #e2d0da;
+.signNameLong {
+  font-size: 12px;
+  letter-spacing: -0.4px;
 }
 
 .hint {
@@ -308,7 +358,7 @@
 /* Spotlight(FR-MAP-05): 기준 가게 + 추천 밖은 밝기 · 채도만 낮춘다(위치 · 클릭 그대로) */
 .facade,
 .sign {
-  transition: filter 0.3s ease;
+  transition: filter 0.24s cubic-bezier(0.22, 1, 0.36, 1); /* 카메라와 같은 곡선 */
 }
 
 .dimmed {
@@ -318,4 +368,18 @@
 /* 업종 필터(FR-MAP-04): 고르지 않은 업종은 채도만 낮춘다(위치 · 클릭 그대로) */
 .filteredOut {
   filter: saturate(0.15);
+}
+
+/* 뒷길 끝 사진: 사진 윗변(나무 중간)이 하늘과 직선으로 만나지 않게 위를 길게 하늘로 녹이고,
+   먼 곳이 흐려 보이는 대기 원근처럼 옅은 하늘빛을 얹는다 */
+.endPanorama {
+  background-color: #3a3335;
+  mask-image: linear-gradient(180deg, transparent 0%, rgba(0, 0, 0, 0.18) 10%, rgba(0, 0, 0, 0.62) 24%, #000 40%);
+}
+
+.endPanorama::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(222, 223, 226, 0.55) 0%, rgba(222, 223, 226, 0.14) 45%, rgba(222, 223, 226, 0.06) 100%);
 }

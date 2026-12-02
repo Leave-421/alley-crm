@@ -1,6 +1,8 @@
 /* 확정 목업 GuestHome의 최종 계산값(.card · .bd · .h1 · .h2 · .cap · 바로 가기 목록). 휴대폰은 목업 그대로 한 줄,
    넓은 화면은 동네 그림을 크게 두고 바로 가기를 옆으로 */
 .page {
+  word-break: keep-all; /* 한글 단어 중간에서 줄이 끊기지 않게(가독성) */
+  overflow-wrap: break-word;
   padding: var(--space-2) var(--layout-gutter) 0;
 }
 

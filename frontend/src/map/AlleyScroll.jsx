@@ -104,6 +104,8 @@ export default function AlleyScroll({ alley, stores, initialSelectedId = null, p
             onSelectStore={openStore}
             spotlightIds={spotlightIds}
             filterCategories={categories}
+            unlitFillers
+            showLamps={false}
           />
 
           {/* 업종 칩 · 필터(FR-MAP-04): 골목을 둘러볼 때만. 가게를 열면 Spotlight가 우선하고 필터 시트는 닫힌다 */}

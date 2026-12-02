@@ -30,6 +30,14 @@
   border-radius: 28px 28px 0 0;
   background: #fff;
   box-shadow: 0 -8px 24px rgba(19, 10, 13, 0.18);
+  animation: sheet-in 0.32s cubic-bezier(0.32, 0.72, 0, 1); /* 가게 시트와 같은 곡선으로 아래에서 올라온다 */
+}
+
+@keyframes sheet-in {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
 }
 
 .head {

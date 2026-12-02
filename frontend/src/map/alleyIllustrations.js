@@ -4,6 +4,7 @@ import floorTexture from './assets/bg-floor.webp';
 import endFrontGate from './assets/bg-end-front_gate.webp';
 import endCenter from './assets/bg-end-center.webp';
 import endBackStreet from './assets/bg-end-back_street.webp';
+import streetBackStreet from '@/pages/customer/alleys/assets/street-back_street.webp';
 import propLamp from './assets/prop-lamp.webp';
 
 /**
@@ -136,7 +137,7 @@ export function buildingMetrics(building, width) {
 const PHOTO_SIGN_NAMES = {
   restaurant: ['청춘식당', '연남식당', '골목국수', '한끼부엌'],
   cafe: ['골목카페', '하루로스터리', '모닝글로우'],
-  dessert: ['소랑디저트'],
+  dessert: ['달콤한입', '소랑디저트'],
   pub: ['밤결포차', '달빛와인바'],
   workshop: ['공방 오브', '온기공방'],
   bookstore: ['책방 사계'],
@@ -144,13 +145,40 @@ const PHOTO_SIGN_NAMES = {
   stationery: ['연필가게'],
 };
 
+// 사진 파일 이름이 facade-{업종}-{번호} 규칙이 아닌 업종. 디저트는 분홍 가게 에셋을 먼저 쓴다(분홍 간판 가게가 노란 빵집으로 가지 않게)
+const CATEGORY_FACADE_KEYS = { dessert: ['filler-front-dessert', 'facade-dessert-1'] };
+
 const CATEGORY_FACADES = Object.freeze(
   Object.fromEntries(
-    Object.entries(PHOTO_SIGN_NAMES).map(([category, names]) => [category, names.map((_, i) => building(`facade-${category}-${i + 1}`))]),
+    Object.entries(PHOTO_SIGN_NAMES).map(([category, names]) => [
+      category,
+      names.map((_, i) => building(CATEGORY_FACADE_KEYS[category]?.[i] ?? `facade-${category}-${i + 1}`)),
+    ]),
   ),
 );
 
 const normalizeName = (name) => (name ?? '').replace(/\s/g, '');
+
+/*
+ * 돌출 간판 색 [바탕, 글자] — 그 가게 건물의 간판 · 외관 색에서 가져와 건물과 간판이 같은 색감이 되게 한다.
+ * 여기 없으면 건물 사진 속 첫 간판 색(signs[0])을 쓴다. 회색 칠 간판처럼 사진 간판이 칙칙한 건물만 건물 분위기로 정했다.
+ */
+const SIGN_TONES = {
+  'facade-dessert-1': ['#e2b850', '#3a2a14'], // 노란 차양 빵집
+  'facade-restaurant-2': ['#9a8a74', '#fbf6ee'], // 베이지 석조
+  'facade-restaurant-3': ['#f1f0ee', '#b3202a'], // 흰 타일 · 빨간 세로 간판
+  'facade-stationery-1': ['#4a4a48', '#f1efe9'], // 노출 콘크리트
+  'facade-workshop-1': ['#55504b', '#f3ece2'], // 노출 콘크리트
+  'facade-workshop-2': ['#6b3b2f', '#f3e6d6'], // 붉은 벽돌
+  'filler-front-dessert': ['#f0c6d0', '#6e3348'], // 분홍 가게
+};
+
+/** 가게 건물에 맞춘 돌출 간판 색 { bg, ink }. 건물 정보가 없으면 null(간판 기본색) */
+export function signToneOf(building) {
+  if (!building) return null;
+  const [bg, ink] = SIGN_TONES[building.key] ?? [building.signs?.[0]?.color, building.signs?.[0]?.ink];
+  return bg && ink ? { bg, ink } : null;
+}
 
 /*
  * 채움 건물(참여하지 않는 가게 · 일반 건물) 묶음. 요식업(음식점 · 카페 · 디저트 · 주점)은 골목마다 여러 곳 있어도 되지만,
@@ -158,7 +186,8 @@ const normalizeName = (name) => (name ?? '').replace(/\s/g, '');
  * - 서점 · 문구점 · 공방 · 소품샵은 실제 가게 업종이라 채움 건물로는 아예 쓰지 않는다.
  * - 옷가게(deco-2)는 정문 앞, 꽃집(deco-6)은 중앙 골목에만 둔다.
  */
-const FOOD_FILLERS = ['deco-3', 'deco-5', 'deco-8', 'filler-front-restaurant', 'filler-front-cafe', 'filler-front-dessert', 'filler-front-pub'];
+// 디저트 정면 두 장은 모두 가게 몫이다(CATEGORY_FACADE_KEYS) — 채움 건물에 넣으면 같은 건물이 한 골목에 두 번 나온다
+const FOOD_FILLERS = ['deco-3', 'deco-5', 'deco-8', 'filler-front-restaurant', 'filler-front-cafe', 'filler-front-pub'];
 const PLAIN_FILLERS = ['deco-1', 'deco-4']; // 간판 없는 일반 건물
 const ONE_OFF_FILLER = { front_gate: 'deco-2', center: 'deco-6' };
 // 뒷면 민벽(일반 건물 옆벽). 가까이 크게 보이면 비어 보여서, 넓은 화면의 골목 끝처럼 모자랄 때만 마지막에 쓴다
@@ -191,6 +220,15 @@ export const ALLEY_END_IMAGES = Object.freeze({
   back_street: endBackStreet,
 });
 
+/**
+ * 골목 끝을 넓은 사진 한 장으로 채우는 골목(양옆 채움 건물 없이 길 폭 전체). 뒷길은 골목 고르기(G-15)의 뒷길 사진을 그대로 쓴다 —
+ * 골목 끝 그림(bg-end-back_street)이 이 사진의 가운데를 자른 것이라 장면이 이어진다.
+ */
+// crop: 원본(960 × 400)에서 골목 끝에 쓸 영역 — 전봇대 · 나무 · 담장 · 골목길 · 서점까지(양옆 가게 줄은 빼서 골목 건물과 겹치지 않게)
+export const ALLEY_END_PANORAMAS = Object.freeze({
+  back_street: Object.freeze({ src: streetBackStreet, w: 960, h: 400, crop: Object.freeze({ x: 300, y: 0, w: 460, h: 400 }) }),
+});
+
 export const SKY_BACKGROUND_IMAGE = skyBackground;
 export const FLOOR_IMAGE = floorTexture;
 
@@ -218,7 +256,6 @@ const FILLER_NAMES = {
   'deco-8': ['비스트로 누림', '저녁 식탁', '작은 부엌'],
   'filler-front-restaurant': ['골목식당', '우동 한 그릇', '소바 정'],
   'filler-front-cafe': ['골목커피', '커피 한 모금', '브루 하우스'],
-  'filler-front-dessert': ['달콤한입', '슈가 베이크', '마카롱 상점'],
   'filler-front-pub': ['한잔골목', '네온 한 잔', '밤 산책'],
 };
 const SPARE_NAMES = ['바람 상회', '한 뼘 상점', '동네 사진관', '모퉁이 철물', '다정 세탁소', '오후 꽃집', '별빛 안경', '초록 잡화'];

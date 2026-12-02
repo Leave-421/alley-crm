@@ -1,5 +1,7 @@
 /* 확정 목업 GuestReserve의 최종 계산값. 폰은 한 줄로 쌓고, 넓은 화면(960px 이상)은 왼쪽 일시 · 인원 / 오른쪽 예약자 · 동의 · 신청 */
 .page {
+  word-break: keep-all; /* 한글 단어 중간에서 줄이 끊기지 않게(가독성) */
+  overflow-wrap: break-word;
   max-width: 1040px;
   margin: 0 auto;
   padding: var(--space-2) var(--layout-gutter) 0;
@@ -90,28 +92,22 @@
   cursor: pointer;
 }
 
-/* 날짜 칩(52 × 64) */
+/* 날짜 칩: 7일을 폭 안에 나눠 담는다 — 가로로 넘쳐 오른쪽 끝에서 잘려 보이지 않게 */
 .dates {
-  display: flex;
-  gap: var(--space-2);
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
   margin-top: var(--space-2);
   padding-bottom: 2px;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-.dates::-webkit-scrollbar {
-  display: none;
 }
 
 .date {
   display: flex;
-  flex: none;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 2px;
-  width: 52px;
+  min-width: 0;
   min-height: 64px;
   border: 0;
   border-radius: 16px;

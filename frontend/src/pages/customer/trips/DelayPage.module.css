@@ -1,5 +1,7 @@
 /* 확정 목업 GuestDelay: 10 · 20 · 30분 선택지(라디오 카드), 안내, '가게에 알리기', 보낸 뒤 상태 카드 */
 .page {
+  word-break: keep-all; /* 한글 단어 중간에서 줄이 끊기지 않게(가독성) */
+  overflow-wrap: break-word;
   max-width: 560px;
 }
 

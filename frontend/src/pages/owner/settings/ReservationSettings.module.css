@@ -1,8 +1,9 @@
+/* 입력 폼 화면: 화면 틀을 카드 폭에 맞춰 줄여 가운데 둔다(넓은 화면에서 카드만 왼쪽에 붙어 오른쪽이 비지 않게) */
 .page {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
-  max-width: var(--layout-max-width);
+  max-width: min(var(--layout-max-width), 680px);
   margin: 0 auto;
   padding: var(--space-2) var(--layout-gutter) var(--space-6);
 }

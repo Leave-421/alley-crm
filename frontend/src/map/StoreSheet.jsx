@@ -20,7 +20,7 @@ import styles from './StoreSheet.module.css';
 const ctaDate = new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', weekday: 'short' });
 
 const SHEET_HEIGHT = 600;
-const PEEK = 390;
+const PEEK = 374; // 접힘: 이름 · 다음 코스(칩 위 줄 글자) · 예약하기까지 보이게
 // 가게 시트 3단(FR-MAP-06): 접힘(이름 · 다음 코스 · 예약하기) · 중간(가게 정보까지) · 전체. 값은 시트 위쪽의 내려간 정도
 const SHEET_STOPS = Object.freeze({ full: 0, half: 200, peek: PEEK });
 // 손잡이를 누르면 접힘 → 중간 → 전체 → 접힘
@@ -254,7 +254,15 @@ export default function StoreSheet({ store, alley, alleyLabel, building, scale, 
         )}
 
         <div className={styles.nextRow}>
-          <span className={styles.nextLabel}>다음 코스</span>
+          {/* '다음 코스'를 칩 위 줄에 두어 칩 3개가 시트 폭을 나눠 쓴다(가로로 넘쳐 잘리지 않게) */}
+          <div className={styles.nextHead}>
+            <span className={styles.nextLabel}>다음 코스</span>
+            {/* 연결선(FR-MAP-07): 이 가게(기준) → 추천 가게를 점선으로 잇는다. 실제 걷는 길이 아니다 */}
+            {recItems.length > 0 && <span className={styles.nextLink} aria-hidden="true" />}
+            {recommendation && recItems.length === 0 && (
+              <span className={styles.cap}>{recommendation.error ? '추천을 불러오지 못했어요' : recommendation.allRejected ? '추천을 모두 숨겼어요' : '추천할 가게가 없어요'}</span>
+            )}
+          </div>
           {!recommendation && (
             <div className={styles.nextChips} aria-hidden="true">
               {RANKS.map((rank) => (
@@ -265,21 +273,16 @@ export default function StoreSheet({ store, alley, alleyLabel, building, scale, 
               ))}
             </div>
           )}
-          {/* 연결선(FR-MAP-07): 이 가게(기준) → 추천 가게를 점선으로 잇는다. 실제 걷는 길이 아니다 */}
-          {recItems.length > 0 && <span className={styles.nextLink} aria-hidden="true" />}
           {recItems.length > 0 && (
             <div className={styles.nextChips}>
               {/* 통합 순위 숫자 없이 유형 순서(방문 데이터 기반 → 지역 인기)대로. 점 색은 같은 골목 · 다른 골목 */}
               {orderedCards.map((card) => (
                 <RecommendationTarget key={card.store.id} card={card} alley={alley} onOpenStore={onOpenStore} className={styles.nextChip}>
                   <span className={`${styles.nextDot} ${rankClass(card)}`} aria-hidden="true" />
-                  {card.store.name}
+                  <span className={styles.nextChipName}>{card.store.name}</span>
                 </RecommendationTarget>
               ))}
             </div>
-          )}
-          {recommendation && recItems.length === 0 && (
-            <span className={styles.cap}>{recommendation.error ? '추천을 불러오지 못했어요' : recommendation.allRejected ? '추천을 모두 숨겼어요' : '추천할 가게가 없어요'}</span>
           )}
         </div>
 
@@ -340,7 +343,10 @@ export default function StoreSheet({ store, alley, alleyLabel, building, scale, 
             </div>
             {thin && <div className={styles.cap}>이 가게는 아직 연계 방문 기록이 부족해서, 공공데이터로 추정한 지역 인기 가게를 보여드려요.</div>}
             {recItems.length > 0 && (
-              <div className={styles.cap}>누르면 그 가게 정면으로 바로 이동해요 · 다음 코스 점선은 추천 연결 표시이고 실제 걷는 길이 아니에요</div>
+              <>
+                <div className={styles.cap}>누르면 그 가게 정면으로 바로 이동해요.</div>
+                <div className={styles.cap}>다음 코스 점선은 추천을 이은 표시예요. 실제 걷는 길은 아니에요.</div>
+              </>
             )}
             {!recommendation &&
               RANKS.map((rank) => (
@@ -365,7 +371,8 @@ export default function StoreSheet({ store, alley, alleyLabel, building, scale, 
               </div>
             )}
             {groups.map((group) => (
-              <section key={group.badge} aria-label={`${group.title} ${group.items.length}곳`}>
+              // 묶음(displayId)이 바뀌면 다시 그려 페이드업한다. 숨기기는 같은 묶음이라 움직이지 않는다
+              <section key={`${recommendation?.displayId ?? ''}:${group.badge}`} className={styles.recBatch} aria-label={`${group.title} ${group.items.length}곳`}>
                 {/* 유형별 그룹 제목(11-29 정책 2). 지역 인기만 있는 가게는 위 제목이 같은 말이라 생략 */}
                 {!thin && (
                   <div className={styles.recGroupTitle}>

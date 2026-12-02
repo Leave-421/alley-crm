@@ -143,3 +143,9 @@
   text-orientation: upright;
   letter-spacing: -0.06em;
 }
+
+/* 불 꺼진 간판(참여 가게가 아닌 건물): 글자 없는 어두운 판, 테두리만 살짝 */
+.unlit {
+  background: linear-gradient(180deg, #3a3335 0%, #2a2426 100%);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06), inset 0 2px 3px rgba(0, 0, 0, 0.35);
+}

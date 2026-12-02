@@ -1,0 +1,91 @@
+/*
+ * 시작 연출(약 3.85초) — 보도블록에서 홈 카드를 주워 골목 높이로 든다. 위치 · 크기 · 시간은 AlleyIntro.jsx(WAAPI)
+ * 장면은 카드를 기준으로 이어진다: 집으며 살짝 다가감(0 ~ 0.6s) → 카드가 들리며 똑바로 서고 화면 가운데로 커짐(0.55 ~ 1.5s)
+ * → 카드가 겹칠 때 정면 장면(흐린 골목 · 카드를 든 손)으로(1.15 ~ 1.53s), 골목이 아래에서 위로 자리 잡음(~2.05s)
+ * → 카드 속으로 확대(2.05 ~ 2.9s) → 실제 동네 사진(2.5 ~ 3.1s) → 홈 카드 규격으로 감속하며 딱 맞게 안착(2.8 ~ 3.7s)
+ */
+.intro {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: block;
+  width: 100%;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  background: radial-gradient(ellipse 60% 80% at 50% 55%, #3b3734 0%, #24211f 70%, #1b1917 100%); /* 바닥 사진의 그림자 톤 */
+  cursor: pointer;
+  transition: background 0.35s ease;
+}
+
+.scene,
+.zoom {
+  position: absolute;
+  inset: 0;
+  display: block;
+  overflow: hidden;
+}
+
+/* 바닥 장면 — 가운데 사진: 폭은 화면과 (화면 높이 × 사진 비율) 중 작은 쪽, 높이는 화면 전체 — 폰은 양옆이 조금 잘린다 */
+.shot {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: min(100vw, calc(100dvh * 596 / 765));
+  height: 100dvh;
+  object-fit: cover;
+  transform: translateX(-50%);
+}
+
+/* 화면이 사진보다 넓을 때(웹): 양옆은 흐린 사진 대신 어두운 바닥 톤 바탕에, 사진 가장자리를 부드럽게 녹인다 */
+@media (min-aspect-ratio: 596 / 765) {
+  .shot {
+    mask-image: linear-gradient(90deg, transparent 0%, #000 14%, #000 86%, transparent 100%);
+  }
+}
+
+/* 골목 높이 장면 — 흐린 골목(초점은 손과 카드에) */
+.street {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 60%;
+  filter: blur(6px) brightness(0.86);
+  transform: scale(1.06);
+}
+
+/* 골목 높이 장면 — 카드를 든 손(배경을 오려 낸 투명 이미지). 위치 · 크기는 JS */
+.hand {
+  position: absolute;
+  display: block;
+  filter: drop-shadow(0 18px 30px rgba(0, 0, 0, 0.35));
+  /* 팔 끝(사진 아래 13%)은 부드럽게 사라지게 — 쉬고 있을 땐 화면 밖이고, 움직일 때 팔에 찍힌 생성 표시(별)가 보이지 않게 */
+  mask-image: linear-gradient(180deg, #000 0%, #000 82%, transparent 87%);
+}
+
+/* 확대 끝에 화면을 덮는 실제 동네 사진 → 홈 카드 자리로 쏙. 바깥(.landing)은 둥근 잘라내기만 좁혀지고 */
+.landing {
+  position: absolute;
+  inset: 0;
+  display: block;
+  overflow: hidden;
+}
+
+/* 사진은 홈 카드 자리 · 크기로 그려 두고(위치 · 크기는 JS) 비율 그대로 키웠다 줄인다 */
+.photo {
+  position: absolute;
+  display: block;
+  object-fit: cover;
+  transform-origin: 50% 50%;
+  opacity: 0;
+}
+
+.intro[data-landing='true'] {
+  background: transparent;
+}
+
+.intro[data-landing='true'] .scene {
+  visibility: hidden;
+}

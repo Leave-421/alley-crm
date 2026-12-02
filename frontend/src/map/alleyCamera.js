@@ -64,10 +64,14 @@ function camTf(ax, ay, az, th) {
  * 건물마다 벽선에서 안쪽으로 물러선 정도(목업 px). 실제 골목처럼 건물 앞면이 조금씩 들쭉날쭉해야 걸어 들어갈 때
  * 모서리 · 옆벽이 보여 입체감이 난다. 칸 · 쪽마다 고정값이라 새로고침해도 같다.
  */
-const SETBACKS = [0, 18, 6, 26, 10, 0, 22, 14];
+// 이웃끼리 차이를 크게 두어(최소 10px) 건물마다 옆벽이 보이게 한다 — 차이가 작으면 옆벽이 실처럼 얇아 건물이 납작해 보인다
+const SETBACKS = [0, 34, 12, 46, 20, 0, 40, 24];
 export const setbackFor = (m, side) => SETBACKS[(((m + 1 + (side === 'R' ? 3 : 0)) % SETBACKS.length) + SETBACKS.length) % SETBACKS.length];
 
-const BACK_WALL_SETBACK = 32; // 가장 깊은 물러섬(26)보다 뒤
+const MAX_SETBACK = Math.max(...SETBACKS);
+const BACK_WALL_SETBACK = MAX_SETBACK + 8; // 가장 깊은 물러섬보다 뒤
+// 가장 깊이 물러선 벽 뒤까지 닿는 여유 폭 — 끝 채움 건물 · 골목 끝 사진 · 보도를 이만큼 더 깔아야 사이로 하늘이 안 비친다
+export const SETBACK_BLEED = MAX_SETBACK + 14;
 const PROP_NEAR = 560; // 소품은 얇은 판이라 카메라 40px 앞까지 보여도 된다
 export const SIDEWALK_RATIO = 0.197; // 목업 바닥 그림(폭 600)에서 한쪽 보도 벽돌 폭 118
 
@@ -176,9 +180,11 @@ export function sceneLayers({ depth, slots, selectedStoreId = null, halfWidth = 
   const endZ = slotZ(slots.length - 2) - 115;
   // 넓은 화면은 길이 골목 끝 그림(폭 300)보다 넓어 양옆이 빈다 — 그 자리를 장식 건물 정면(폭 230)으로
   // 길 끝까지 채워서, 골목 끝이 길 폭 전체에 걸친 한 줄의 건물 + 가운데 학교 사진이 되게 한다
+  // 건물끼리 · 골목 끝 그림과 조금씩(20px) 겹쳐 놓아 사이로 하늘이 비치지 않게 하고, 물러선 벽(최대 46 + 여유)까지 채운다
   const endFill = [];
-  for (let k = 0; 150 + 230 * k < halfWidth; k += 1) {
-    const x = 150 + 115 + 230 * k;
+  const END_FILL_STEP = 210;
+  for (let k = 0; 140 + END_FILL_STEP * k < halfWidth + SETBACK_BLEED; k += 1) {
+    const x = 140 + 115 + END_FILL_STEP * k;
     endFill.push({ key: `endL${k}`, fillerIndex: fillerCount++, transform: `translate3d(${-x}px,-55px,${endZ}px)` });
     endFill.push({ key: `endR${k}`, fillerIndex: fillerCount++, transform: `translate3d(${x}px,-55px,${endZ}px)` });
   }
@@ -188,7 +194,7 @@ export function sceneLayers({ depth, slots, selectedStoreId = null, halfWidth = 
     returns,
     signs,
     endFill,
-    // 물러선 건물 앞 땅(벽선 바깥 40)도 보도 벽돌로 깐다. 벽 쪽으로 돌아섰을 때는 그 벽 쪽만(반대쪽은 카메라 뒤)
+    // 물러선 건물 앞 땅(벽선 바깥 60)도 보도 벽돌로 깐다. 벽 쪽으로 돌아섰을 때는 그 벽 쪽만(반대쪽은 카메라 뒤)
     floorEdges: ['L', 'R'].filter((side) => !selectedSide || side === selectedSide),
     // 건물 줄 뒤에 세우는 어두운 벽(가장 깊이 물러선 건물보다 뒤, 가장 낮은 건물보다 낮게). 건물 사이 틈으로
     // 하늘 대신 그늘진 벽이 보이게 한다

@@ -2,17 +2,20 @@ import { Fragment, useRef } from 'react';
 import { CATEGORY_LABELS } from './storeCatalog.js';
 import {
   ALLEY_END_IMAGES,
+  ALLEY_END_PANORAMAS,
   ALLEY_FILLERS,
   FLOOR_IMAGE,
   PROPS,
   PROP_TYPES,
   SKY_BACKGROUND_IMAGE,
   buildingMetrics,
+  signToneOf,
 } from './alleyIllustrations.js';
 import {
   DESIGN_WIDTH,
   HORIZON_Y,
   MOCKUP_SCENE_HEIGHT,
+  SETBACK_BLEED,
   SIDEWALK_RATIO,
   STEP,
   currentZone,
@@ -33,7 +36,28 @@ import styles from './AlleyCorridor.module.css';
 const SKY_HEIGHT = 404; // 목업 하늘 그림 390 × 404
 const FACADE_WIDTH = 230; // 목업 건물 칸 폭
 const FACADE_BOTTOM = 195; // 건물 칸(.facade, top -195 · 높이 390) 안에서 땅 높이
-const FLOOR_EDGE = 40; // 물러선 건물 앞에 더 까는 보도 폭(가장 깊은 물러섬 26보다 넉넉히)
+const SIGN_LONG_NAME = 6; // 돌출 간판(폭 88)에 14px로 들어가는 글자 수. 넘으면 12px
+
+/**
+ * 사진 한 장으로 끝나는 골목(뒷길)의 끝 칸 위치 · 배경. 사진에서 정한 영역(crop)을 칸 폭 · 높이에 모두 차게(덮기) 확대하고,
+ * 아래(길 바닥)는 골목 바닥에, 가로는 crop 가운데(골목길 축)를 칸 가운데에 맞춘다. 양 끝은 물러선 벽 뒤로 들어가 가려진다
+ */
+function endPanoramaStyle(panorama, halfWidth, box) {
+  const width = (halfWidth + SETBACK_BLEED) * 2;
+  const { height } = box;
+  const scale = Math.max(width / panorama.crop.w, height / panorama.crop.h);
+  const centerX = (panorama.crop.x + panorama.crop.w / 2) * scale;
+  return {
+    top: box.top,
+    left: -width / 2,
+    width,
+    height,
+    backgroundImage: `url(${panorama.src})`,
+    backgroundSize: `${panorama.w * scale}px ${panorama.h * scale}px`,
+    backgroundPosition: `${width / 2 - centerX}px ${height - (panorama.crop.y + panorama.crop.h) * scale}px`,
+    backgroundRepeat: 'no-repeat',
+  };
+}
 
 /**
  * 그리는 층(ARCHITECTURE 「3D 골목 보드」). 확정 목업 GuestAlley*.dc.html의 스크롤 영역을 그대로 옮겼다:
@@ -61,6 +85,8 @@ export default function AlleyCorridor({
   onSelectStore,
   spotlightIds = null,
   filterCategories = [],
+  unlitFillers = false, // 참여 가게가 아닌 건물의 간판을 불 꺼진 빈 간판으로(손님 G-01)
+  showLamps = true, // 보도 가로등(손님 G-01은 끈다 — 그림이 떠 보여 골목이 인위적으로 보임)
 }) {
   const scrollerRef = useRef(null);
   const zoom = selectedStoreId != null;
@@ -84,6 +110,7 @@ export default function AlleyCorridor({
   const skyHeight = (SKY_HEIGHT * canvasWidth) / DESIGN_WIDTH;
   const slots = layoutSlots(storesInAlley);
   const layers = sceneLayers({ depth, slots, selectedStoreId, halfWidth });
+  const endPanorama = ALLEY_END_PANORAMAS[alley] ?? null; // 뒷길은 골목 끝을 뒷길 사진 한 장으로
   const maxDepth = maxDepthFor(storesInAlley.length);
   const zoneCount = zoneCountFor(storesInAlley.length);
   const zone = currentZone(depth, storesInAlley.length);
@@ -91,7 +118,8 @@ export default function AlleyCorridor({
   const buildingOf = (facade) => (facade.store ? facadeImages.get(facade.store.id) : fillers[facade.fillerIndex % fillers.length]);
   // 간판 이름: 가게는 실제 이름, 채움 건물은 세 골목 전체에서 겹치지 않게 나눠 준 가상 상호
   const nameOf = (facade) => facade.store?.name ?? fillerNames.get(`${alley}:${buildingOf(facade).key}`);
-  const props = propPlacements({ seedText: `${alley}-props`, count: storesInAlley.length, types: PROP_TYPES });
+  // 가로등을 끈 골목(손님 G-01)에서는 배치를 계산하지 않는다
+  const props = showLamps ? propPlacements({ seedText: `${alley}-props`, count: storesInAlley.length, types: PROP_TYPES }) : [];
   const sidewalk = SIDEWALK_RATIO * 2 * halfWidth;
   const worldStyle = {
     left: canvasWidth / 2,
@@ -128,21 +156,34 @@ export default function AlleyCorridor({
           }}
         >
           <div className={styles.world} style={worldStyle}>
-            <img
-              src={ALLEY_END_IMAGES[alley]}
-              alt=""
-              aria-hidden="true"
-              className={layers.endFade ? `${styles.endWall} ${styles.endWallFade}` : styles.endWall}
-              style={{ ...layers.endBox, transform: layers.endTransform, display: layers.endVisible ? 'block' : 'none' }}
-            />
-            {layers.endFill.map((fill) => (
+            {endPanorama ? (
+              // 뒷길: 골목 끝을 사진 한 장으로. 위는 하늘로 녹이고 옅은 하늘빛을 얹는다(.endPanorama)
+              <div
+                aria-hidden="true"
+                className={`${styles.endWall} ${styles.endPanorama}`}
+                style={{
+                  ...endPanoramaStyle(endPanorama, halfWidth, layers.endBox),
+                  transform: layers.endTransform,
+                  display: layers.endVisible ? 'block' : 'none',
+                }}
+              />
+            ) : (
+              <img
+                src={ALLEY_END_IMAGES[alley]}
+                alt=""
+                aria-hidden="true"
+                className={layers.endFade ? `${styles.endWall} ${styles.endWallFade}` : styles.endWall}
+                style={{ ...layers.endBox, transform: layers.endTransform, display: layers.endVisible ? 'block' : 'none' }}
+              />
+            )}
+            {!endPanorama && layers.endFill.map((fill) => (
               <div
                 key={fill.key}
                 aria-hidden="true"
                 className={styles.facade}
                 style={{ transform: fill.transform, display: layers.endVisible ? 'block' : 'none', pointerEvents: 'none' }}
               >
-                <BuildingFace building={buildingOf(fill)} name={nameOf(fill)} width={FACADE_WIDTH} className={styles.facadeBody} />
+                <BuildingFace building={buildingOf(fill)} name={nameOf(fill)} width={FACADE_WIDTH} className={styles.facadeBody} unlit={unlitFillers} />
               </div>
             ))}
 
@@ -164,8 +205,8 @@ export default function AlleyCorridor({
                     aria-hidden="true"
                     className={styles.floorEdge}
                     style={{
-                      left: side === 'L' ? -halfWidth - FLOOR_EDGE : halfWidth,
-                      width: FLOOR_EDGE,
+                      left: side === 'L' ? -halfWidth - SETBACK_BLEED : halfWidth,
+                      width: SETBACK_BLEED,
                       transform: floor.transform,
                       display: floor.visible ? 'block' : 'none',
                       backgroundImage: `url(${FLOOR_IMAGE})`,
@@ -264,7 +305,13 @@ export default function AlleyCorridor({
                 className={facadeClass(facade.store, styles.facade)}
                 style={{ transform: facade.transform, display: facade.visible ? 'block' : 'none' }}
               >
-                <BuildingFace building={buildingOf(facade)} name={nameOf(facade)} width={FACADE_WIDTH} className={styles.facadeBody} />
+                <BuildingFace
+                  building={buildingOf(facade)}
+                  name={nameOf(facade)}
+                  width={FACADE_WIDTH}
+                  className={styles.facadeBody}
+                  unlit={unlitFillers && !facade.store}
+                />
                 {facade.store && (
                   <button
                     type="button"
@@ -279,25 +326,33 @@ export default function AlleyCorridor({
 
           {/* 떠 있는 간판은 같은 카메라의 별도 층에 그린다 — 장면(건물 · 가로등)보다 늘 위에 그려져서 가로등에 가리지 않는다 */}
           <div className={styles.world} style={worldStyle}>
-            {layers.signs.map((sign) => (
+            {layers.signs.map((sign) => {
+              // 간판 색은 그 가게 건물 간판 · 외관 색(건물과 같은 색감)
+              const tone = signToneOf(facadeImages.get(sign.store.id));
+              return (
               <div
                 key={`sign-${sign.store.id}`}
                 className={facadeClass(sign.store, styles.sign)}
-                style={{ transform: sign.transform, display: sign.visible ? 'block' : 'none' }}
+                style={{
+                  transform: sign.transform,
+                  display: sign.visible ? 'block' : 'none',
+                  ...(tone ? { '--sign-bg': tone.bg, '--sign-ink': tone.ink } : null),
+                }}
               >
-                <span aria-hidden="true" className={styles.bracket} style={{ left: sign.side === 'L' ? -10 : 88, top: 9 }} />
-                <span aria-hidden="true" className={styles.bracket} style={{ left: sign.side === 'L' ? -10 : 88, top: 32 }} />
+                {/* 돌출 간판: 벽에서 뻗은 철제 팔걸이 + 건물 색 라이트박스. 업종 글자는 빼고 이름표 · 툴팁에만 */}
+                <span aria-hidden="true" className={`${styles.signArm} ${sign.side === 'L' ? styles.signArmLeft : styles.signArmRight}`} />
                 <button
                   type="button"
                   className={styles.signBoard}
                   onClick={() => onSelectStore(sign.store.id)}
                   aria-label={`${sign.store.name} 크게 보기`}
+                  title={`${sign.store.name} · ${CATEGORY_LABELS[sign.store.category] ?? sign.store.category}`}
                 >
-                  <span className={styles.signName}>{sign.store.name}</span>
-                  <span className={styles.signCat}>{CATEGORY_LABELS[sign.store.category] ?? sign.store.category}</span>
+                  <span className={[...sign.store.name].length > SIGN_LONG_NAME ? `${styles.signName} ${styles.signNameLong}` : styles.signName}>{sign.store.name}</span>
                 </button>
               </div>
-            ))}
+              );
+            })}
           </div>
         </div>
 

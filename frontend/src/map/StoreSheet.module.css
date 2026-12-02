@@ -1,6 +1,8 @@
 /* 확정 목업 GuestAlley*.dc.html의 '가게 정보' 시트 값 그대로(목업 좌표계) */
 /* 목업 폭(390) 그대로. 넓은 화면에서는 아래 가운데 */
 .sheet {
+  word-break: keep-all; /* 한글 단어 중간에서 줄이 끊기지 않게(가독성) */
+  overflow-wrap: break-word;
   position: absolute;
   left: 50%;
   bottom: 0;
@@ -81,10 +83,16 @@
 }
 
 .nextRow {
+  display: grid;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.nextHead {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-top: 12px;
+  min-height: 18px;
 }
 
 .nextLabel {
@@ -94,20 +102,20 @@
   font-weight: 800;
 }
 
+/* 칩 3개가 시트 폭을 똑같이 나눠 쓴다. 긴 이름은 잘리지 않고 말줄임 */
 .nextChips {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 6px;
-  overflow-x: auto;
-  scrollbar-width: none;
 }
 
 .nextChip {
   display: inline-flex;
-  flex: none;
+  min-width: 0;
   align-items: center;
   gap: 6px;
   height: 36px;
-  padding: 0 12px 0 5px;
+  padding: 0 10px 0 9px;
   border: 1.5px solid #e3d3dc;
   border-radius: 999px;
   background: #fff;
@@ -235,8 +243,8 @@
 .cap {
   margin-top: 2px;
   color: var(--color-ink-500);
-  font-size: 12px;
-  line-height: 16px;
+  font-size: 13px;
+  line-height: 18px;
 }
 
 .recCard {
@@ -260,6 +268,18 @@
 .recItem {
   position: relative;
   margin-top: 10px;
+}
+
+/* 리롤 · 다른 가게를 열어 새 묶음이 오면 짧게 페이드업(바뀐 것을 알게). 자주 누르는 동작이라 160ms */
+.recBatch {
+  animation: batch-in 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes batch-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
 }
 
 /* 추천 제목 줄: 제목 + 리롤 */
@@ -420,8 +440,8 @@
 .recWhere {
   margin-top: -6px;
   color: #574050;
-  font-size: 12px;
-  line-height: 17px;
+  font-size: 13px;
+  line-height: 18px;
   font-weight: 600;
 }
 
@@ -436,8 +456,8 @@
   border-radius: 999px;
   background: #f1e5eb;
   color: #523344;
-  font-size: 11px;
-  line-height: 16px;
+  font-size: 11.5px;
+  line-height: 17px;
   font-weight: 800;
 }
 
@@ -453,15 +473,15 @@
 
 .recReason {
   color: #574050;
-  font-size: 12px;
-  line-height: 17px;
+  font-size: 13px;
+  line-height: 19px;
 }
 
 .recNotice {
   margin: 10px 0 0;
   color: var(--color-ink-500);
-  font-size: 12px;
-  line-height: 17px;
+  font-size: 12.5px;
+  line-height: 18px;
 }
 
 /* 연결선(FR-MAP-07): '다음 코스'(이 가게)에서 추천 칩으로 이어지는 점선 */
@@ -474,6 +494,12 @@
 /* 도보 정보(FR-MAP-08): 경로 결과가 없으면 확인되지 않음 */
 .recWalk {
   color: var(--color-text-muted, #8a6a7c);
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 600;
+}
+
+.nextChipName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
