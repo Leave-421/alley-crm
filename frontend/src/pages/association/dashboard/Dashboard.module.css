@@ -1,0 +1,339 @@
+/*
+ * A-01 대시보드: 한 화면에서 훑어보게 — 맨 위 핵심 숫자 타일 한 줄, 그 아래 작은 패널을 넓은 화면에서 3단(높이가 다른 패널이 빈칸 없이 쌓이게 다단),
+ * 긴 계산 기준은 맨 아래에 접어 둔다. 숫자 타일(.kpis · .kpi*)은 사장님 예약 · 취소 분석(O-14)도 같이 쓴다.
+ */
+.page {
+  gap: var(--space-4);
+}
+
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+}
+
+.headerLink {
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+}
+
+/* ── 핵심 숫자 타일 ── */
+.kpis {
+  display: grid;
+  /* 넓은 화면은 한 줄(6칸), 폰(390px)은 두 칸씩 */
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.kpi {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 14px var(--space-4);
+  border: 1px solid var(--color-surface-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+}
+
+.kpiLoading {
+  grid-column: 1 / -1;
+  color: var(--color-text-muted);
+  font-size: var(--text-md);
+}
+
+.kpiHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1);
+  min-height: 24px;
+}
+
+.kpiLabel {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+
+.kpiValue {
+  color: var(--color-ink-900);
+  font-size: 24px;
+  font-weight: var(--weight-heavy);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+  line-height: var(--leading-tight);
+}
+
+.kpiValue.hidden {
+  color: var(--color-text-muted);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-bold);
+  line-height: 31px;
+}
+
+.kpiNote {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--leading-normal);
+}
+
+.kpiNote a {
+  font-weight: var(--weight-semibold);
+}
+
+/* 수수료 타일의 달 넘기기: 타일 머리에 작게 */
+.month {
+  display: inline-flex;
+  gap: 2px;
+}
+
+.monthButton {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--color-ink-800);
+  font-size: var(--text-base);
+  line-height: 1;
+  cursor: pointer;
+}
+
+.monthButton:hover:not(:disabled) {
+  border-color: var(--color-ink-800);
+}
+
+.monthButton:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* ── 패널 ── */
+.board {
+  columns: 3 300px;
+  column-gap: var(--space-4);
+}
+
+.board > * {
+  break-inside: avoid;
+  margin-bottom: var(--space-4);
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4) 18px;
+  border: 1px solid var(--color-surface-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+}
+
+.panel > a {
+  align-self: flex-start;
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+}
+
+.panelHead {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.panelTitle {
+  color: var(--color-ink-900);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-bold);
+}
+
+.panelSub,
+.footnote,
+.empty {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  line-height: var(--leading-normal);
+}
+
+.empty {
+  font-size: var(--text-md);
+}
+
+/* 한 색 가로 막대 + 값 글자(색만으로 읽지 않게 숫자를 같이 둔다) */
+.bars {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-md);
+}
+
+.bar {
+  display: grid;
+  grid-template-columns: minmax(0, 7.5em) minmax(40px, 1fr) minmax(6.5em, auto);
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 26px;
+}
+
+.barName {
+  overflow: hidden;
+  color: var(--color-ink-800);
+  font-weight: var(--weight-semibold);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.barTrack {
+  height: 8px;
+  border-radius: 4px;
+  background: var(--color-gray-100);
+}
+
+.barFill {
+  display: block;
+  width: calc(var(--share) * 100%);
+  min-width: 4px;
+  height: 100%;
+  border-radius: 4px;
+  background: var(--color-brand-500);
+  transform-origin: left center;
+  animation: grow 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: calc(var(--order) * 25ms);
+}
+
+@keyframes grow {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+.barValue {
+  color: var(--color-ink-900);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.barValue small,
+.mini small {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-regular);
+}
+
+.barValue.hidden {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+/* 순위 목록(인기 연결): 번호 · 연결 · 횟수를 한 줄에, 횟수는 오른쪽 정렬 */
+.rank {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: rank;
+}
+
+.rank li {
+  display: grid;
+  grid-template-columns: 1.25em minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: var(--space-2);
+  padding: 7px 0;
+  border-bottom: 1px solid var(--color-surface-border);
+  font-size: var(--text-md);
+  counter-increment: rank;
+}
+
+.rank li:last-child {
+  border-bottom: 0;
+}
+
+.rank li::before {
+  content: counter(rank);
+  color: var(--color-brand-500);
+  font-weight: var(--weight-heavy);
+}
+
+.rankCount {
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--weight-bold);
+  white-space: nowrap;
+}
+
+/* 작은 숫자 칸 묶음(활동 수 · 쿠폰): 두 칸씩 */
+.mini {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3) var(--space-4);
+  margin: 0;
+}
+
+.mini dt {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+
+.mini dd {
+  margin: 2px 0 0;
+  color: var(--color-ink-900);
+  font-size: var(--text-xl);
+  font-weight: var(--weight-bold);
+  font-variant-numeric: tabular-nums;
+}
+
+.block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.block + .block {
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-surface-border);
+}
+
+.blockTitle {
+  color: var(--color-ink-800);
+  font-size: var(--text-md);
+  font-weight: var(--weight-bold);
+}
+
+/* 계산 기준: 기본은 접혀 있다 */
+.criteria {
+  color: var(--color-text-muted);
+  font-size: var(--text-md);
+}
+
+.criteria summary {
+  width: fit-content;
+  color: var(--color-ink-800);
+  font-weight: var(--weight-semibold);
+  cursor: pointer;
+}
+
+.criteria ul {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: var(--space-2) 0 0;
+  padding-left: var(--space-5);
+  line-height: var(--leading-normal);
+}

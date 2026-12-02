@@ -4,6 +4,7 @@ import { CANCEL_RATE_REASON_LABELS, getStorePerformance } from '@/api/storePerfo
 import Button from '@/components/Button/Button.jsx';
 import { formatWon } from '@/pages/owner/settlement/settlementFormat.js';
 import styles from '@/pages/association/coupons/AssociationCoupons.module.css';
+import perf from './StorePerformance.module.css';
 
 const BELOW_MINIMUM = '5명 미만';
 const REASONS = Object.keys(CANCEL_RATE_REASON_LABELS);
@@ -64,7 +65,8 @@ export default function StorePerformancePage() {
             <p className={styles.hint}>
               취소율은 결과가 정해진 예약(방문 + 취소) 중 취소 비율이에요. 재방문율은 {state.data.revisitDays}일 안에 다른 날 다시 온 손님 비율, 수락률은 이 가게 예약에 보여 준 다음 코스 제안 중 소개가 확정된 비율이에요.
             </p>
-            <ul className={styles.cards} aria-label="가게별 성과(이름 순)">
+            <StoreTable stores={state.data.stores} />
+            <ul className={`${styles.cards} ${perf.phoneOnly}`} aria-label="가게별 성과(이름 순)">
               {state.data.stores.map((store) => (
                 <li key={store.storeId}>
                   <StoreCard store={store} />
@@ -77,16 +79,117 @@ export default function StorePerformancePage() {
   );
 }
 
-/** 가게 한 곳: 예약 · 취소 / 소개 실적 / 재방문율 · 수락률 */
+/** 넓은 화면: 가게 15곳을 한 표로(행 = 가게, 묶음 = 예약 · 취소 / 소개 실적 / 재방문 · 수락). 폰에서는 숨기고 카드로 본다 */
+function StoreTable({ stores }) {
+  const hidden = <span className={perf.hidden}>{BELOW_MINIMUM}</span>;
+  return (
+    <div className={perf.tableCard}>
+      <table className={perf.table} aria-label="가게별 성과(이름 순, 전체 기간)">
+        <thead>
+          <tr>
+            <th rowSpan={2} scope="col">
+              가게
+            </th>
+            <th colSpan={6} scope="colgroup" className={perf.groupStart}>
+              예약 · 취소
+            </th>
+            <th colSpan={3} scope="colgroup" className={perf.groupStart}>
+              소개 실적
+            </th>
+            <th colSpan={2} scope="colgroup" className={perf.groupStart}>
+              재방문 · 수락
+            </th>
+          </tr>
+          <tr>
+            <th scope="col" className={perf.groupStart}>
+              예약
+            </th>
+            <th scope="col">방문</th>
+            <th scope="col">취소율</th>
+            {REASONS.map((reason) => (
+              <th key={reason} scope="col">
+                {CANCEL_RATE_REASON_LABELS[reason]}
+              </th>
+            ))}
+            <th scope="col" className={perf.groupStart}>
+              보낸 손님
+            </th>
+            <th scope="col">받은 손님</th>
+            <th scope="col">낸 수수료</th>
+            <th scope="col" className={perf.groupStart}>
+              재방문율
+            </th>
+            <th scope="col">코스 제안 수락률</th>
+          </tr>
+        </thead>
+        <tbody>
+          {stores.map(({ storeId, storeName, reservations, referral, revisit, acceptance }) => (
+            <tr key={storeId}>
+              <th scope="row">{storeName}</th>
+              {reservations.belowMinimum ? (
+                <td colSpan={6} className={perf.groupStart}>
+                  {hidden}
+                </td>
+              ) : (
+                <>
+                  <td className={perf.groupStart}>{count(reservations.total, '건')}</td>
+                  <td>{count(reservations.visited, '건')}</td>
+                  <td>
+                    {reservations.cancelRate == null ? '—' : formatRate(reservations.cancelRate)}
+                    <span className={perf.sub}>{count(reservations.canceled, '건')}</span>
+                  </td>
+                  {REASONS.map((reason) => (
+                    <td key={reason}>{reservations.cancelRateByReason ? formatRate(reservations.cancelRateByReason[reason] ?? 0) : '—'}</td>
+                  ))}
+                </>
+              )}
+              <td className={perf.groupStart}>{referral.sent.belowMinimum ? hidden : count(referral.sent.count, '명')}</td>
+              <td>{referral.received.belowMinimum ? hidden : count(referral.received.count, '명')}</td>
+              <td>{referral.received.belowMinimum ? hidden : formatWon(referral.received.feePaid)}</td>
+              <td className={perf.groupStart}>
+                {revisit.belowMinimum ? (
+                  hidden
+                ) : revisit.rate == null ? (
+                  <span className={perf.hidden}>방문 없음</span>
+                ) : (
+                  <>
+                    {formatRate(revisit.rate)}
+                    <span className={perf.sub}>
+                      {revisit.revisitedCustomers}/{revisit.customers}명
+                    </span>
+                  </>
+                )}
+              </td>
+              <td>
+                {acceptance.rate == null ? (
+                  <span className={perf.hidden}>제안 없음</span>
+                ) : (
+                  <>
+                    {formatRate(acceptance.rate)}
+                    <span className={perf.sub}>
+                      {acceptance.acceptedProposals}/{acceptance.shownProposals}건
+                    </span>
+                  </>
+                )}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/** 가게 한 곳(폰): 예약 · 취소 / 소개 실적 / 재방문율 · 수락률 */
 function StoreCard({ store }) {
   const { reservations, referral, revisit, acceptance } = store;
   return (
-    <article className={styles.card}>
+    <article className={`${styles.card} ${perf.card}`}>
       <div className={styles.cardHead}>
         <h3 className={styles.cardTitle}>{store.storeName}</h3>
       </div>
 
-      <h4 className={styles.label}>예약 · 취소</h4>
+      <h4 className={perf.group}>예약 · 취소</h4>
       {reservations.belowMinimum ? (
         <p className={styles.muted}>{BELOW_MINIMUM}</p>
       ) : (
@@ -116,7 +219,7 @@ function StoreCard({ store }) {
         </dl>
       )}
 
-      <h4 className={styles.label}>소개 실적</h4>
+      <h4 className={perf.group}>소개 실적</h4>
       <dl className={styles.facts}>
         <div>
           <dt>보낸 손님</dt>
@@ -132,7 +235,7 @@ function StoreCard({ store }) {
         </div>
       </dl>
 
-      <h4 className={styles.label}>재방문 · 수락</h4>
+      <h4 className={perf.group}>재방문 · 수락</h4>
       <dl className={styles.facts}>
         <div>
           <dt>재방문율</dt>
