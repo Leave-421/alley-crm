@@ -236,6 +236,37 @@ public class FundBudgetService {
         return delta;
     }
 
+    /**
+     * 금액 정정으로 상인회 쿠폰 할인액이 바뀐 뒤(E25 ②) 예산 차이를 맞춘다(D27 2단계, FR-STL-09).
+     * 행사 잠금(lockCouponEvent)을 쥔 같은 트랜잭션에서 부른다.
+     * <ul>
+     *   <li>반환 전: 아무것도 하지 않는다. 반환할 때 고친 할인액으로 센다</li>
+     *   <li>반환 뒤: '센 금액 − 새 할인액'만큼 기금에 넣거나(+) 기금에서 다시 잡는다(−, 모자라면 {@code insufficient_balance}).
+     *       센 금액을 새 할인액으로 바꾼다</li>
+     * </ul>
+     *
+     * @return 기금 거래 id(차이가 없거나 반환 전이면 null)
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Long settleCorrectedDiscount(LockedCouponEvent event, long couponId, long reservationId, int discountAfter) {
+        if (event == null || !event.tx().isCurrent()) {
+            throw new IllegalStateException("지금 트랜잭션에서 잠근 행사가 아니다");
+        }
+        if (!event.budgetReleased()) {
+            return null;
+        }
+        Integer counted = jdbc.queryForObject("SELECT budget_counted_amount FROM coupon WHERE id = ?", Integer.class, couponId);
+        long delta = (counted == null ? 0 : counted) - (long) discountAfter;
+        Long txId = null;
+        if (delta != 0) {
+            txId = wallets.postTx(WalletOwner.fund(event.regionId()),
+                    delta > 0 ? WalletTxType.FUND_BUDGET_RELEASED : WalletTxType.FUND_BUDGET_RESERVED,
+                    delta, reservationId, event.eventId());
+        }
+        jdbc.update("UPDATE coupon SET budget_counted_amount = ? WHERE id = ?", discountAfter, couponId);
+        return txId;
+    }
+
     /** 한 장 최대 할인액: 정액은 할인 금액, 정률은 최대 할인액(상인회 쿠폰은 필수) */
     private static long perCoupon(Map<String, Object> e) {
         Object v = "fixed_discount".equals(e.get("benefit_type")) ? e.get("discount_amount") : e.get("max_discount_amount");

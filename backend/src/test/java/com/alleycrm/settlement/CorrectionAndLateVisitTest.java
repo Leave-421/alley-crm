@@ -286,6 +286,79 @@ class CorrectionAndLateVisitTest {
         assertThat(balance("fund", region)).isEqualTo(1000);
     }
 
+    @Test
+    void D27_상인회_쿠폰_예약을_예산_반환_전에_정정하면_할인_기록과_수수료만_바뀌고_기금_예산_거래는_없다() throws Exception {
+        long r = referral("confirmed", null);
+        long coupon = appliedAssociationCoupon(r, false);
+        visit(r, 30000).andExpect(status().isOk()); // 할인 3,000 · 수수료 (30,000 − 3,000) × 4% = 1,080
+        report(r, "amount", "valid");
+
+        correct(r, 2000).andExpect(status().isOk()).andExpect(jsonPath("$.feeDifference").value(-1080)); // 할인 2,000 → 수수료 0
+
+        assertThat(jdbc.queryForObject("SELECT discount_applied FROM coupon WHERE id = ?", Integer.class, coupon)).isEqualTo(2000);
+        Map<String, Object> h = jdbc.queryForMap("SELECT discount_before, discount_after, budget_wallet_tx_id FROM visit_amount_correction WHERE reservation_id = ?", r);
+        assertThat(h.get("discount_before")).isEqualTo(3000);
+        assertThat(h.get("discount_after")).isEqualTo(2000);
+        assertThat(h.get("budget_wallet_tx_id")).isNull();
+        assertThat(count("SELECT COUNT(*) FROM wallet_tx WHERE type IN ('fund_budget_released', 'fund_budget_reserved')")).isZero();
+    }
+
+    @Test
+    void D27_예산_반환_뒤_정정으로_할인이_줄면_차이를_기금에_넣고_센_금액을_바꾼다() throws Exception {
+        long r = referral("confirmed", null);
+        long coupon = appliedAssociationCoupon(r, true);
+        visit(r, 30000).andExpect(status().isOk());
+        report(r, "amount", "valid");
+        long fundBefore = balance("fund", region);
+
+        correct(r, 2000).andExpect(status().isOk());
+
+        // 수수료 차액 −1,080(기금 → 가게) + 할인 차액 +1,000(반환 때 3,000으로 셌는데 이제 2,000)
+        assertThat(balance("fund", region)).isEqualTo(fundBefore - 1080 + 1000);
+        assertThat(jdbc.queryForObject("SELECT budget_counted_amount FROM coupon WHERE id = ?", Integer.class, coupon)).isEqualTo(2000);
+        Long budgetTx = jdbc.queryForObject("SELECT budget_wallet_tx_id FROM visit_amount_correction WHERE reservation_id = ?", Long.class, r);
+        Map<String, Object> tx = jdbc.queryForMap("SELECT type, amount, reservation_id FROM wallet_tx WHERE id = ?", budgetTx);
+        assertThat(tx.get("type")).isEqualTo("fund_budget_released");
+        assertThat(((Number) tx.get("amount")).longValue()).isEqualTo(1000);
+        assertThat(((Number) tx.get("reservation_id")).longValue()).isEqualTo(r);
+    }
+
+    @Test
+    void D27_예산_반환_뒤_정정으로_할인이_늘면_기금에서_다시_잡고_모자라면_전부_되돌린다() throws Exception {
+        long r = reservation(null, null, "confirmed", null); // 소개가 아닌 예약: 수수료 없이 할인 차액만
+        long coupon = appliedAssociationCoupon(r, true);
+        visit(r, 2000).andExpect(status().isOk()); // 할인 2,000
+        jdbc.update("UPDATE coupon SET budget_counted_amount = 2000 WHERE id = ?", coupon); // 반환 때 2,000으로 셌다고 둔다
+        report(r, "amount", "valid");
+        jdbc.update("UPDATE wallet SET balance = 500 WHERE owner_type = 'fund' AND owner_id = ?", region);
+
+        // 30,000으로 정정 → 할인 3,000. 기금에서 1,000을 다시 잡아야 하는데 500뿐
+        correct(r, 30000).andExpect(status().isConflict()).andExpect(jsonPath("$.error.code").value("insufficient_balance"));
+        assertThat(jdbc.queryForObject("SELECT discount_applied FROM coupon WHERE id = ?", Integer.class, coupon)).isEqualTo(2000);
+        assertThat(jdbc.queryForObject("SELECT budget_counted_amount FROM coupon WHERE id = ?", Integer.class, coupon)).isEqualTo(2000);
+        assertThat(count("SELECT COUNT(*) FROM visit_amount_correction")).isZero();
+        assertThat(jdbc.queryForObject("SELECT status FROM visit_report WHERE reservation_id = ?", String.class, r)).isEqualTo("action_pending");
+        assertThat(balance("fund", region)).isEqualTo(500);
+
+        jdbc.update("UPDATE wallet SET balance = 5000 WHERE owner_type = 'fund' AND owner_id = ?", region);
+        correct(r, 30000).andExpect(status().isOk()).andExpect(jsonPath("$.feeDifference").value(0));
+        assertThat(balance("fund", region)).isEqualTo(4000);
+        assertThat(jdbc.queryForObject("SELECT budget_counted_amount FROM coupon WHERE id = ?", Integer.class, coupon)).isEqualTo(3000);
+    }
+
+    /** 정액 3,000원 상인회 쿠폰을 그 예약에 '적용됨'으로. released면 행사 예산을 이미 돌려줬고 반환 때 한 장 최대(3,000)로 셌다 */
+    private long appliedAssociationCoupon(long reservation, boolean released) {
+        long event = insert("INSERT INTO association_coupon_event (region_id, title, benefit_type, discount_amount, total_quantity, issued_count,"
+                + " eligible_store_scope, issue_start_at, issue_end_at, valid_start_at, valid_end_at, reserved_budget, budget_released_at,"
+                + " confirmed_at) VALUES (" + region + ", '행사', 'fixed_discount', 3000, 10, 1, 'all', '2026-11-01 00:00:00',"
+                + " '2026-11-20 00:00:00', '2026-11-01 00:00:00', '2026-11-30 12:00:00', 30000, "
+                + (released ? "'2026-11-30 12:00:00'" : "NULL") + ", '2026-11-01 00:00:00')");
+        jdbc.update("INSERT INTO wallet (owner_type, owner_id, balance) VALUES ('fund', ?, 10000)", region);
+        return insert("INSERT INTO coupon (customer_id, issuer_kind, association_event_id, downloaded_at, expires_at, status, reservation_id,"
+                + " budget_counted_amount) VALUES (" + customer + ", 'association', " + event + ", '2026-11-10 00:00:00', '2026-11-30 12:00:00',"
+                + " 'applied', " + reservation + ", " + (released ? "3000" : "NULL") + ")");
+    }
+
     /** 정액 3,000원 상인회 쿠폰 행사(이미 끝나 예산 반환됨)의 쿠폰을 그 예약에 '적용 취소'로 */
     private long associationCoupon(long reservation) {
         long event = insert("INSERT INTO association_coupon_event (region_id, title, benefit_type, discount_amount, total_quantity, issued_count,"
