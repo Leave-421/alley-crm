@@ -494,7 +494,7 @@
 
 .tabOn {
   background: var(--gradient-primary);
-  box-shadow: 4px 6px 12px rgba(107, 30, 46, 0.32), -3px -3px 8px rgba(255, 255, 255, 0.7);
+  box-shadow: 4px 6px 12px rgba(107, 30, 46, 0.32);
   color: var(--color-on-brand);
 }
 
@@ -517,4 +517,16 @@
   box-shadow: var(--shadow-pressed);
   color: #9a8791;
   opacity: 1;
+}
+
+/* ── 글씨 단계 ── */
+.groupDate {
+  font-family: var(--font-display);
+  font-weight: var(--weight-heavy);
+  letter-spacing: -0.3px;
+}
+
+.storeName {
+  font-family: var(--font-display);
+  font-weight: var(--weight-heavy);
 }

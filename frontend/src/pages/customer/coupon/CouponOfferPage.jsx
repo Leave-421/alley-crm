@@ -129,7 +129,7 @@ export default function CouponOfferPage() {
         <>
           {offer.event && (
             <div className={styles.benefit}>
-              <div className={styles.benefitLabel}>LOCORI BENEFIT</div>
+              <div className={styles.benefitLabel}>로코리 예약 혜택</div>
               <div className={styles.benefitValue}>{couponBenefitText(offer.event)}</div>
               <div className={styles.benefitSub}>{store.name}에서만 사용할 수 있어요</div>
             </div>

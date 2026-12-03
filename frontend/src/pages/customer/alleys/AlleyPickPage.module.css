@@ -181,3 +181,15 @@
     margin-top: var(--space-3);
   }
 }
+
+/* ── 글씨 단계 ── */
+.title {
+  font-family: var(--font-display);
+  font-weight: var(--weight-heavy);
+  letter-spacing: -0.4px;
+}
+
+.name {
+  font-family: var(--font-display);
+  font-weight: var(--weight-heavy);
+}
