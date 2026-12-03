@@ -90,3 +90,8 @@
   background: #fff;
   box-shadow: inset 0 0 0 1px rgba(63, 36, 42, 0.14), 0 4px 12px rgba(19, 10, 13, 0.18);
 }
+
+/* 왼쪽 가게 정보 패널(12px + 392px + 간격 16px) 옆으로 */
+.besidePanel {
+  left: 420px;
+}
