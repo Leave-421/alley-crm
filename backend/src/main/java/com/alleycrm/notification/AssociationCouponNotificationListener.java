@@ -20,8 +20,9 @@ class AssociationCouponNotificationListener {
 
     @TransactionalEventListener
     void onOpened(AssociationCouponOpenedEvent e) {
-        // MySQL에서 INSERT SELECT의 account 조회에 공유 잠금이 걸리지 않도록 이 작업만 READ COMMITTED로 실행한다.
-        tasks.run("association-coupon-opened", e, TransactionDefinition.ISOLATION_READ_COMMITTED,
+        // MySQL에서 INSERT SELECT의 account 조회에 공유 잠금이 걸리지 않도록 이 작업만 READ COMMITTED로 실행한다(E27).
+        // 일시적인 오류면 같은 격리 수준으로 다시 시도한다. 다시 돌아도 회원마다 한 건만 남는다(#467, 중복 방지 키)
+        tasks.runWithRetry("association-coupon-opened", e, TransactionDefinition.ISOLATION_READ_COMMITTED,
                 () -> notifications.notifyAssociationCouponOpened(e.eventId()));
     }
 }

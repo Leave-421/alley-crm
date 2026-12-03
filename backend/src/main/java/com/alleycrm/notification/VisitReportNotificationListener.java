@@ -28,7 +28,7 @@ class VisitReportNotificationListener {
 
     @TransactionalEventListener
     void onOwnerCheckRequested(VisitReportOwnerCheckRequestedEvent e) {
-        tasks.run("visit-report-check-notice", e, () -> {
+        tasks.runWithRetry("visit-report-check-notice", e, () -> {
             accountService.findOwnerAccountId(e.storeId()).ifPresent(ownerId ->
                     notifications.notifyAccount(ownerId, NotificationType.VISIT_REPORT_CHECK_REQUESTED, Map.of(
                             "visitReportId", String.valueOf(e.visitReportId()),
@@ -39,7 +39,7 @@ class VisitReportNotificationListener {
 
     @TransactionalEventListener
     void onUpdated(VisitReportUpdatedEvent e) {
-        tasks.run("visit-report-updated-notice", e, () -> {
+        tasks.runWithRetry("visit-report-updated-notice", e, () -> {
             notifications.notifyReservationCustomer(e.reservationId(), e.customerId(), NotificationType.VISIT_REPORT_UPDATED,
                     Map.of("visitReportId", String.valueOf(e.visitReportId()), "reservationId", String.valueOf(e.reservationId()),
                             "status", e.status(), "result", e.result()));

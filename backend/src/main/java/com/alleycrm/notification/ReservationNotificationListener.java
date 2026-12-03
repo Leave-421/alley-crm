@@ -38,7 +38,7 @@ class ReservationNotificationListener {
      */
     @TransactionalEventListener
     void onRequested(ReservationRequestedEvent e) {
-        tasks.run("reservation-booked-notice", e, () -> {
+        tasks.runWithRetry("reservation-booked-notice", e, () -> {
             String id = String.valueOf(e.reservationId());
             notifyOwner(e.storeId(), NotificationType.RESERVATION_BOOKED, Map.of("reservationId", id));
             notifications.notifyReservationCustomer(e.reservationId(), e.customerId(), NotificationType.RESERVATION_CONFIRMED,
@@ -59,7 +59,7 @@ class ReservationNotificationListener {
      */
     @TransactionalEventListener
     void onStatusChanged(ReservationStatusChangedEvent e) {
-        tasks.run("reservation-status-notice", e, () -> {
+        tasks.runWithRetry("reservation-status-notice", e, () -> {
             String id = String.valueOf(e.reservationId());
             if (ReservationStatusChangedEvent.CHANGED.equals(e.change())) {
                 notifyOwner(e.storeId(), NotificationType.RESERVATION_CHANGED, Map.of("reservationId", id));
@@ -86,7 +86,7 @@ class ReservationNotificationListener {
     /** 예약 뒤 다음 가게 추천 후보가 있음(E8) → 그 예약의 손님(회원 계정 · 비회원 예약)에게(FR-CRS-02, 3.11 N-1) */
     @TransactionalEventListener
     void onNextStoreRecommended(NextStoreRecommendedEvent e) {
-        tasks.run("next-store-notice", e, () -> {
+        tasks.runWithRetry("next-store-notice", e, () -> {
             notifications.notifyReservationCustomer(e.reservationId(), e.customerId(), NotificationType.NEXT_STORE_RECOMMENDED,
                     Map.of("reservationId", String.valueOf(e.reservationId()), "baseStoreId", String.valueOf(e.storeId())));
         });

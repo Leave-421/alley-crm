@@ -3,6 +3,7 @@ package com.alleycrm.notification;
 import com.alleycrm.account.AccountRole;
 import com.alleycrm.common.error.ApiException;
 import com.alleycrm.common.error.ErrorCode;
+import com.alleycrm.config.AfterCommitDedupe;
 import com.alleycrm.customer.CustomerService;
 import java.time.Clock;
 import java.time.Instant;
@@ -13,6 +14,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Service;
@@ -51,17 +53,26 @@ public class NotificationService {
         insert(NotificationType.RECIPIENT_ACCOUNT, accountId, type, payload);
     }
 
-    /** 상인회 쿠폰 행사 알림을 AfterCommitTasks가 연 트랜잭션에서 회원 계정 전체에 저장한다. */
+    /**
+     * 상인회 쿠폰 행사 알림을 AfterCommitTasks가 연 트랜잭션에서 회원 계정 전체에 저장한다.
+     * 재시도 작업 안이면 중복 방지 키를 함께 남기고, 같은 키로 이미 저장된 회원은 건너뛴다(#467).
+     * 커밋이 됐는지 불분명한 실패 뒤 다시 돌아도 회원마다 한 건만 남고, 그 사이 가입한 회원만 새로 채운다.
+     * 키가 없으면(재시도 밖) {@code n.dedupe_key = NULL}이 참이 되지 않아 전원에게 저장한다.
+     */
     int notifyAssociationCouponOpened(long eventId) {
         LocalDateTime createdAt = now();
         String payload = json.writeValueAsString(Map.of("associationCouponEventId", String.valueOf(eventId)));
+        String dedupeKey = AfterCommitDedupe.currentKey().orElse(null);
         return jdbc.update("""
-                INSERT INTO notification (recipient_type, recipient_id, type, payload, created_at)
-                SELECT ?, a.id, ?, ?, ?
+                INSERT INTO notification (recipient_type, recipient_id, type, payload, created_at, dedupe_key)
+                SELECT ?, a.id, ?, ?, ?, ?
                 FROM account a
                 WHERE a.role = ?
+                  AND NOT EXISTS (SELECT 1 FROM notification n
+                                  WHERE n.recipient_type = ? AND n.recipient_id = a.id AND n.type = ? AND n.dedupe_key = ?)
                 """, NotificationType.RECIPIENT_ACCOUNT, NotificationType.ASSOCIATION_COUPON_OPENED,
-                payload, createdAt, AccountRole.CUSTOMER);
+                payload, createdAt, dedupeKey, AccountRole.CUSTOMER,
+                NotificationType.RECIPIENT_ACCOUNT, NotificationType.ASSOCIATION_COUPON_OPENED, dedupeKey);
     }
 
     /** 비회원 예약에게(비회원 예약 조회 제한 세션에서 본다, C13) */
@@ -174,14 +185,25 @@ public class NotificationService {
         return out.toArray();
     }
 
-    /** 저장하고, 커밋 뒤 실시간 전달(C15 OwnerNotificationStream)이 받도록 이벤트를 내보낸다 */
+    /**
+     * 저장하고, 커밋 뒤 실시간 전달(C15 OwnerNotificationStream)이 받도록 이벤트를 내보낸다.
+     * 재시도하는 커밋 뒤 작업 안이면 중복 방지 키를 함께 남기고, 같은 키로 이미 저장된 알림이면 건너뛴다(#467).
+     */
     private void insert(String recipientType, long recipientId, String type, Map<String, Object> payload) {
         Map<String, Object> body = payload == null ? Map.of() : payload;
         LocalDateTime createdAt = now();
-        jdbc.update("""
-                INSERT INTO notification (recipient_type, recipient_id, type, payload, created_at)
-                VALUES (?, ?, ?, ?, ?)
-                """, recipientType, recipientId, type, json.writeValueAsString(body), createdAt);
+        String dedupeKey = AfterCommitDedupe.currentKey().orElse(null);
+        try {
+            jdbc.update("""
+                    INSERT INTO notification (recipient_type, recipient_id, type, payload, created_at, dedupe_key)
+                    VALUES (?, ?, ?, ?, ?, ?)
+                    """, recipientType, recipientId, type, json.writeValueAsString(body), createdAt, dedupeKey);
+        } catch (DuplicateKeyException e) {
+            // 같은 작업 · 같은 이벤트로 이미 저장했다(재시도). 이 문장만 실패하고 트랜잭션은 계속 쓸 수 있다.
+            // 바뀐 행 수로 판단하지 않는다: MySQL 드라이버 기본값은 ON DUPLICATE KEY UPDATE에서도 찾은 행 수(1)를 돌려준다
+            if (dedupeKey == null) throw e;
+            return;
+        }
         long id = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class); // 같은 트랜잭션 · 같은 연결
         events.publishEvent(new NotificationStoredEvent(recipientType, recipientId,
                 new Notification(id, type, body, null, createdAt.toInstant(ZoneOffset.UTC))));

@@ -24,7 +24,7 @@ class CouponStatusNotificationListener {
 
     @TransactionalEventListener
     void onChanged(CouponStatusChangedEvent e) {
-        tasks.run("coupon-status-notice", e, () -> {
+        tasks.runWithRetry("coupon-status-notice", e, () -> {
             customers.memberAccountId(e.customerId()).ifPresent(accountId ->
                     notifications.notifyAccount(accountId, NotificationType.COUPON_STATUS,
                             Map.of("couponId", String.valueOf(e.couponId()), "status", e.status())));

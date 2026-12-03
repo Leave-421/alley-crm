@@ -24,7 +24,7 @@ class StoreJoinNotificationListener {
 
     @TransactionalEventListener
     void onDecided(StoreJoinDecidedEvent e) {
-        tasks.run("store-join-notice", e, () -> {
+        tasks.runWithRetry("store-join-notice", e, () -> {
             accountService.findOwnerAccountId(e.storeId()).ifPresent(ownerId ->
                     notifications.notifyAccount(ownerId, NotificationType.STORE_JOIN_RESULT,
                             Map.of("storeId", String.valueOf(e.storeId()), "joinStatus", e.joinStatus())));
