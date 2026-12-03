@@ -2,7 +2,7 @@ import { RESERVATION_STATUS_LABELS } from '@/api/ownerReservations.js';
 import { formatTime } from './reservationFormat.js';
 import styles from './DayTimeline.module.css';
 
-const STATUSES = ['requested', 'confirmed', 'visited', 'canceled']; // 막대 · 범례 순서
+const STATUSES = ['confirmed', 'visited', 'canceled']; // 막대 · 범례 순서. D28(#460)부터 신청(requested) 단계가 없다
 const MIN_SPAN_HOURS = 6; // 예약이 몰려 있어도 축은 이만큼은 보여 준다
 
 /** '17:30' → 1050(분) */

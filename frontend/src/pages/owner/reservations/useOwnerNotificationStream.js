@@ -6,8 +6,11 @@ import { useEffect, useRef, useState } from 'react';
 
 export const OWNER_NOTIFICATION_STREAM_PATH = '/api/v1/owner/notifications/stream';
 
-/** O-01이 받으면 예약 목록을 다시 불러오는 알림 종류(계약 C15, FR-NTF-01 #1) */
-export const RESERVATION_RELOAD_TYPES = Object.freeze(['reservation_requested', 'change_requested', 'reservation_canceled', 'delay_reported']);
+/**
+ * O-01이 받으면 예약 목록을 다시 불러오는 알림 종류(계약 C15, FR-NTF-01 #1).
+ * D28(#460)부터 새 예약은 reservation_booked, 손님 변경은 reservation_changed(둘 다 바로 확정된 뒤)로 온다.
+ */
+export const RESERVATION_RELOAD_TYPES = Object.freeze(['reservation_booked', 'reservation_changed', 'reservation_canceled', 'delay_reported']);
 
 /** 연결 상태: connecting 연결 중 · open 받는 중 · reconnecting 다시 연결하는 중 · closed 끊김(서버가 거절해 다시 연결하지 않음) */
 export const STREAM_STATUS = Object.freeze({ CONNECTING: 'connecting', OPEN: 'open', RECONNECTING: 'reconnecting', CLOSED: 'closed' });

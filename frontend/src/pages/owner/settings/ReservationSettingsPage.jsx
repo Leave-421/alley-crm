@@ -38,7 +38,7 @@ export default function ReservationSettingsPage() {
   }
 
   function handleSettingsSaved(settings) {
-    setNotice('저장했어요. 바뀐 설정은 이제부터 들어오는 신청에 적용되고, 이미 받은 예약은 그대로예요.');
+    setNotice('저장했어요. 바뀐 설정은 이제부터 들어오는 예약에 적용되고, 이미 받은 예약은 그대로예요.');
     setResult((previous) => ({ ...previous, settings }));
   }
 

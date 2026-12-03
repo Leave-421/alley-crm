@@ -11,7 +11,10 @@ export const RESERVATION_STATUS_LABELS = Object.freeze({
   canceled: '취소',
 });
 
-/** 취소 사유 enum(CONTRACTS.md 「3」 reservation.cancelReason)과 화면 글자. 사장님 거절 · 자동 거절 · 휴업 중 자동 취소 모두 '가게 측 취소'다. */
+/**
+ * 취소 사유 enum(CONTRACTS.md 「3」 reservation.cancelReason)과 화면 글자.
+ * store_rejected는 D28(#460)부터 사장님이 확정 예약을 취소한 '가게 측 취소'다(예전 거절 · 자동 거절 이력도 같은 값).
+ */
 export const CANCEL_REASON_LABELS = Object.freeze({
   customer_canceled: '손님 취소',
   store_rejected: '가게 측 취소',
@@ -29,11 +32,6 @@ export function getOwnerReservations(date) {
 /** 예약 상세(D4, O-13). 목록 항목과 같은 모양 + referralFeeRate. 없거나 다른 가게 예약이면 404 */
 export function getOwnerReservation(id) {
   return api.get(`/api/v1/owner/reservations/${encodeURIComponent(id)}`);
-}
-
-/** 승인(D3): 신청 → 확정. 응답은 Reservation. 신청이 아니거나 예약 시각이 지났으면 409 conflict. */
-export function confirmReservation(id) {
-  return api.post(`/api/v1/owner/reservations/${encodeURIComponent(id)}/confirm`);
 }
 
 /** 방문 금액 범위(D11 「정책에 따라 정한 것」). 0원 방문도 기록할 수 있다. */
@@ -56,7 +54,15 @@ export function confirmCouponUse(id) {
   return api.post(`/api/v1/owner/reservations/${encodeURIComponent(id)}/coupon-use`);
 }
 
-/** 거절(D3): 신청 → 취소(가게 거절). 예약금 100% 환불 · 쿠폰 적용 취소는 서버가 한다. 응답은 Reservation. */
-export function rejectReservation(id) {
-  return api.post(`/api/v1/owner/reservations/${encodeURIComponent(id)}/reject`);
+/** 사장님 취소 사유 길이(D28, 앞뒤 공백 뺀 1 ~ 200자) */
+export const STORE_CANCEL_REASON_MAX = 200;
+
+/**
+ * 사장님 확정 예약 취소(D28 #460): 확정 → 취소(cancelReason store_rejected, '가게 측 취소'). 예약 시각 전까지만.
+ * 사유 필수(자유 글, 앞뒤 공백 뺀 1 ~ 200자). 예약금 100% 환불 · 적용 쿠폰 적용 취소는 서버가 한다. 손님에게 사유와 함께 취소 알림이 간다.
+ * 실패: 400 invalid(사유 없음 · 너무 김) · 404 not_found(다른 가게 · 없음) · 409 conflict(확정이 아님 · 예약 시각 지남). 응답은 Reservation.
+ * (신규 · 변경은 바로 확정돼 승인 · 거절 /confirm · /reject는 없어졌다.)
+ */
+export function cancelOwnerReservation(id, reason) {
+  return api.post(`/api/v1/owner/reservations/${encodeURIComponent(id)}/cancel`, { reason });
 }

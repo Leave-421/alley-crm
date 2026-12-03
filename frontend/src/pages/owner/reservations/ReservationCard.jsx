@@ -3,10 +3,10 @@ import { Link } from 'react-router';
 import { ApiError } from '@/api/client.js';
 import {
   CANCEL_REASON_LABELS,
+  cancelOwnerReservation,
   confirmCouponUse,
-  confirmReservation,
-  rejectReservation,
   RESERVATION_STATUS_LABELS,
+  STORE_CANCEL_REASON_MAX,
   visitReservation,
   VISIT_AMOUNT_LIMITS,
 } from '@/api/ownerReservations.js';
@@ -17,18 +17,20 @@ import { formatDayLabel, formatTime, formatWon, toDateKey } from './reservationF
 import { describeAppliedCoupon, previewVisit } from './visitPreview.js';
 import styles from './OwnerReservations.module.css';
 
+/** 안내 문장 속 손님 호칭: 가린 이름에 '님'을 붙인다. 이름이 '님'으로 끝나면(예: 시***님) 그대로, 없으면 '손님' */
+const honorific = (maskedName) => (!maskedName ? '손님' : maskedName.endsWith('님') ? maskedName : `${maskedName}님`);
+
 /**
  * 날짜별 목록의 예약 한 건(계약 D4 items[]).
  * 손님은 가린 이름만, 추천은 '추천으로 왔어요' 여부만 보여 준다. 보낸 가게 이름 · 전화번호는 응답에도 없다(FR-CUS-05, FR-RSV-04).
- * '신청' 예약은 승인 · 거절(B7, FR-RSV-03), '확정' 예약은 방문 처리, 쿠폰이 있는 '방문' 예약은 쿠폰 사용 확인(B8)을 한다.
- * referralFeeRate: 목록 응답의 소개 수수료율(설정값, 방문 처리 미리보기용).
+ * D28(#460): 신규 예약 · 변경은 바로 확정돼 승인 · 거절이 없다. '확정' 예약은 방문 처리와, 예약 시각 전이면 사장님 취소(사유 필수, 가게 측 취소),
+ * 쿠폰이 있는 '방문' 예약은 쿠폰 사용 확인(B8)을 한다.
+ * referralFeeRate: 목록 응답의 소개 수수료율(설정값, 방문 처리 미리보기용). nowMs: 서버 기준 지금(시연 시계 반영, 취소 가능 여부).
  */
-export default function ReservationCard({ reservation, referralFeeRate, onDecided, onOutdated }) {
+export default function ReservationCard({ reservation, referralFeeRate, nowMs, onDecided, onOutdated }) {
   const { startAt, maskedName, partySize, status, cancelReason, customerType, fromRecommendation, requestNote, depositAmount } =
     reservation;
   const canceled = status === 'canceled';
-  // 변경 신청(D8, O-02): 신청 상태이고 바꿀 값이 있으면 확정 예약의 변경 요청이다
-  const isChangeRequest = status === 'requested' && (reservation.pendingStartAt != null || reservation.pendingPartySize != null);
   const details = [`${partySize}명`, customerType === 'guest' ? '비회원' : '회원'];
   if (depositAmount > 0) details.push(`예약금 ${formatWon(depositAmount)}`);
 
@@ -41,10 +43,8 @@ export default function ReservationCard({ reservation, referralFeeRate, onDecide
           </time>
           <span>{maskedName ?? '이름 없음'}</span>
         </p>
-        <Badge tone={status}>{isChangeRequest ? '변경 요청' : (RESERVATION_STATUS_LABELS[status] ?? status)}</Badge>
+        <Badge tone={status}>{RESERVATION_STATUS_LABELS[status] ?? status}</Badge>
       </div>
-
-      {isChangeRequest && <ChangeRequestInfo reservation={reservation} />}
 
       {/* 손님이 입력한 지연(D14, FR-RSV-10): '손님이 N분 늦어요 · 예상 도착 HH:mm'. 예약 시각은 바뀌지 않는다 */}
       {reservation.expectedArrivalAt && status === 'confirmed' && (
@@ -54,7 +54,13 @@ export default function ReservationCard({ reservation, referralFeeRate, onDecide
         </p>
       )}
 
-      {canceled && cancelReason && <p className={styles.cancelReason}>취소 사유: {CANCEL_REASON_LABELS[cancelReason] ?? cancelReason}</p>}
+      {canceled && cancelReason && (
+        <p className={styles.cancelReason}>
+          취소 사유: {CANCEL_REASON_LABELS[cancelReason] ?? cancelReason}
+          {/* 사장님 취소 때 적은 사유(D28, cancelNote). 손님에게도 같은 사유가 알림으로 간다 */}
+          {reservation.cancelNote && ` · ${reservation.cancelNote}`}
+        </p>
+      )}
 
       <p className={styles.cardMeta}>
         {details.join(' · ')} · {/* O-13 예약 상세(A27): 예약 번호 · 진행 단계 · 취소 환불 기준 */}
@@ -90,14 +96,8 @@ export default function ReservationCard({ reservation, referralFeeRate, onDecide
         </p>
       )}
 
-      {status === 'requested' &&
-        (isChangeRequest ? (
-          <ChangeDecisionActions reservation={reservation} onOutdated={onOutdated} />
-        ) : (
-          <DecisionActions reservation={reservation} onDecided={onDecided} onOutdated={onOutdated} />
-        ))}
       {status === 'confirmed' && (
-        <VisitAction reservation={reservation} referralFeeRate={referralFeeRate} onDecided={onDecided} onOutdated={onOutdated} />
+        <ConfirmedActions reservation={reservation} referralFeeRate={referralFeeRate} nowMs={nowMs} onDecided={onDecided} onOutdated={onOutdated} />
       )}
       {status === 'visited' && reservation.coupon && <CouponUseAction reservation={reservation} onDecided={onDecided} />}
     </article>
@@ -113,18 +113,132 @@ function parseVisitAmount(text) {
 }
 
 /**
+ * 확정 예약의 처리: 방문 처리(B8)와 사장님 취소(D28). 한 번에 하나만 연다.
+ * 취소는 예약 시각 전까지만 보인다(지난 뒤에는 방문 처리나 자동 취소, 서버도 409로 막는다).
+ */
+function ConfirmedActions({ reservation, referralFeeRate, nowMs, onDecided, onOutdated }) {
+  const [mode, setMode] = useState(null); // 'visit' | 'cancel'
+  const cancelable = nowMs != null && Date.parse(reservation.startAt) > nowMs;
+  if (mode === 'visit') {
+    return <VisitAction reservation={reservation} referralFeeRate={referralFeeRate} onDecided={onDecided} onOutdated={onOutdated} onClose={() => setMode(null)} />;
+  }
+  if (mode === 'cancel') return <StoreCancelAction reservation={reservation} onDecided={onDecided} onOutdated={onOutdated} onClose={() => setMode(null)} />;
+  return (
+    <div className={styles.decision}>
+      <div className={styles.actions}>
+        {cancelable && (
+          <Button variant="secondary" onClick={() => setMode('cancel')}>
+            예약 취소
+          </Button>
+        )}
+        <Button onClick={() => setMode('visit')}>방문 처리</Button>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * 사장님 확정 예약 취소(D28 #460, '가게 측 취소'): 불가피한 사유를 적고(1 ~ 200자) 한 번 더 확인한다.
+ * 예약금은 100% 환불되고 적용 쿠폰은 적용 취소돼 손님이 다시 쓸 수 있다. 손님에게 사유와 함께 취소 알림이 간다.
+ * 화면 검사(trim)는 입력 편의용이고 서버가 최종 기준(400 invalid). 확정이 아니거나 예약 시각이 지났으면(409 · 404) 목록을 다시 읽는다.
+ */
+function StoreCancelAction({ reservation, onDecided, onOutdated, onClose }) {
+  const id = useId();
+  const [reason, setReason] = useState('');
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const who = honorific(reservation.maskedName);
+  const trimmed = reason.trim();
+  const refund = reservation.depositAmount > 0 ? `예약금 ${formatWon(reservation.depositAmount)}은 100% 환불돼요` : '예약금은 없어요';
+  const coupon = reservation.coupon ? ' 적용된 쿠폰은 적용 취소돼 손님이 다시 쓸 수 있어요.' : '';
+
+  function start(event) {
+    event.preventDefault();
+    if (trimmed.length < 1 || trimmed.length > STORE_CANCEL_REASON_MAX) {
+      setError(`취소 사유를 1 ~ ${STORE_CANCEL_REASON_MAX}자로 적어 주세요.`);
+      return;
+    }
+    setError(null);
+    setConfirming(true);
+  }
+
+  async function run() {
+    if (busy) return; // 연타 중복 제출 방지
+    setBusy(true);
+    setError(null);
+    try {
+      const result = await cancelOwnerReservation(reservation.id, trimmed);
+      onDecided(result, `${who} 예약을 취소했어요 · 가게 측 취소 · ${refund}. 손님에게 사유와 함께 알림이 가요.`);
+    } catch (caught) {
+      if (caught instanceof ApiError && (caught.code === 'conflict' || caught.code === 'not_found')) {
+        onOutdated(`${who} 예약은 확정 상태가 아니거나 예약 시각이 지나 취소할 수 없어요. 목록을 다시 불러왔어요.`);
+        return;
+      }
+      setError(caught instanceof ApiError ? caught.message : '예약을 취소하지 못했어요.');
+      setConfirming(false);
+      setBusy(false);
+    }
+  }
+
+  if (confirming) {
+    return (
+      <div className={styles.decision}>
+        <p className={styles.warning}>
+          {who} 예약을 가게 측 취소할까요? {refund}.{coupon} 사유 ‘{trimmed}’가 손님에게 알림으로 가고, 되돌릴 수 없어요.
+        </p>
+        {error && (
+          <p className={styles.error} role="alert">
+            {error}
+          </p>
+        )}
+        <div className={styles.actions}>
+          <Button variant="secondary" onClick={() => setConfirming(false)} disabled={busy}>
+            돌아가기
+          </Button>
+          <Button variant="danger" onClick={run} disabled={busy}>
+            {busy ? '취소하는 중' : '예약 취소하기'}
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <form className={styles.decision} onSubmit={start} noValidate>
+      <TextField
+        id={`${id}-reason`}
+        label="취소 사유(손님에게 보여요)"
+        value={reason}
+        maxLength={STORE_CANCEL_REASON_MAX}
+        onChange={(event) => setReason(event.target.value)}
+        hint={`${trimmed.length} / ${STORE_CANCEL_REASON_MAX}자 · 예: 재료 소진으로 영업을 일찍 마쳐요. 불가피할 때만 취소해 주세요.`}
+        error={error}
+      />
+      <div className={styles.actions}>
+        <Button variant="secondary" onClick={onClose}>
+          돌아가기
+        </Button>
+        <Button type="submit" variant="danger">
+          다음
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+/**
  * 확정 예약의 방문 처리(B8, FR-RSV-09). 방문 금액은 쿠폰 할인 전 결제 금액이다.
  * 입력하는 동안 방문 금액 → 쿠폰 할인 → 할인 후 금액 → 소개 수수료를 미리 보여 주고(visitPreview.js),
  * 확정 할인액은 처리 응답의 couponDiscountAmount를 쓴다. 쿠폰 사용 확인은 방문 처리와 따로 한다(FR-CPN-08).
  */
-function VisitAction({ reservation, referralFeeRate, onDecided, onOutdated }) {
+function VisitAction({ reservation, referralFeeRate, onDecided, onOutdated, onClose }) {
   const id = useId();
-  const [open, setOpen] = useState(false);
   const [amountText, setAmountText] = useState('');
   const [fieldError, setFieldError] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
-  const who = reservation.maskedName ?? '손님';
+  const who = honorific(reservation.maskedName);
 
   async function submit(event) {
     event.preventDefault();
@@ -145,23 +259,15 @@ function VisitAction({ reservation, referralFeeRate, onDecided, onOutdated }) {
           ? `소개 확정 · 수수료 ${formatWon(result.referralFee ?? 0)}(가상 잔액에서 공동 기금으로)`
           : '소개 수수료 없음',
       );
-      onDecided(result, `${who}님 방문을 처리했어요 · ${parts.join(' · ')}.`);
+      onDecided(result, `${who} 방문을 처리했어요 · ${parts.join(' · ')}.`);
     } catch (caught) {
       if (caught instanceof ApiError && (caught.code === 'conflict' || caught.code === 'not_found')) {
-        onOutdated(`${who}님 예약은 확정 상태가 아니라 방문 처리할 수 없어요. 목록을 다시 불러왔어요.`);
+        onOutdated(`${who} 예약은 확정 상태가 아니라 방문 처리할 수 없어요. 목록을 다시 불러왔어요.`);
         return;
       }
       setError(caught instanceof ApiError ? caught.message : '방문 처리하지 못했어요.');
       setBusy(false);
     }
-  }
-
-  if (!open) {
-    return (
-      <div className={styles.decision}>
-        <Button onClick={() => setOpen(true)}>방문 처리</Button>
-      </div>
-    );
   }
 
   return (
@@ -182,8 +288,8 @@ function VisitAction({ reservation, referralFeeRate, onDecided, onOutdated }) {
         </p>
       )}
       <div className={styles.actions}>
-        <Button variant="secondary" onClick={() => setOpen(false)} disabled={busy}>
-          취소
+        <Button variant="secondary" onClick={onClose} disabled={busy}>
+          돌아가기
         </Button>
         <Button type="submit" disabled={busy}>
           {busy ? '처리 중' : '방문 처리하기'}
@@ -245,7 +351,7 @@ function CouponUseAction({ reservation, onDecided }) {
     try {
       const result = await confirmCouponUse(reservation.id);
       const discount = result.discountAmount > 0 ? `할인 ${formatWon(result.discountAmount)}` : '서비스 제공 쿠폰';
-      onDecided({ ...reservation, coupon: { ...reservation.coupon, status: 'used', usedAt: result.usedAt } }, `${reservation.maskedName ?? '손님'}님 쿠폰 사용을 확인했어요 · ${discount}.`);
+      onDecided({ ...reservation, coupon: { ...reservation.coupon, status: 'used', usedAt: result.usedAt } }, `${honorific(reservation.maskedName)} 쿠폰 사용을 확인했어요 · ${discount}.`);
     } catch (caught) {
       setMessage(caught instanceof ApiError && caught.code === 'conflict' ? caught.message : '쿠폰 사용을 확인하지 못했어요.');
     } finally {
@@ -279,149 +385,4 @@ function CouponUseAction({ reservation, onDecided }) {
 /** 운영 시간대 '11월 28일 21:00' · 같은 날이면 '21:00' */
 function describeWhen(instant, baseInstant) {
   return toDateKey(instant) === toDateKey(baseInstant) ? formatTime(instant) : `${formatDayLabel(toDateKey(instant))} ${formatTime(instant)}`;
-}
-
-/**
- * O-02 예약 변경 요청(B7, FR-RSV-07): 원래 일시 · 인원과 바뀔 일시 · 인원. O-01 카드 안에 합쳐 보여 준다(07-screens O-02 '합쳐도 된다').
- * 원래 시각과 바뀐 시각 중 이른 쪽까지 승인하지 않으면 변경만 자동 거절된다(원래 예약은 그대로).
- */
-function ChangeRequestInfo({ reservation }) {
-  const { startAt, partySize, pendingStartAt, pendingPartySize } = reservation;
-  const nextStart = pendingStartAt ?? startAt;
-  const nextParty = pendingPartySize ?? partySize;
-  return (
-    <div className={styles.changeBox}>
-      <p>
-        <span className={styles.changeLabel}>원래</span> {describeWhen(startAt, startAt)} · {partySize}명
-      </p>
-      <p>
-        <span className={styles.changeLabel}>바꿀 값</span> <strong>{describeWhen(nextStart, startAt)} · {nextParty}명</strong>
-      </p>
-      <p className={styles.cardMeta}>원래 시각과 바뀐 시각 중 이른 쪽까지 승인하지 않으면 변경만 자동 거절되고, 원래 예약은 그대로예요.</p>
-    </div>
-  );
-}
-
-/**
- * 변경 요청의 승인 · 거절(B7, FR-RSV-07). D3 승인 · 거절 API를 그대로 쓴다(D8 「사장님 처리」).
- * 승인: 자리를 다시 확인하고 예약금 차액을 서버가 정산해 바꾼 값으로 확정. 거절: 원래 값으로 확정 유지(취소가 아님).
- * 예약 날짜가 바뀔 수 있어 처리 뒤 목록을 다시 읽는다.
- */
-function ChangeDecisionActions({ reservation, onOutdated }) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(null);
-  const who = reservation.maskedName ?? '손님';
-  const next = `${describeWhen(reservation.pendingStartAt ?? reservation.startAt, reservation.startAt)} · ${reservation.pendingPartySize ?? reservation.partySize}명`;
-  const original = `${formatTime(reservation.startAt)} · ${reservation.partySize}명`;
-
-  async function decide(action) {
-    setBusy(true);
-    setError(null);
-    try {
-      if (action === 'confirm') {
-        await confirmReservation(reservation.id);
-        onOutdated(`${who}님 변경을 승인했어요 · 바꾼 값(${next})으로 확정됐고, 예약금 차액은 자동으로 정산돼요.`);
-      } else {
-        await rejectReservation(reservation.id);
-        onOutdated(`${who}님 변경을 거절했어요 · 원래 예약(${original}) 그대로예요.`);
-      }
-    } catch (caught) {
-      if (caught instanceof ApiError && caught.code === 'insufficient_balance') {
-        setError('손님 가상 잔액이 모자라 늘어난 예약금을 받을 수 없어요. 변경은 대기 그대로예요.');
-      } else if (caught instanceof ApiError && (caught.code === 'conflict' || caught.code === 'not_found')) {
-        onOutdated(`${who}님 변경 요청은 이미 처리됐거나 처리할 수 있는 시각이 지났어요. 목록을 다시 불러왔어요.`);
-        return;
-      } else {
-        setError(caught instanceof ApiError ? caught.message : '처리하지 못했어요.');
-      }
-      setBusy(false);
-    }
-  }
-
-  return (
-    <div className={styles.decision}>
-      {error && (
-        <p className={styles.error} role="alert">
-          {error}
-        </p>
-      )}
-      <div className={styles.actions}>
-        <Button variant="secondary" onClick={() => decide('reject')} disabled={busy}>
-          변경 거절
-        </Button>
-        <Button onClick={() => decide('confirm')} disabled={busy}>
-          변경 승인
-        </Button>
-      </div>
-    </div>
-  );
-}
-
-/** 신청 예약의 승인 · 거절. 거절은 한 번 더 확인한다(취소 · 환불로 되돌릴 수 없음). */
-function DecisionActions({ reservation, onDecided, onOutdated }) {
-  const [confirmingReject, setConfirmingReject] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(null);
-  const who = reservation.maskedName ?? '손님';
-  const refund = reservation.depositAmount > 0 ? `예약금 ${formatWon(reservation.depositAmount)}은 100% 환불돼요` : '예약금은 없어요';
-
-  async function decide(action) {
-    setBusy(true);
-    setError(null);
-    try {
-      if (action === 'confirm') {
-        const result = await confirmReservation(reservation.id);
-        onDecided(result, `${who}님 예약을 승인했어요 · 손님에게 확정 알림이 가요.`);
-      } else {
-        const result = await rejectReservation(reservation.id);
-        onDecided(result, `${who}님 예약을 거절했어요 · 사유: 가게 측 취소 · ${refund}. 손님에게 알림이 가요.`);
-      }
-    } catch (caught) {
-      if (caught instanceof ApiError && (caught.code === 'conflict' || caught.code === 'not_found')) {
-        onOutdated(`${who}님 예약은 이미 처리됐거나 예약 시각이 지나 자동 거절 대상이에요. 목록을 다시 불러왔어요.`);
-        return;
-      }
-      setError(caught instanceof ApiError ? caught.message : '처리하지 못했어요.');
-      setBusy(false);
-    }
-  }
-
-  if (confirmingReject) {
-    return (
-      <div className={styles.decision}>
-        <p className={styles.warning}>거절하면 예약이 취소(사유 ‘가게 측 취소’)되고 {refund}. 되돌릴 수 없어요.</p>
-        {error && (
-          <p className={styles.error} role="alert">
-            {error}
-          </p>
-        )}
-        <div className={styles.actions}>
-          <Button variant="secondary" onClick={() => setConfirmingReject(false)} disabled={busy}>
-            돌아가기
-          </Button>
-          <Button variant="danger" onClick={() => decide('reject')} disabled={busy}>
-            거절하기
-          </Button>
-        </div>
-      </div>
-    );
-  }
-
-  return (
-    <div className={styles.decision}>
-      {error && (
-        <p className={styles.error} role="alert">
-          {error}
-        </p>
-      )}
-      <div className={styles.actions}>
-        <Button variant="secondary" onClick={() => setConfirmingReject(true)} disabled={busy}>
-          거절
-        </Button>
-        <Button onClick={() => decide('confirm')} disabled={busy}>
-          승인
-        </Button>
-      </div>
-    </div>
-  );
 }

@@ -242,14 +242,13 @@ const MOCK_DAY = [
   { time: '19:00', partySize: 2, status: 'confirmed', cancelReason: null, customerType: 'guest', maskedName: '김*코', fromRecommendation: false, requestNote: '창가 자리면 좋겠어요', depositAmount: 0 },
   { time: '19:30', partySize: 4, status: 'canceled', cancelReason: 'store_rejected', customerType: 'guest', maskedName: '정*늘', fromRecommendation: true, requestNote: null, depositAmount: 20000 },
   { time: '20:00', partySize: 1, status: 'canceled', cancelReason: 'auto_canceled', customerType: 'guest', maskedName: null, fromRecommendation: false, requestNote: null, depositAmount: 0 },
-  { time: '20:30', partySize: 2, status: 'requested', cancelReason: null, customerType: 'member', maskedName: '최*아', fromRecommendation: true, requestNote: '아이 의자 1개', depositAmount: 10000 },
-  { time: '21:30', partySize: 3, status: 'requested', cancelReason: null, customerType: 'guest', maskedName: '한*름', fromRecommendation: false, requestNote: null, depositAmount: 0 },
-  // 손님이 확정 예약을 바꾸겠다고 한 변경 신청(D8): status는 requested, 원래 값은 그대로, pending에 바꿀 값
-  { time: '21:00', partySize: 2, status: 'requested', cancelReason: null, customerType: 'member', maskedName: '송*비', fromRecommendation: false, requestNote: null, depositAmount: 10000, pending: { time: '21:30', partySize: 4 } },
+  { time: '20:30', partySize: 2, status: 'confirmed', cancelReason: null, customerType: 'member', maskedName: '최*아', fromRecommendation: true, requestNote: '아이 의자 1개', depositAmount: 10000 },
+  { time: '21:30', partySize: 3, status: 'confirmed', cancelReason: null, customerType: 'guest', maskedName: '한*름', fromRecommendation: false, requestNote: null, depositAmount: 0 },
+  // 사장님이 예약 시각 전에 취소한 예약(D28 #460): 가게 측 취소 + 사유
+  { time: '21:00', partySize: 2, status: 'canceled', cancelReason: 'store_rejected', cancelNote: '재료 소진으로 영업을 일찍 마쳐요', customerType: 'member', maskedName: '송*비', fromRecommendation: false, requestNote: null, depositAmount: 10000 },
 ];
 
-// 승인 · 거절(D3) · 방문 처리(D11)로 바뀐 칸. 예약 id → { status, cancelReason, visitAmount?, visitedAt?, time?, partySize?, changeDecided? }.
-// 변경 신청(D8)을 승인하면 time · partySize가 바뀐 값으로, 거절하면 원래 값으로 confirmed가 된다.
+// 사장님 취소(D28 #460) · 방문 처리(D11)로 바뀐 칸. 예약 id → { status, cancelReason, cancelNote?, visitAmount?, visitedAt? }.
 // 새로고침하면 처음으로 돌아간다.
 const decided = new Map();
 
@@ -296,9 +295,9 @@ function discountFor(coupon, visitAmount) {
 
 // 실시간 알림 목(ownerNotificationStream.js)이 '새 예약'을 넣는 곳. 날짜 → 그날 더 들어온 예약들
 const incomingByDate = new Map();
-const INCOMING_TEMPLATE = { time: '22:00', partySize: 2, status: 'requested', cancelReason: null, customerType: 'guest', maskedName: '윤*솔', fromRecommendation: true, requestNote: '방금 들어온 예약', depositAmount: 0 };
+const INCOMING_TEMPLATE = { time: '22:00', partySize: 2, status: 'confirmed', cancelReason: null, customerType: 'guest', maskedName: '윤*솔', fromRecommendation: true, requestNote: '방금 들어온 예약', depositAmount: 0 };
 
-/** 그날 새 신청 예약을 하나 더한다(목). 더한 예약 id를 돌려준다. */
+/** 그날 새 예약(바로 확정, D28)을 하나 더한다(목). 더한 예약 id를 돌려준다. */
 export function addMockIncomingReservation(date) {
   const list = incomingByDate.get(date) ?? [];
   incomingByDate.set(date, [...list, { ...INCOMING_TEMPLATE, time: `22:${String(list.length * 10).padStart(2, '0')}` }]);
@@ -310,11 +309,10 @@ function mockOwnerReservations(date) {
   return [...MOCK_DAY, ...(incomingByDate.get(date) ?? [])].map((item, index) => {
     const id = `${day}-${index + 1}`;
     const changed = decided.get(id) ?? {};
-    const startAt = new Date(`${date}T${changed.time ?? item.time}:00+09:00`);
-    // 변경 신청은 결정되기 전까지만 pending 값이 있다
-    const pending = item.pending && !changed.changeDecided ? item.pending : null;
+    const startAt = new Date(`${date}T${item.time}:00+09:00`);
     const status = changed.status ?? item.status;
     const cancelReason = changed.status ? changed.cancelReason : item.cancelReason;
+    const cancelNote = changed.status ? (changed.cancelNote ?? null) : (item.cancelNote ?? null);
     // 처음부터 방문인 목 예약은 방문 금액 30,000원으로 본다
     const visitAmount = changed.visitAmount ?? (item.status === 'visited' ? 30000 : null);
     const visitedAt = changed.visitedAt ?? (item.status === 'visited' ? startAt.toISOString() : null);
@@ -322,13 +320,14 @@ function mockOwnerReservations(date) {
       id,
       reservationNo: `K7Q2M9X${'ABCDEFGHJKLMNPQR'[index] ?? 'Z'}`, // 8자, 헷갈리는 0 O 1 I 없음(계약)
       startAt: startAt.toISOString(),
-      partySize: changed.partySize ?? item.partySize,
-      pendingStartAt: pending ? new Date(`${date}T${pending.time}:00+09:00`).toISOString() : null,
-      pendingPartySize: pending ? pending.partySize : null,
+      partySize: item.partySize,
+      pendingStartAt: null,
+      pendingPartySize: null,
       // 손님이 입력한 지연 예상 도착 시각(D14). 확정 예약에만 들어온다
       expectedArrivalAt: status === 'confirmed' && MOCK_DELAY_MINUTES[index] ? new Date(startAt.getTime() + MOCK_DELAY_MINUTES[index] * 60_000).toISOString() : null,
       status,
       cancelReason,
+      cancelNote,
       requestedAt: new Date(startAt.getTime() - 26 * 3_600_000).toISOString(),
       requestNote: item.requestNote,
       depositAmount: item.depositAmount,
@@ -337,7 +336,7 @@ function mockOwnerReservations(date) {
       customerId: `c-10${(index % 8) + 1}`,
       maskedName: item.maskedName,
       fromRecommendation: item.fromRecommendation,
-      // 적용 · 사용된 쿠폰. 방문 전 취소(거절 포함)면 적용 취소라 없다(3.5)
+      // 적용 · 사용된 쿠폰. 방문 전 취소(가게 측 취소 포함)면 적용 취소라 없다(3.5)
       coupon: status === 'canceled' ? null : withUse(id, MOCK_APPLIED_COUPONS[index]),
       visitAmount,
       visitedAt,
@@ -359,36 +358,26 @@ function toReservation(item) {
   return { ...rest, storeId: '3', courseRootId: null };
 }
 
-/** 승인 · 거절 공통: 신청 상태가 아니면 409, 승인은 예약 시각이 지났어도 409(자동 거절 대상). */
-function decideReservation(next) {
-  return (info) => {
-    const blocked = rejectInvalidCsrf(info) ?? rejectNonOwner();
-    if (blocked) return blocked;
-    const found = findMockReservation(info.params.id);
-    if (!found) return errorResponse(404, 'not_found', '예약을 찾을 수 없어요.');
-    if (found.status !== 'requested') return errorResponse(409, 'conflict', '신청 상태인 예약만 처리할 수 있어요.');
-    const nowMs = Date.now() + offsetMs;
-    if (found.pendingStartAt) {
-      // 변경 신청(D8): 원래 시각과 바뀐 시각 중 이른 쪽이 지났으면 변경만 자동 거절 대상
-      if (Math.min(Date.parse(found.startAt), Date.parse(found.pendingStartAt)) <= nowMs) {
-        return errorResponse(409, 'conflict', '변경 요청을 처리할 수 있는 시각이 지났어요. 변경은 자동 거절돼요.');
-      }
-      const approve = next.status === 'confirmed';
-      const pendingTime = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(found.pendingStartAt));
-      // 승인: 바꾼 값으로 확정(예약금 차액은 서버가 정산) · 거절: 원래 값으로 확정 유지(취소가 아님)
-      const change = approve
-        ? { status: 'confirmed', cancelReason: null, time: pendingTime, partySize: found.pendingPartySize, changeDecided: true }
-        : { status: 'confirmed', cancelReason: null, changeDecided: true };
-      decided.set(found.id, change);
-      return HttpResponse.json(toReservation(findMockReservation(found.id)));
-    }
-    if (next.status === 'confirmed' && Date.parse(found.startAt) <= nowMs) {
-      return errorResponse(409, 'conflict', '예약 시각이 지나 승인할 수 없어요. 자동 거절돼요.');
-    }
-    decided.set(found.id, next);
-    const coupon = next.status === 'canceled' ? null : found.coupon; // 거절이면 쿠폰은 적용 취소
-    return HttpResponse.json(toReservation({ ...found, ...next, coupon }));
-  };
+/** 사장님 취소 사유 최대 글자 수(D28 #460, 계약 1 ~ 200자) */
+const STORE_CANCEL_NOTE_MAX = 200;
+
+/**
+ * POST /api/v1/owner/reservations/{id}/cancel (D28 #460): 예약 시각 전 확정 예약만, 사유 필수.
+ * 가게 측 취소(store_rejected) · 예약금 100% 환불 · 적용 쿠폰은 적용 취소.
+ */
+async function cancelOwnerReservation(info) {
+  const blocked = rejectInvalidCsrf(info) ?? rejectNonOwner();
+  if (blocked) return blocked;
+  const body = await info.request.json().catch(() => null);
+  const reason = typeof body?.reason === 'string' ? body.reason.trim() : '';
+  if (reason.length < 1 || reason.length > STORE_CANCEL_NOTE_MAX) return errorResponse(400, 'invalid', `취소 사유를 1 ~ ${STORE_CANCEL_NOTE_MAX}자로 적어 주세요.`);
+  const found = findMockReservation(info.params.id);
+  if (!found) return errorResponse(404, 'not_found', '예약을 찾을 수 없어요.');
+  if (found.status !== 'confirmed') return errorResponse(409, 'conflict', '확정된 예약만 취소할 수 있어요.');
+  if (Date.parse(found.startAt) <= Date.now() + offsetMs) return errorResponse(409, 'conflict', '예약 시각이 지나 취소할 수 없어요.');
+  const next = { status: 'canceled', cancelReason: 'store_rejected', cancelNote: reason };
+  decided.set(found.id, next);
+  return HttpResponse.json(toReservation({ ...found, ...next, coupon: null, refundAmount: found.depositAmount }));
 }
 
 export const reservationHandlers = [
@@ -430,9 +419,8 @@ export const reservationHandlers = [
     });
   }),
 
-  // POST /api/v1/owner/reservations/{id}/confirm · /reject (D3)
-  http.post('/api/v1/owner/reservations/:id/confirm', decideReservation({ status: 'confirmed', cancelReason: null })),
-  http.post('/api/v1/owner/reservations/:id/reject', decideReservation({ status: 'canceled', cancelReason: 'store_rejected' })),
+  // POST /api/v1/owner/reservations/{id}/cancel (D28 #460). 승인 · 거절(/confirm · /reject)은 없어졌다
+  http.post('/api/v1/owner/reservations/:id/cancel', cancelOwnerReservation),
 
   // GET /api/v1/owner/reservations?date= (D4) — 로그인한 사장님 가게의 그 날짜 예약, 시각 순
   http.get('/api/v1/owner/reservations', ({ request }) => {
