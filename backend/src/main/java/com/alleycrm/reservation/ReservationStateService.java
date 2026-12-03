@@ -5,25 +5,14 @@ import static com.alleycrm.common.time.ServiceTime.utc;
 import com.alleycrm.common.error.ApiException;
 import com.alleycrm.common.error.ErrorCode;
 import com.alleycrm.common.time.ServiceTime;
-import com.alleycrm.reservation.request.SlotRules;
 import com.alleycrm.reservation.request.StoreSlotReader;
 import com.alleycrm.reservation.request.StoreSnapshot;
-import com.alleycrm.setting.SettingKey;
-import com.alleycrm.store.StoreJoinStatus;
-import com.alleycrm.setting.SettingService;
 import com.alleycrm.settlement.SettlementLock;
-import com.alleycrm.wallet.WalletOwner;
 import com.alleycrm.wallet.FundBudgetService;
-import com.alleycrm.wallet.WalletService;
-import com.alleycrm.wallet.WalletTxType;
-import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.time.Clock;
-import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
-import java.util.Map;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.slf4j.Logger;
@@ -47,16 +36,16 @@ public class ReservationStateService {
     private final JdbcTemplate jdbc;
     private final Clock clock;
     private final ApplicationEventPublisher events;
-    private final SettingService settings;
     private final StoreSlotReader slots;
-    private final WalletService wallets;
+    private final CancelRefundPolicy refunds;
+    private final ReservationChangeService changes;
     private final SettlementLock settlementLocks;
     private final FundBudgetService fundBudgets;
     private final TransactionTemplate perRow;
 
     public ReservationStateService(ReservationRepository reservations, JdbcTemplate jdbc, Clock clock,
-            ApplicationEventPublisher events, SettingService settings,
-            StoreSlotReader slots, WalletService wallets, SettlementLock settlementLocks, FundBudgetService fundBudgets,
+            ApplicationEventPublisher events, StoreSlotReader slots, SettlementLock settlementLocks,
+            FundBudgetService fundBudgets, CancelRefundPolicy refunds, ReservationChangeService changes,
             PlatformTransactionManager txManager) {
         this.perRow = new TransactionTemplate(txManager);
         this.perRow.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
@@ -66,9 +55,9 @@ public class ReservationStateService {
         this.jdbc = jdbc;
         this.clock = clock;
         this.events = events;
-        this.settings = settings;
         this.slots = slots;
-        this.wallets = wallets;
+        this.refunds = refunds;
+        this.changes = changes;
     }
 
     /**
@@ -101,25 +90,11 @@ public class ReservationStateService {
     }
 
     /**
-     * 지금 손님이 취소하면 돌려받을 예약금(D6 규칙). 마감이 지나 취소할 수 없으면 null.
-     * 내 예약 목록(D13)이 '취소할 때 환불 금액' 안내에 같이 쓴다. 상태는 보지 않는다(부르는 쪽이 신청 · 확정만).
+     * 지금 손님이 취소하면 돌려받을 예약금(D6 규칙, {@link CancelRefundPolicy}). 마감이 지나 취소할 수 없으면 null.
+     * 내 예약 목록(D13)이 '취소할 때 환불 금액' 안내에 같이 쓴다.
      */
     public Integer customerCancelRefund(long storeId, Instant startAt, int depositAmount, Instant now) {
-        if (!now.isAfter(startAt.minus(Duration.ofHours(24)))) {
-            return depositAmount;
-        }
-        Map<String, Object> s = jdbc.queryForMap(
-                "SELECT region_id, cancel_deadline_hours, late_cancel_refund_rate FROM store WHERE id = ?", storeId);
-        Instant deadline = startAt.minus(Duration.ofHours(((Number) s.get("cancel_deadline_hours")).longValue()));
-        if (!now.isBefore(deadline)) {
-            return null;
-        }
-        BigDecimal rate = s.get("late_cancel_refund_rate") != null
-                ? (BigDecimal) s.get("late_cancel_refund_rate")
-                : settings.getDecimal(((Number) s.get("region_id")).longValue(),
-                        SettingKey.LATE_CANCEL_REFUND_RATE);
-        return rate.multiply(BigDecimal.valueOf(depositAmount))
-                .setScale(0, RoundingMode.DOWN).intValueExact();
+        return refunds.customerCancelRefund(storeId, startAt, depositAmount, now);
     }
 
     /** 사장님 취소 사유 최대 길이(D28, reservation.cancel_note) */
@@ -323,96 +298,10 @@ public class ReservationStateService {
         return n != null && n > 0;
     }
 
-    /**
-     * 손님 예약 변경(D8 · D28, FR-RSV-07): 확정 예약만, 가게 취소 마감 전까지. 새 시각 · 인원을 예약 신청과 같은 규칙
-     * (영업시간 · 휴무일 · 기간 · 자리 · 최대 인원)으로 가게 잠금 아래 확인하고, 맞으면 바로 반영한다(확정 유지).
-     * 예약금 차액은 예약할 때의 1인 예약금으로 세어 바로 정산한다. 더 내야 하는데 회원 잔액이 모자라면
-     * insufficient_balance로 거절하고 원래 예약 · 예약금 · 쿠폰은 그대로 둔다(트랜잭션 롤백).
-     */
+    /** 손님 예약 변경(D8 · D28, FR-RSV-07). 규칙과 잠금 순서는 {@link ReservationChangeService#change} */
     @Transactional
     public Reservation change(long customerId, long reservationId, Instant newStart, Integer newParty) {
-        // 잠금 순서 가게 → 예약(신규 신청과 같다). 예약을 먼저 잠그면 두 변경이 서로의 예약 · 가게를 기다려 교착이 났다(D29 재현).
-        // 가게 ID는 바뀌지 않으므로 잠그기 전에 읽어도 된다
-        Long storeId = jdbc.queryForList("SELECT store_id FROM reservation WHERE id = ?", Long.class, reservationId)
-                .stream().findFirst().orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
-        slots.lock(storeId);
-        Reservation r = reservations.findForUpdate(reservationId)
-                .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
-        if (r.getCustomerId() != customerId) {
-            throw new ApiException(ErrorCode.NOT_FOUND);
-        }
-        if (!ReservationStatus.CONFIRMED.equals(r.getStatus())) {
-            throw new ApiException(ErrorCode.CONFLICT);
-        }
-        Instant now = now();
-        if (customerCancelRefund(r.getStoreId(), r.getStartAt(), r.getDepositAmount(), now) == null) {
-            throw new ApiException(ErrorCode.CONFLICT); // 가게 취소 마감이 지남(11-27)
-        }
-        Instant start = newStart == null ? r.getStartAt() : newStart;
-        int party = newParty == null ? r.getPartySize() : newParty;
-        if (party < 1 || (start.equals(r.getStartAt()) && party == r.getPartySize())) {
-            throw new ApiException(ErrorCode.INVALID); // 바뀐 값이 없음
-        }
-        checkSlot(r, start, party, now);
-        if (slots.hasActiveOf(r.getStoreId(), r.getCustomerId(), start, r.getId())) {
-            throw new ApiException(ErrorCode.CONFLICT); // 같은 손님 · 같은 시각 중복(12-01)
-        }
-        int newDeposit = bookedPerPerson(r) * party;
-        int diff = newDeposit - r.getDepositAmount();
-        if (diff > 0 && !canPay(r, diff)) {
-            throw new ApiException(ErrorCode.INSUFFICIENT_BALANCE);
-        }
-        if (diff != 0) {
-            settleDeposit(r, diff);
-        }
-        r.applyChange(start, party, newDeposit);
-        publish(r, ReservationStatus.CONFIRMED, false, ReservationStatusChangedEvent.CHANGED);
-        return r;
-    }
-
-    /** 새 시각 · 인원이 예약 신청 규칙에 맞는지(D2 · D5와 같은 규칙). 자기 예약이 이미 그 시각이면 자리 계산에서 뺀다 */
-    private StoreSnapshot checkSlot(Reservation r, Instant start, int party, Instant now) {
-        StoreSnapshot store = slots.lock(r.getStoreId())
-                .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
-        if (store.maxPartySize() != null && party > store.maxPartySize()) {
-            throw new ApiException(ErrorCode.INVALID);
-        }
-        LocalDate today = LocalDate.ofInstant(now, ServiceTime.ZONE);
-        LocalDate day = LocalDate.ofInstant(start, ServiceTime.ZONE);
-        boolean taken = slots.taken(store.id(), start) - (start.equals(r.getStartAt()) ? 1 : 0) >= store.capacityPerSlot();
-        // 탈퇴 신청 중이면 새 시각 · 인원으로 바꾸는 변경도 받지 않는다(기존 예약은 그대로, D25)
-        if (!"open".equals(store.businessStatus()) || !store.reservationEnabled() || !start.isAfter(now)
-                || StoreJoinStatus.WITHDRAW_REQUESTED.equals(store.joinStatus())
-                || day.isAfter(today.plusDays(store.bookingWindowDays()))
-                || !SlotRules.isSlotStart(store, start) || taken) {
-            throw new ApiException(ErrorCode.SLOT_UNAVAILABLE);
-        }
-        return store;
-    }
-
-    /** 예약금 차액 정산(11-27): diff > 0이면 더 내고, < 0이면 돌려받는다 */
-    private void settleDeposit(Reservation r, int diff) {
-        String type = diff > 0 ? WalletTxType.DEPOSIT_PAID : WalletTxType.DEPOSIT_REFUNDED;
-        if (isMember(r.getCustomerId())) {
-            wallets.post(WalletOwner.customer(r.getCustomerId()), type, -diff, r.getId());
-        } else {
-            String phone = jdbc.queryForObject("SELECT phone FROM customer WHERE id = ?", String.class, r.getCustomerId());
-            wallets.recordGuest(phone, type, -diff, r.getId());
-        }
-    }
-
-    /** 예약할 때의 1인 예약금 */
-    private static int bookedPerPerson(Reservation r) {
-        return r.getDepositAmount() / r.getPartySize();
-    }
-
-    /** 더 낼 금액을 낼 수 있나. 비회원은 가상 납부 기록이라 늘 된다 */
-    private boolean canPay(Reservation r, int amount) {
-        return !isMember(r.getCustomerId()) || wallets.balance(WalletOwner.customer(r.getCustomerId())) >= amount;
-    }
-
-    private boolean isMember(long customerId) {
-        return "member".equals(jdbc.queryForObject("SELECT type FROM customer WHERE id = ?", String.class, customerId));
+        return changes.change(customerId, reservationId, newStart, newParty);
     }
 
     private Reservation lockOwn(long storeId, long reservationId) {
@@ -431,13 +320,8 @@ public class ReservationStateService {
     }
 
     private void publish(Reservation r, String from, boolean byScheduler) {
-        publish(r, from, byScheduler, null);
-    }
-
-    /** change: 예약 변경(D8)일 때만 ReservationStatusChangedEvent.CHANGED */
-    private void publish(Reservation r, String from, boolean byScheduler, String change) {
         events.publishEvent(new ReservationStatusChangedEvent(r.getId(), r.getStoreId(), r.getCustomerId(),
-                from, r.getStatus(), r.getCancelReason(), byScheduler, change));
+                from, r.getStatus(), r.getCancelReason(), byScheduler, null));
     }
 
     private Instant now() {
