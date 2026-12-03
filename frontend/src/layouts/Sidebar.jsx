@@ -1,4 +1,5 @@
 import { Link, matchPath, NavLink, useLocation } from 'react-router';
+import Logo from '@/components/Logo/Logo.jsx';
 import TabIcon from '@/layouts/TabIcon.jsx';
 import styles from './Sidebar.module.css';
 
@@ -11,10 +12,12 @@ export default function Sidebar({ menu, unread }) {
   const { pathname } = useLocation();
   return (
     <aside className={styles.sidebar} aria-label={menu.areaChip ? `${menu.areaChip} 메뉴` : '주 메뉴'}>
-      <div className={styles.brand}>
-        <span className={styles.logo}>LOCORI</span>
-        {menu.areaChip && <span className={styles.area}>{menu.areaChip}</span>}
-      </div>
+      <div className={styles.panel}>
+        {/* 로고: 어두운 판 안 맨 위. 판이 어두워 버건디 부분을 크림색으로 바꾼 밝은 버전(tone="light")을 쓴다 */}
+        <div className={menu.areaChip ? `${styles.brand} ${styles.brandWithArea}` : styles.brand}>
+          <Logo className={styles.logo} tone="light" stacked />
+          {menu.areaChip && <span className={styles.area}>{menu.areaChip}</span>}
+        </div>
 
       <nav className={styles.nav}>
         {menu.sidebar.map((group) => {
@@ -56,6 +59,7 @@ export default function Sidebar({ menu, unread }) {
           <TabIcon name="person" size={16} className={styles.groupIcon} />
           <span>역할 전환(시연 도구)</span>
         </Link>
+      </div>
       </div>
     </aside>
   );

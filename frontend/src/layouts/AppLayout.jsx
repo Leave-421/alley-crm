@@ -1,4 +1,5 @@
 import { Link, matchPath, Outlet, useLocation, useMatches } from 'react-router';
+import Logo from '@/components/Logo/Logo.jsx';
 import BottomTabs from '@/layouts/BottomTabs.jsx';
 import Sidebar from '@/layouts/Sidebar.jsx';
 import TabIcon from '@/layouts/TabIcon.jsx';
@@ -20,13 +21,13 @@ export default function AppLayout({ menu }) {
   const withSidebar = Boolean(menu.sidebar);
   const group = useSidebarGroup(menu.sidebar);
   return (
-    <div className={[styles.shell, withSidebar && styles.withSidebar, withSidebar && !menu.areaChip && styles.narrowSide].filter(Boolean).join(' ')}>
+    <div className={[styles.shell, withSidebar && styles.withSidebar, withSidebar && !menu.areaChip && styles.narrowSide, menu.areaChip && styles.staff].filter(Boolean).join(' ')}>
       {withSidebar && <Sidebar menu={menu} unread={unread ?? 0} />}
       <div className={styles.main}>
         <header className={styles.header}>
           <div className={title === menu.defaultTitle ? `${styles.title} ${styles.titleBrand}` : styles.title}>
             {group && group !== title && title !== menu.defaultTitle && <span className={styles.crumbGroup}>{group}</span>}
-            {title}
+            {title === menu.defaultTitle ? <Logo className={styles.titleLogo} /> : title}
             {menu.areaChip && <span className={styles.chip}>{menu.areaChip}</span>}
           </div>
           <div className={styles.headerActions}>

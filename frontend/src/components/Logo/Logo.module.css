@@ -1,0 +1,31 @@
+/* 핀 높이(--logo-height)를 기준으로 글자 높이 · 간격이 비율로 따라간다. 기본 40px, 쓰는 곳에서 --logo-height만 바꾼다 */
+.logo {
+  --logo-height: 40px;
+
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--logo-height) * 0.24);
+  line-height: 0;
+}
+
+.mark {
+  display: block;
+  width: auto;
+  height: var(--logo-height);
+}
+
+.wordmark {
+  display: block;
+  width: auto;
+  height: calc(var(--logo-height) * 0.4);
+}
+
+/* 세로 배치: 핀 아래에 글자, 가운데 정렬 */
+.stacked {
+  flex-direction: column;
+  gap: calc(var(--logo-height) * 0.14);
+}
+
+.stacked .wordmark {
+  height: calc(var(--logo-height) * 0.34);
+}

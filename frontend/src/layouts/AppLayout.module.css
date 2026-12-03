@@ -201,12 +201,12 @@
     --sidebar-inset: 0px;
 
     grid-template-columns: 212px minmax(0, 828px);
-    column-gap: 76px;
+    column-gap: 120px;
     justify-content: center;
     max-width: none;
     padding-left: var(--layout-gutter);
-    /* 덩어리 전체를 왼쪽으로 66px 당긴다(오른쪽 여백만 132px 늘려 가운데 맞춤 기준을 옮김). 좁은 폭에서는 남는 폭만큼만 */
-    --shift-pad: clamp(0px, calc(100vw - 1140px), 132px);
+    /* 덩어리를 왼쪽으로 당긴다(오른쪽 여백만 늘려 가운데 맞춤 기준을 옮김). 좁은 폭에서는 남는 폭만큼만 */
+    --shift-pad: clamp(0px, calc(100vw - 1184px), 176px);
 
     padding-right: var(--shift-pad);
     container-type: inline-size; /* 아래 머리말이 100cqw(틀 폭)로 화면 오른쪽 끝까지 가는 폭을 계산한다 */
@@ -217,6 +217,31 @@
    * 늘어나는 길이 = 본문 열 오른쪽 끝에서 화면 끝까지의 거리 - 20px. 바탕색이 같아 이음선이 없다.
    */
   .withSidebar.narrowSide .header {
-    margin-right: calc(-1 * max(0px, (100cqw - 1116px) / 2 + var(--shift-pad) - 20px));
+    margin-right: calc(-1 * max(0px, (100cqw - 1160px) / 2 + var(--shift-pad) - 20px));
   }
+}
+
+/* 머리말 제목 자리의 로고(앱 이름 대신, 폰에서만 보인다) */
+.titleLogo {
+  --logo-height: 36px;
+}
+
+@media (max-width: 1023px) {
+  .titleBrand {
+    padding: 0;
+    border: 0;
+    background: transparent;
+  }
+}
+
+/* 사장님 · 상인회: 제목 · 큰 숫자는 대시보드와 같은 제목 글꼴(굵게) */
+.staff .content :is(h1, h2, h3) {
+  font-family: var(--font-display);
+  font-weight: var(--weight-heavy);
+  letter-spacing: -0.01em;
+}
+
+.staff .content :is([class*='Value'], [class*='amount'], [class*='Amount'], [class*='balance'], [class*='Balance']) {
+  font-family: var(--font-display);
+  font-variant-numeric: tabular-nums;
 }
