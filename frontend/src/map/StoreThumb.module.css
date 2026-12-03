@@ -1,0 +1,21 @@
+/* 건물 그림은 칸 아래(땅)에 붙인다(flex-end): 가게 입구와 간판이 보이고 위쪽 지붕은 잘린다 */
+.thumb {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  flex: none;
+  overflow: hidden;
+  border-radius: 14px;
+  background: linear-gradient(180deg, #f3eef1 0%, #e4d9df 100%);
+  box-shadow: inset 0 0 0 1px rgba(63, 36, 42, 0.1);
+}
+
+.placeholder {
+  display: grid;
+  width: 100%;
+  height: 100%;
+  place-items: center;
+  color: var(--color-brand-700);
+  font-size: 22px;
+  font-weight: var(--weight-bold);
+}

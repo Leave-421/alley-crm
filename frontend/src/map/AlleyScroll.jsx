@@ -15,6 +15,7 @@ import styles from './AlleyScroll.module.css';
 const HEADER_HEIGHT = 56;
 const MIN_FRAME_HEIGHT = 640; // 이보다 짧은 화면은 전체를 줄인다
 const MAX_UI_SCALE = 1.1; // 넓은 화면에서 글자 · 버튼이 너무 커지지 않게
+const WIDE_PANEL_MIN_WIDTH = 900; // 이 폭(목업 px) 이상이면 가게 정보를 옆 패널로(그 아래는 아래 시트)
 
 /**
  * 화면 전체를 목업 좌표계(목업 px)로 쓰고 배율 하나로 맞춘다. 폰(폭 390)은 배율 1이라 목업과 완전히 같고,
@@ -53,6 +54,7 @@ export default function AlleyScroll({ alley, stores, initialSelectedId = null, p
   const { scale, frameWidth, frameHeight } = useFrameScale(viewportRef);
   const [duration, setDuration] = useState(initialSelectedId ? '0s' : '0.2s');
   const [sheetMode, setSheetMode] = useState('peek');
+  const [panelOpen, setPanelOpen] = useState(true); // 넓은 화면의 가게 정보 패널(접기 · 펼치기)
   const [categories, setCategories] = useState([]); // 고른 업종, 빈 목록 = 전체
   const [filterOpen, setFilterOpen] = useState(false);
   const alleyLabel = ALLEY_LABELS[alley] ?? alley;
@@ -62,6 +64,11 @@ export default function AlleyScroll({ alley, stores, initialSelectedId = null, p
   const recommendation = useStoreRecommendations(selectedStore?.id ?? null, formalReservationId);
   // Spotlight(FR-MAP-05): 기준 가게 + 추천 최대 3곳만 밝게. 선택을 풀면 null(모두 원래대로). 업종 필터가 생겨도 이것이 우선
   const spotlightIds = selectedStore ? [selectedStore.id, ...(recommendation?.items ?? []).map((card) => card.store.id)] : null;
+
+  // 넓은 화면(목업 좌표로 폭 ≥ 900)이면 아래 시트 대신 장면 옆 패널. 패널은 선택한 가게의 반대쪽(가게는 왼쪽 · 오른쪽 번갈아 선다)
+  const widePanel = frameWidth >= WIDE_PANEL_MIN_WIDTH;
+  const selectedIndex = selectedStore ? storesInAlley.findIndex((store) => store.id === selectedStore.id) : -1;
+  const panelSide = selectedIndex % 2 === 0 ? 'right' : 'left';
 
   const changeDepth = useCallback(
     (depth, nextDuration) => {
@@ -78,6 +85,7 @@ export default function AlleyScroll({ alley, stores, initialSelectedId = null, p
     setFilterOpen(false); // 필터 시트와 가게 시트는 함께 열지 않는다(FR-MAP-06)
     setDuration('0.56s');
     setSheetMode('peek');
+    setPanelOpen(true);
   }
 
   function closeStore() {
@@ -115,7 +123,8 @@ export default function AlleyScroll({ alley, stores, initialSelectedId = null, p
           )}
 
           {selectedStore && (
-            <button type="button" className={`${chip.chip} ${styles.backToAlley}`} onClick={closeStore}>
+            // 왼쪽에 가게 정보 패널이 서 있으면(넓은 화면) 패널 오른쪽 옆으로 비킨다
+            <button type="button" className={`${chip.chip} ${styles.backToAlley} ${widePanel && panelSide === 'left' && panelOpen ? styles.besidePanel : ''}`} onClick={closeStore}>
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <path d="M15 18l-6-6 6-6" />
               </svg>
@@ -164,6 +173,10 @@ export default function AlleyScroll({ alley, stores, initialSelectedId = null, p
             onClose={closeStore}
             onOpenStore={openStore}
             recommendation={recommendation}
+            layout={widePanel ? 'panel' : 'sheet'}
+            panelSide={panelSide}
+            panelOpen={panelOpen}
+            onPanelToggle={() => setPanelOpen((open) => !open)}
           />
       </div>
     </div>

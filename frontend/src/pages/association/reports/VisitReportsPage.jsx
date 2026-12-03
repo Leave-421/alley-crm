@@ -14,11 +14,17 @@ import {
 } from '@/api/visitReports.js';
 import Badge from '@/components/Badge/Badge.jsx';
 import Button from '@/components/Button/Button.jsx';
+import StatusMix from '@/components/StatusMix/StatusMix.jsx';
 import TextField from '@/components/TextField/TextField.jsx';
 import { formatDateTime, formatMonth, formatSignedWon, formatWon } from '@/pages/owner/settlement/settlementFormat.js';
 import styles from '@/pages/association/coupons/AssociationCoupons.module.css';
 
 const PAGE_SIZE = 20;
+// 상태 막대 색: 처리 전(접수 · 확인 요청 · 인정 대기)은 버건디 계열로 눈에 띄게, 처리 완료는 회색으로 물러나게
+const STATUS_COLOR = { received: 'var(--color-pink-300)', owner_check_requested: 'var(--color-berry-500)', action_pending: 'var(--color-brand-700)', done: 'var(--color-gray-300)' };
+// 상태별 건수: 상태마다 한 건짜리 페이지를 받아 totalElements만 쓴다(목록 API 그대로, C23)
+const loadCounts = () =>
+  Promise.all(FILTERS.slice(1).map((item) => getAssociationVisitReports({ status: item.value, page: 0, size: 1 }).then((page) => [item.value, page.totalElements ?? 0]))).then((pairs) => Object.fromEntries(pairs));
 const FILTERS = [
   { value: null, label: '전체' },
   { value: 'received', label: '접수' },
@@ -45,7 +51,18 @@ export default function VisitReportsPage() {
   const [result, setResult] = useState({ key: null, status: 'ready', items: [], total: 0, error: null });
   const [extra, setExtra] = useState([]);
   const [notice, setNotice] = useState(null);
+  const [counts, setCounts] = useState(null); // { received, owner_check_requested, action_pending, done } | null(못 받음)
   const state = result.key === requestKey ? result : { status: 'loading', items: [], total: 0, error: null };
+
+  useEffect(() => {
+    let active = true;
+    loadCounts()
+      .then((value) => active && setCounts(value))
+      .catch(() => active && setCounts(null)); // 건수를 못 받아도 목록은 그대로 쓴다
+    return () => {
+      active = false;
+    };
+  }, [reloadCount]);
 
   useEffect(() => {
     let active = true;
@@ -92,11 +109,14 @@ export default function VisitReportsPage() {
         </p>
       )}
 
+      {counts && <ReportMix counts={counts} />}
+
       <div className={styles.choices} role="group" aria-label="신고 상태">
         {FILTERS.map((item) => (
           <label key={item.label} className={styles.choice}>
             <input type="radio" name="report-filter" checked={filter === item.value} onChange={() => setFilter(item.value)} />
             {item.label}
+            {counts && <span className={styles.chipCount}>{(item.value === null ? Object.values(counts).reduce((sum, n) => sum + n, 0) : (counts[item.value] ?? 0)).toLocaleString('ko-KR')}</span>}
           </label>
         ))}
       </div>
@@ -134,6 +154,20 @@ export default function VisitReportsPage() {
         </Button>
       )}
     </main>
+  );
+}
+
+/** 신고 상태별 건수 막대. 처리가 필요한 신고(접수 · 확인 요청 · 인정 대기)는 따로 한 줄로 알려 준다(월 정산 확정을 막는 것들) */
+function ReportMix({ counts }) {
+  const parts = FILTERS.slice(1).map((item) => ({ key: item.value, label: item.label, value: counts[item.value] ?? 0, color: STATUS_COLOR[item.value] }));
+  const total = parts.reduce((sum, part) => sum + part.value, 0);
+  const open = total - (counts.done ?? 0);
+  return (
+    <StatusMix id="report-mix" title="신고 상태" totalLabel="신고" total={total} unit="건" parts={parts}>
+      <p className={open > 0 ? styles.mixOpen : styles.mixDone} role="status">
+        {open > 0 ? `처리가 필요한 신고 ${open}건이 있어요. 모두 처리돼야 월 정산을 확정할 수 있어요.` : '처리가 필요한 신고가 없어요.'}
+      </p>
+    </StatusMix>
   );
 }
 

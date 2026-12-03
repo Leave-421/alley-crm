@@ -125,3 +125,59 @@
     margin-bottom: var(--space-3);
   }
 }
+
+/* ── 골목 카드 가로형(웹) ── */
+/* 제목은 다른 화면처럼 작고 굵게 */
+.title {
+  font-size: 24px;
+  font-weight: var(--weight-bold);
+  line-height: 30px;
+}
+
+/*
+ * 웹: 골목마다 한 줄씩, 카드를 가로로 길게 — 왼쪽에 골목 사진, 오른쪽에 이름 · 소개 · 가게 이름표 · 들어가기 버튼.
+ * 좁고 위아래로 긴 카드 3개가 나란히 있던 것을 가로로 넓은 카드 3장으로 쌓는다.
+ */
+@media (min-width: 960px) {
+  .grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-4);
+  }
+
+  .card {
+    display: grid;
+    grid-template-columns: 300px minmax(0, 1fr);
+    grid-template-rows: auto 1fr auto;
+    column-gap: var(--space-5);
+    align-items: start;
+    padding: var(--space-4);
+  }
+
+  .photo {
+    grid-column: 1;
+    grid-row: 1 / span 3;
+    align-self: stretch;
+    height: auto;
+    min-height: 190px;
+  }
+
+  .head {
+    grid-column: 2;
+    grid-row: 1;
+    margin-top: 0;
+  }
+
+  .stores {
+    grid-column: 2;
+    grid-row: 2;
+    margin: var(--space-3) 0 0;
+  }
+
+  .enter {
+    grid-column: 2;
+    grid-row: 3;
+    justify-self: stretch; /* 오른쪽 열 폭에 맞춰 이름 · 가게 이름표 · 배지의 오른쪽 끝선과 같게 */
+    width: 100%;
+    margin-top: var(--space-3);
+  }
+}

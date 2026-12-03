@@ -5,8 +5,9 @@
  */
 :root {
   /* 글꼴 — 웹폰트는 아직 불러오지 않는다(설치된 글꼴 → 시스템 글꼴 순서로 대체) */
-  --font-sans: 'Inter', 'Noto Sans KR', system-ui, -apple-system, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
-  --font-display: 'Do Hyeon', 'Noto Sans KR', var(--font-sans); /* 화면 제목(목업 .h1) */
+  /* 글꼴: 모서리가 둥근 고운 돋움(Gowun Dodum, index.html에서 불러옴). 못 불러오면 Noto Sans KR → 시스템 글꼴 */
+  --font-sans: 'Gowun Dodum', 'Noto Sans KR', system-ui, -apple-system, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
+  --font-display: var(--font-sans); /* 화면 제목: 같은 글꼴을 굵게(굵기는 각 화면 CSS) */
 
   /* 글자 크기 · 줄 높이 · 굵기 */
   --text-xs: 11px;
@@ -56,26 +57,26 @@
 
   /* 역할별 이름 */
   --color-bg: #ece4e7;
-  --gradient-bg: linear-gradient(180deg, #ece4e7 0%, #e1d6db 100%);
-  --color-surface: rgba(255, 251, 252, 0.86); /* 카드 바탕 */
-  --color-surface-border: rgba(63, 36, 42, 0.09);
+  --gradient-bg: var(--color-bg); /* 그라데이션 없이 한 색(이름은 기존 호환) */
+  --color-surface: #f8f3f5; /* 카드 바탕 */
+  --color-surface-border: #d8c9d1;
   --color-text: var(--color-ink-900);
   --color-text-muted: var(--color-ink-500);
   --color-heading: var(--color-brand-700);
   --color-border: var(--color-gray-300);
   --color-border-strong: var(--color-gray-400);
   --color-primary: var(--color-brand-700);
-  --gradient-primary: linear-gradient(180deg, var(--color-brand-600) 0%, var(--color-brand-800) 100%);
+  --gradient-primary: var(--color-brand-600); /* 그라데이션 없이 한 색 */
   --color-on-primary: var(--color-on-brand);
   --color-unread-dot: var(--color-berry-500);
   --color-danger-text: var(--color-rust-600);
   --color-focus: var(--color-brand-700);
 
   /* 하단 탭 */
-  --gradient-tabbar: linear-gradient(180deg, #4a2a31 0%, var(--color-ink-800) 100%);
-  --color-tab-inactive: #dcc8d3;
-  --color-tab-active: var(--color-white);
-  --gradient-tab-active-icon: linear-gradient(180deg, var(--color-brand-500), var(--color-brand-700));
+  --gradient-tabbar: var(--color-ink-800); /* 그라데이션 없이 한 색 */
+  --color-tab-inactive: #e0c9d3;
+  --color-tab-active: var(--color-ink-900);
+  --gradient-tab-active-icon: transparent; /* 선택한 칸은 밝은 알약(BottomTabs) 안에 아이콘만 */
 
   /*
    * 예약 상태 4개(신청 · 확정 · 방문 · 취소, 07-screens 「모든 화면 공통」).
@@ -113,8 +114,11 @@
   --radius-pill: 999px;
 
   /* 그림자 */
-  --shadow-card: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 1px 2px rgba(63, 36, 42, 0.05), 0 8px 22px rgba(63, 36, 42, 0.06);
-  --shadow-tabbar: 0 -8px 22px rgba(63, 36, 42, 0.25);
+  /* 부드러운 입체감: 오른쪽 아래 어두운 그림자 + 왼쪽 위 밝은 그림자. 떠 있는 것(card · raised), 눌린 것(pressed) */
+  --shadow-card: 8px 10px 22px rgba(110, 70, 90, 0.26), -7px -7px 16px rgba(255, 255, 255, 0.95);
+  --shadow-raised: 4px 5px 11px rgba(110, 70, 90, 0.28), -4px -4px 9px rgba(255, 255, 255, 0.95);
+  --shadow-pressed: inset 4px 4px 9px rgba(110, 70, 90, 0.26), inset -4px -4px 9px rgba(255, 255, 255, 0.95);
+  --shadow-tabbar: 8px 12px 24px rgba(40, 20, 28, 0.36), -5px -5px 14px rgba(255, 255, 255, 0.8);
 
   /*
    * 레이아웃 — 모바일 우선 반응형(기획 결정 11-24 (6) · (7), B26).

@@ -1,9 +1,9 @@
 /* A-02 가게 성과 비교: 넓은 화면은 한 표로 나란히(숫자 오른쪽 정렬 · 같은 폭 숫자), 폰은 가게 카드 */
 .tableCard {
   display: none;
-  padding: var(--space-2) var(--space-2) var(--space-3);
+  padding: 0;
   border: 1px solid var(--color-surface-border);
-  border-radius: var(--radius-xl);
+  border-radius: var(--radius-lg);
   background: var(--color-surface);
   box-shadow: var(--shadow-card);
   overflow-x: auto;
@@ -33,16 +33,19 @@
   white-space: nowrap;
 }
 
+/* 머리: 옅은 바탕 띠 + 아래 진한 선으로 본문과 나눈다 */
 .table thead th {
+  background: var(--color-gray-50);
   color: var(--color-text-muted);
   font-size: var(--text-sm);
   font-weight: var(--weight-semibold);
-  vertical-align: bottom;
+  vertical-align: middle;
 }
 
 /* 묶음 머리(예약 · 취소 / 소개 실적 / 재방문 · 수락): 묶음 아래 선으로 어디까지인지 보여 준다 */
 .table thead tr:first-child th {
-  padding-bottom: 4px;
+  padding-top: 10px;
+  padding-bottom: 6px;
   color: var(--color-ink-800);
   font-size: var(--text-md);
   font-weight: var(--weight-bold);
@@ -50,40 +53,73 @@
 }
 
 .table thead tr:first-child th[colspan] {
-  border-bottom: 2px solid var(--color-gray-200);
-}
-
-.table thead tr:last-child th {
   border-bottom: 1px solid var(--color-gray-300);
 }
 
-/* 묶음 사이 세로 구분 */
-.table .groupStart {
-  border-left: 1px solid var(--color-gray-200);
+.table thead tr:last-child th {
+  padding-top: 6px;
+  padding-bottom: 8px;
 }
 
-.table th:first-child {
+.table thead tr:last-child th,
+.table thead .storeCol {
+  border-bottom: 2px solid var(--color-gray-300);
+}
+
+/* 묶음 사이 세로 구분(머리 · 본문 끝까지) */
+.table .groupStart {
+  border-left: 1px solid var(--color-gray-300);
+}
+
+/* 가게 이름 칸: 왼쪽에 붙지 않게 안쪽 여백, 가로로 밀어도 남게 고정, 오른쪽 선으로 숫자 칸과 나눈다 */
+.table .storeCol {
   position: sticky;
   left: 0;
+  z-index: 1;
+  min-width: 128px;
+  padding-left: var(--space-5);
+  border-right: 1px solid var(--color-gray-300);
   background: var(--color-surface);
   text-align: left;
 }
 
-.table tbody th {
+/* 머리의 '가게'는 두 줄을 합친 칸 — 위아래 가운데, 아래 가게 이름과 같은 왼쪽 줄에 두고 다른 묶음 머리와 같은 굵기로 */
+.table thead tr .storeCol {
+  text-align: left;
+}
+
+.table thead .storeCol {
+  background: var(--color-gray-50);
+  color: var(--color-ink-800);
+  font-size: var(--text-md);
+  font-weight: var(--weight-bold);
+  vertical-align: middle;
+}
+
+.table tbody .storeCol {
   color: var(--color-ink-900);
   font-weight: var(--weight-semibold);
 }
 
 .table tbody tr + tr > * {
-  border-top: 1px solid var(--color-surface-border);
+  border-top: 1px solid var(--color-gray-200);
+}
+
+/* 한 줄 걸러 아주 옅은 줄무늬로 가로로 긴 줄을 따라 읽기 쉽게 */
+.table tbody tr:nth-child(even) > * {
+  background: rgba(243, 238, 241, 0.55);
+}
+
+.table tbody tr:nth-child(even) > .storeCol {
+  background: #f7f2f4;
 }
 
 .table tbody tr:hover > * {
-  background: rgba(138, 46, 64, 0.04);
+  background: rgba(138, 46, 64, 0.06);
 }
 
-.table tbody tr:hover > th:first-child {
-  background: var(--color-gray-50);
+.table tbody tr:hover > .storeCol {
+  background: #f1e6ea;
 }
 
 .table td[colspan] {
@@ -113,4 +149,24 @@
 
 .card dd {
   font-variant-numeric: tabular-nums;
+}
+
+/* 비율 칸 아래 가는 막대(숫자 옆 보조). 칸 안 가장 높은 값이 막대 끝 */
+.rateBar {
+  display: block;
+  width: 100%;
+  min-width: 56px;
+  height: 4px;
+  margin-top: 5px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--color-gray-100);
+}
+
+.rateBar span {
+  display: block;
+  min-width: 2px;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--color-brand-500);
 }

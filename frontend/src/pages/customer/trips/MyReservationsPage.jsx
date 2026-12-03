@@ -207,7 +207,7 @@ function ReservationCard({ reservation, isRoot, hasNextCourse, nowMs, onChanged,
     .filter(Boolean)
     .join(' ');
   return (
-    <article ref={cardRef} className={focused ? `${styles.card} ${styles.focused}` : styles.card}>
+    <article ref={cardRef} className={[styles.card, styles.ticket, styles[`rail_${reservation.status}`], focused && styles.focused].filter(Boolean).join(' ')}>
       <div className={styles.row}>
         <div className={`${styles.time} ${styles.num}`}>{formatSlotTime(reservation.startAt)}</div>
         <div className={styles.main}>
@@ -244,7 +244,7 @@ function ReservationCard({ reservation, isRoot, hasNextCourse, nowMs, onChanged,
       {reservation.expectedArrivalAt && reservation.status === 'confirmed' && (
         <p className={styles.note}>가게에 늦는다고 알렸어요 · 예상 도착 {formatSlotTime(reservation.expectedArrivalAt)}</p>
       )}
-      <NextPlaces reservation={reservation} storeName={reservation.storeName || store?.name} autoLoad={upcoming} canBookNext={upcoming} />
+      <NextPlaces reservation={reservation} storeName={reservation.storeName || store?.name} autoLoad={upcoming && focused} canBookNext={upcoming} />
     </article>
   );
 }

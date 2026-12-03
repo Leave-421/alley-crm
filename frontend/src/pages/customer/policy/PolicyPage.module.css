@@ -3,7 +3,7 @@
 .page {
   word-break: keep-all; /* 한글 단어 중간에서 줄이 끊기지 않게(가독성) */
   overflow-wrap: break-word;
-  max-width: 720px;
+  max-width: var(--customer-column, 720px);
   margin: 0 auto;
   padding: var(--space-2) var(--layout-gutter) 0;
 }

@@ -3,7 +3,12 @@ import { getSegments, SEGMENTS } from '@/api/segments.js';
 import Button from '@/components/Button/Button.jsx';
 import ExtraMetricsPanel from '@/pages/analytics/ExtraMetricsPanel.jsx';
 import styles from '@/pages/association/coupons/AssociationCoupons.module.css';
+import mixStyles from '@/components/StatusMix/StatusMix.module.css';
+import list from './CustomersPage.module.css';
 import CustomerTabs from './CustomerTabs.jsx';
+
+// 묶음 색: 우리 가게 비율이 높을수록 짙게(한 색의 짙음 → 옅음, SEGMENTS 순서 = 비율 높은 순)
+const SEGMENT_COLORS = ['var(--color-brand-700)', 'var(--color-berry-500)', 'var(--color-pink-300)', 'var(--color-gray-300)'];
 
 /**
  * O-06 세그먼트 분석(B13). 기준: 07-screens O-06, FR-ANL-01, 결정 11-23 (2), CONTRACTS_API.md C16.
@@ -54,41 +59,56 @@ export default function SegmentsPage() {
         (total === 0 ? (
           <p className={styles.hint}>아직 방문 처리된 손님이 없어요.</p>
         ) : (
-          <>
-            <p className={styles.muted}>방문한 손님 {total.toLocaleString('ko-KR')}명</p>
-            <ul className={styles.cards} aria-label="세그먼트(우리 가게 비율 높은 순)">
-              {SEGMENTS.map((segment) => {
-                const item = byValue.get(segment.value) ?? { customerCount: 0, visitCount: 0 };
-                const share = total > 0 ? Math.round((item.customerCount / total) * 1000) / 10 : 0;
-                return (
-                  <li key={segment.value}>
-                    <article className={styles.card}>
-                      <div className={styles.cardHead}>
-                        <h3 className={styles.cardTitle}>{segment.label}</h3>
-                        <span className={styles.muted}>우리 가게 비율 {segment.range}</span>
-                      </div>
-                      <dl className={styles.facts}>
-                        <div>
-                          <dt>손님</dt>
-                          <dd>
-                            {item.customerCount.toLocaleString('ko-KR')}명 ({share}%)
-                          </dd>
-                        </div>
-                        <div>
-                          <dt>우리 가게 방문</dt>
-                          <dd>{item.visitCount.toLocaleString('ko-KR')}회</dd>
-                        </div>
-                      </dl>
-                    </article>
-                  </li>
-                );
-              })}
-            </ul>
-          </>
+          <SegmentMix total={total} rows={SEGMENTS.map((segment, index) => ({ ...segment, color: SEGMENT_COLORS[index], ...(byValue.get(segment.value) ?? { customerCount: 0, visitCount: 0 }) }))} />
         ))}
       <p className={styles.hint}>비율 = 손님의 우리 가게 방문 ÷ 골목 전체 방문이에요. 묶음 숫자만 보여 주고, 손님이 다른 어느 가게에 갔는지는 보이지 않아요.</p>
       {/* O-06 여유: 추가 지표(FR-ANL-08) — 가게 클릭 · 추천 노출 · 추천 후 예약 전환율 · 시간대별 예약(B22) */}
       <ExtraMetricsPanel scope="owner" parts={['activity', 'hourly']} />
     </main>
+  );
+}
+
+/** 방문한 손님을 네 묶음으로 나눈 한 줄 막대 + 묶음별 줄(손님 수 막대 · 비율 · 우리 가게 방문 수) */
+function SegmentMix({ total, rows }) {
+  const max = Math.max(1, ...rows.map((row) => row.customerCount));
+  return (
+    <section className={mixStyles.mix} aria-labelledby="segment-mix">
+      <div className={mixStyles.head}>
+        <h2 id="segment-mix" className={mixStyles.title}>
+          손님 묶음
+        </h2>
+        <span className={mixStyles.total}>
+          방문한 손님 <strong>{total.toLocaleString('ko-KR')}</strong>명
+        </span>
+      </div>
+      <div className={mixStyles.stack} aria-hidden="true">
+        {rows
+          .filter((row) => row.customerCount > 0)
+          .map((row) => (
+            <span key={row.value} style={{ flexGrow: row.customerCount, background: row.color }} />
+          ))}
+      </div>
+      <ul className={list.segRows} aria-label="세그먼트(우리 가게 비율 높은 순)">
+        {rows.map((row) => {
+          const share = total > 0 ? Math.round((row.customerCount / total) * 1000) / 10 : 0;
+          return (
+            <li key={row.value} className={list.segRow}>
+              <span className={list.segName}>
+                <span className={mixStyles.swatch} style={{ background: row.color }} aria-hidden="true" />
+                <strong>{row.label}</strong>
+                <small>우리 가게 비율 {row.range}</small>
+              </span>
+              <span className={list.segBar} aria-hidden="true">
+                <span style={{ width: `${(row.customerCount / max) * 100}%`, background: row.color }} />
+              </span>
+              <span className={list.segValue}>
+                <strong>{row.customerCount.toLocaleString('ko-KR')}명</strong> <small>{share}%</small>
+              </span>
+              <span className={list.segVisits}>방문 {row.visitCount.toLocaleString('ko-KR')}회</span>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }

@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import buttonStyles from '@/components/Button/Button.module.css';
 import { RECOMMENDATION_BADGE_LABELS } from '@/api/recommendations.js';
+import StoreThumb from '@/map/StoreThumb.jsx';
+import { useFacadeImages } from '@/map/useFacadeImages.js';
 import { ALLEY_LABELS, CATEGORY_LABELS } from '@/map/storeCatalog.js';
 import { groupRecommendationCards, loadRecommendationCards, nextCourseLink } from './recommendationCards.js';
 import { formatDateKey, formatSlotTime, serviceDateKey } from './reserveTime.js';
@@ -14,6 +16,7 @@ import styles from './ReservePage.module.css';
  */
 export default function ReserveDone({ store, alley, reservation, isMember, isCourse = false }) {
   const [recommendation, setRecommendation] = useState(null); // { data } | { error }
+  const facadeImages = useFacadeImages();
 
   useEffect(() => {
     let active = true;
@@ -78,6 +81,26 @@ export default function ReserveDone({ store, alley, reservation, isMember, isCou
               ? '기준 가게 예약과 한 코스로 묶였어요. 내 예약에서 시간순으로 함께 볼 수 있어요.'
               : `${store.name} 예약을 신청해서 다음 코스 예약이 열렸어요. 같은 날 이어서 가기 좋은 3곳을 보여드려요.`}
           </div>
+
+          {/* '소개'가 뭔지(발표 피드백): 이 화면에서 다음 코스를 예약하면 그게 소개다 */}
+          <details className={styles.explain} open={!isCourse}>
+            <summary>소개가 뭐예요?</summary>
+            <div className={styles.explainBody}>
+              <p>
+                <strong>{isCourse ? '지금 예약이 바로 그 소개예요.' : '이 화면에서 다음 코스를 예약하면 그게 소개예요.'}</strong>
+              </p>
+              <ol className={styles.explainSteps}>
+                <li>
+                  <b>{store.name}</b>를 예약한 손님에게, 같은 날 이어서 가기 좋은 가게를 추천해요.
+                </li>
+                <li>
+                  추천 가게의 <b>‘다음 코스로 예약하기’</b>로 예약하면 그 예약이 {store.name}의 <b>소개</b>로 이어져요.
+                </li>
+                <li>방문까지 확인되면 소개가 확정되고, 가게끼리 가상 잔액으로 정산해요.</li>
+              </ol>
+              <p className={styles.cap}>손님이 따로 내는 돈은 없어요. 기준 가게 예약일 당일 안에 신청한 예약만 소개가 돼요. 그 뒤나 따로 예약하면 코스로만 묶여요.</p>
+            </div>
+          </details>
         </div>
 
         <section aria-labelledby="next-course">
@@ -96,6 +119,10 @@ export default function ReserveDone({ store, alley, reservation, isMember, isCou
               </h3>
           {group.items.map((card) => (
             <article key={card.store.id} className={`${styles.card} ${styles.recCard}`}>
+              {/* 가게 썸네일(골목에서 본 그 건물). 누르면 그 가게가 있는 골목에서 그 가게 상세를 연다 */}
+              <Link to={`/alleys/${card.store.alley}?focus=${encodeURIComponent(card.store.id)}`} className={styles.recThumbLink} aria-label={`${card.store.name} 가게 보기`}>
+                <StoreThumb store={card.store} facadeImages={facadeImages} size={92} />
+              </Link>
               <div className={styles.recBody}>
                 <div className={styles.recName}>
                   {card.store.name} <span className={styles.cap}>{CATEGORY_LABELS[card.store.category] ?? card.store.category}</span>

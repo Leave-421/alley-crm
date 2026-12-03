@@ -106,6 +106,7 @@ export function ReserveFlow({ store, alley, course = null, initialStartAt = null
   const [consent, setConsent] = useState(false);
   const [availability, setAvailability] = useState(null); // 마지막으로 받은 { key, data | error }
   const [reloadCount, setReloadCount] = useState(0);
+  const [showClosed, setShowClosed] = useState(false); // 마감된 시간은 기본으로 접어 화면을 줄인다
   const [submitting, setSubmitting] = useState(false);
   const [submitFailure, setSubmitFailure] = useState(null);
   const [result, setResult] = useState(null);
@@ -168,6 +169,9 @@ export function ReserveFlow({ store, alley, course = null, initialStartAt = null
 
   const current = availability?.key === `${dateKey}#${reloadCount}` ? availability : null;
   const slotsData = current?.data ?? null;
+  const allSlots = slotsData?.slots ?? [];
+  const closedCount = allSlots.filter((slot) => !slot.available).length;
+  const shownSlots = showClosed || closedCount === allSlots.length ? allSlots : allSlots.filter((slot) => slot.available);
   const maxParty = slotsData?.maxPartySize ?? PARTY_FALLBACK_MAX;
   const overMax = party > maxParty;
   const deposit = (slotsData?.depositPerPerson ?? 0) * party;
@@ -274,7 +278,7 @@ export function ReserveFlow({ store, alley, course = null, initialStartAt = null
             {slotsData?.acceptingReservations && slotsData.slots.length === 0 && <p className={styles.notice}>이 날은 쉬는 날이에요.</p>}
             {slotsData?.slots.length > 0 && (
               <div className={styles.slots}>
-                {slotsData.slots.map((slot) => {
+                {shownSlots.map((slot) => {
                   const on = slot.startAt === slotStartAt;
                   const classes = [styles.slot, on && styles.slotOn, !slot.available && styles.slotOff].filter(Boolean).join(' ');
                   return (
@@ -292,6 +296,11 @@ export function ReserveFlow({ store, alley, course = null, initialStartAt = null
                   );
                 })}
               </div>
+            )}
+            {closedCount > 0 && closedCount < slotsData.slots.length && (
+              <button type="button" className={styles.closedToggle} aria-expanded={showClosed} onClick={() => setShowClosed((open) => !open)}>
+                {showClosed ? '마감된 시간 접기' : `마감된 시간 ${closedCount}개 보기`}
+              </button>
             )}
           </section>
 

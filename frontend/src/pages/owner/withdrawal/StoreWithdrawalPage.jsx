@@ -4,6 +4,7 @@ import { ApiError } from '@/api/client.js';
 import { getMyStoreJoin, requestStoreWithdrawal } from '@/api/stores.js';
 import Button from '@/components/Button/Button.jsx';
 import styles from '@/pages/association/coupons/AssociationCoupons.module.css';
+import pageStyles from './StoreWithdrawalPage.module.css';
 import WithdrawalFees from './WithdrawalFees.jsx';
 
 /**
@@ -51,7 +52,7 @@ export default function StoreWithdrawalPage() {
   }
 
   return (
-    <main className={styles.page}>
+    <main className={`${styles.page} ${pageStyles.page}`}>
       <header className={styles.intro}>
         <h1 className={styles.title}>가게 탈퇴 신청</h1>
         <p className={styles.lead}>신청하면 상인회가 확인한 뒤 처리해요.</p>

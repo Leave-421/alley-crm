@@ -291,3 +291,33 @@
   flex-direction: column;
   gap: var(--space-2);
 }
+
+/* 필터 칸 안의 건수(고객 목록 · 신고 처리 공용) */
+.chipCount {
+  margin-left: 2px;
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  opacity: 0.75;
+}
+
+/* 신고 처리: 상태 막대 아래 한 줄 안내(처리가 필요한 신고가 있으면 강조) */
+.mixOpen,
+.mixDone {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: var(--radius-md);
+  font-size: var(--text-md);
+  line-height: var(--leading-normal);
+}
+
+.mixOpen {
+  border-left: 3px solid var(--color-berry-500);
+  background: var(--color-pink-50);
+  color: var(--color-ink-800);
+  font-weight: var(--weight-semibold);
+}
+
+.mixDone {
+  background: var(--color-gray-50);
+  color: var(--color-text-muted);
+}

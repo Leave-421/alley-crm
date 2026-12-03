@@ -105,10 +105,10 @@ export default function NotificationsPage({ guest = false }) {
               <div className={styles.badgeRow}>
                 <span className={badgeClass}>{text.badge}</span>
                 {!notification.readAt && <span className={styles.dot} aria-label="읽지 않음" />}
+                <span className={`${styles.cap} ${styles.time}`}>{formatNotificationTime(notification.createdAt)}</span>
               </div>
               <div className={styles.title}>{text.title}</div>
               {text.caption && <div className={styles.cap}>{text.caption}</div>}
-              <div className={`${styles.cap} ${styles.time}`}>{formatNotificationTime(notification.createdAt)}</div>
             </>
           );
           // 상인회 쿠폰 행사(회원): 알림 안에 행사 카드와 '받기'를 붙인다 — 버튼을 품어야 해서 링크 · 버튼 대신 상자

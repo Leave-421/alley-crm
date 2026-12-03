@@ -41,3 +41,25 @@
   background: var(--color-peach-100);
   color: var(--color-danger-text);
 }
+
+/* ── 부드러운 입체 구성(2026-12-03 시안 3) ── */
+/* 주요 버튼은 한 색 + 부드러운 그림자, 보조 버튼은 밝은 바탕이 살짝 뜸, 쓸 수 없는 버튼은 안쪽으로 눌린 모양 */
+.primary {
+  border: 0;
+  box-shadow: 4px 6px 12px rgba(107, 30, 46, 0.32), -3px -3px 8px rgba(255, 255, 255, 0.7);
+}
+
+.secondary {
+  border: 1.5px solid #a0606e;
+  background: var(--color-surface);
+  box-shadow: var(--shadow-raised);
+  color: #5e1a28;
+}
+
+.button:disabled {
+  border-color: transparent;
+  background: var(--color-gray-100);
+  box-shadow: var(--shadow-pressed);
+  color: #9a8791;
+  opacity: 1;
+}

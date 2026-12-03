@@ -151,7 +151,28 @@ function RecommendationTarget({ card, alley, onOpenStore, className, children })
   );
 }
 
-export default function StoreSheet({ store, alley, alleyLabel, building, scale, mode, onModeChange, onClose, onOpenStore, recommendation }) {
+/**
+ * 넓은 화면(layout = 'panel', 발표 피드백 — 네이버 지도처럼): 아래 시트 대신 골목 장면 옆(가게 반대쪽)에 가게 정보 패널을 세워 둔다.
+ * 3D 골목을 가리지 않게 접기 버튼이 있고, 접으면 가장자리에 작은 탭만 남는다. 패널은 항상 펼친 상태(3단 · 끌기 없음)라 정보를 스크롤로 본다.
+ * panelSide: 패널이 서는 쪽('left' | 'right'). panelOpen · onPanelToggle: 접기 · 펼치기.
+ */
+export default function StoreSheet({
+  store,
+  alley,
+  alleyLabel,
+  building,
+  scale,
+  mode,
+  onModeChange,
+  onClose,
+  onOpenStore,
+  recommendation,
+  layout = 'sheet',
+  panelSide = 'right',
+  panelOpen = true,
+  onPanelToggle,
+}) {
+  const panel = layout === 'panel';
   // recommendation: 골목 화면(AlleyScroll)이 불러 시트와 Spotlight에 나눠 준다(useStoreRecommendations)
   const couponOffer = useCouponOffer(store?.id ?? null);
   const recItems = recommendation?.items ?? []; // 숨긴 카드를 뺀 것
@@ -215,30 +236,45 @@ export default function StoreSheet({ store, alley, alleyLabel, building, scale, 
     onModeChange(nearest[0]);
   }
 
+  const panelVisible = panel && Boolean(store) && panelOpen;
+  const sheetClass = panel ? [styles.sheet, styles.panel, panelSide === 'left' ? styles.panelLeft : styles.panelRight, panelVisible ? styles.panelOn : styles.panelOff].join(' ') : styles.sheet;
+  const sheetStyle = panel ? undefined : { transform: `translate(-50%, ${y}px)`, transitionDuration: dragY != null ? '0s' : '0.42s' };
+
   return (
-    <div
-      className={styles.sheet}
-      role="region"
-      aria-label="가게 정보"
-      inert={!store}
-      style={{ transform: `translate(-50%, ${y}px)`, transitionDuration: dragY != null ? '0s' : '0.42s' }}
-    >
+    <>
+      {/* 패널을 접었을 때 가장자리에 남는 탭: 누르면 다시 펼친다 */}
+      {panel && store && !panelOpen && (
+        <button type="button" className={`${styles.panelTab} ${panelSide === 'left' ? styles.panelTabLeft : styles.panelTabRight}`} onClick={onPanelToggle} aria-expanded="false">
+          <span aria-hidden="true">{panelSide === 'left' ? '›' : '‹'}</span>
+          {store.name} 정보
+        </button>
+      )}
+    <div className={sheetClass} role="region" aria-label="가게 정보" inert={!store || (panel && !panelOpen)} style={sheetStyle}>
       <div
         className={styles.grip}
-        onPointerDown={handlePointerDown}
-        onPointerMove={handlePointerMove}
-        onPointerUp={handlePointerUp}
-        onPointerCancel={handlePointerUp}
+        onPointerDown={panel ? undefined : handlePointerDown}
+        onPointerMove={panel ? undefined : handlePointerMove}
+        onPointerUp={panel ? undefined : handlePointerUp}
+        onPointerCancel={panel ? undefined : handlePointerUp}
       >
-        <button
-          type="button"
-          data-sheet-toggle
-          className={styles.toggle}
-          onClick={() => onModeChange(NEXT_STOP[mode] ?? 'half')}
-          aria-label={SHEET_TOGGLE_LABELS[mode] ?? SHEET_TOGGLE_LABELS.peek}
-        >
-          <span className={styles.handle} />
-        </button>
+        {panel ? (
+          <div className={styles.panelBar}>
+            <span className={styles.panelKicker}>가게 정보</span>
+            <button type="button" className={styles.panelClose} onClick={onPanelToggle} aria-expanded="true">
+              접기 <span aria-hidden="true">{panelSide === 'left' ? '‹' : '›'}</span>
+            </button>
+          </div>
+        ) : (
+          <button
+            type="button"
+            data-sheet-toggle
+            className={styles.toggle}
+            onClick={() => onModeChange(NEXT_STOP[mode] ?? 'half')}
+            aria-label={SHEET_TOGGLE_LABELS[mode] ?? SHEET_TOGGLE_LABELS.peek}
+          >
+            <span className={styles.handle} />
+          </button>
+        )}
 
         <div className={styles.name}>{store?.name}</div>
         {store && (
@@ -432,5 +468,6 @@ export default function StoreSheet({ store, alley, alleyLabel, building, scale, 
         )}
       </div>
     </div>
+    </>
   );
 }

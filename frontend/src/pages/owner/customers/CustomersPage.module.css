@@ -1,0 +1,321 @@
+/* O-04 고객 목록 — CRM 목록: 등급 분포 막대 + 손님 한 줄씩(넓은 화면은 표처럼 칸 맞춤, 폰은 두 줄) */
+
+/* 세그먼트 묶음 줄(O-06): 이름 · 막대 · 손님 수(비율) · 방문 수 */
+.segRows {
+  display: flex;
+  flex-direction: column;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.segRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    'name value'
+    'bar visits';
+  align-items: center;
+  gap: 6px 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--color-gray-200);
+}
+
+.segName {
+  grid-area: name;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-width: 0;
+}
+
+.segName strong {
+  color: var(--color-ink-900);
+  font-size: var(--text-base);
+}
+
+.segName small,
+.segValue small,
+.segVisits {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.segBar {
+  grid-area: bar;
+  height: 8px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--color-gray-100);
+}
+
+.segBar span {
+  display: block;
+  min-width: 3px;
+  height: 100%;
+  border-radius: 4px;
+}
+
+.segValue {
+  grid-area: value;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.segVisits {
+  grid-area: visits;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+@media (min-width: 768px) {
+  .segRow {
+    grid-template-columns: minmax(220px, 1.4fr) minmax(120px, 2fr) 110px 90px;
+    grid-template-areas: 'name bar value visits';
+    gap: 16px;
+  }
+}
+
+.chipCount {
+  margin-left: 2px;
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  opacity: 0.75;
+}
+
+/* ── 목록 ── */
+.table {
+  overflow: hidden;
+  border: 1px solid var(--color-surface-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+}
+
+.head {
+  display: none;
+}
+
+.rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rows li + li {
+  border-top: 1px solid var(--color-gray-200);
+}
+
+/*
+ * 폰: 첫 줄 이니셜 · 이름 · 등급 · ›, 둘째 줄(이름 밑) 방문 · 마지막 · 추천.
+ * ::after(폭 100%, order 4)로 줄을 끊고, 값 세 칸은 order 5로 둘째 줄에 둔다
+ */
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  padding: 12px 14px;
+  color: inherit;
+  text-decoration: none;
+  transition: background-color var(--duration-fast) ease-out;
+}
+
+.row::after {
+  content: '';
+  order: 4;
+  flex-basis: 100%;
+  height: 0;
+}
+
+.row:hover {
+  background: rgba(138, 46, 64, 0.05);
+}
+
+.who {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  order: 1;
+}
+
+.grade {
+  flex: none;
+  order: 2;
+}
+
+.chevron {
+  order: 3;
+  color: var(--color-text-muted);
+  font-size: var(--text-xl);
+  line-height: 1;
+}
+
+/* 폰의 둘째 줄: 세 값을 한 묶음으로 이름 밑(이니셜 34px + 간격)에 들이고, 넘치면 같은 들여쓰기로 다음 줄 */
+.stats {
+  display: flex;
+  flex-basis: 100%;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  order: 5;
+  padding-left: 44px;
+}
+
+.visits,
+.last,
+.reco {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--color-ink-800);
+  font-size: var(--text-md);
+  font-variant-numeric: tabular-nums;
+}
+
+.avatar {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--color-gray-100);
+  color: var(--color-ink-800);
+  font-size: var(--text-md);
+  font-weight: var(--weight-bold);
+}
+
+.avatar_new {
+  background: var(--color-pink-100);
+  color: var(--color-brand-700);
+}
+
+.avatar_regular {
+  background: var(--color-pink-50);
+  color: var(--color-plum-500);
+}
+
+.avatar_loyal {
+  background: var(--color-brand-700);
+  color: var(--color-on-brand);
+}
+
+.avatar_at_risk {
+  background: var(--color-peach-100);
+  color: var(--color-rust-600);
+}
+
+.name {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.name strong {
+  overflow: hidden;
+  color: var(--color-ink-900);
+  font-size: var(--text-base);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.name small {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.cellLabel {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.bar {
+  flex: none;
+  width: 48px;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--color-gray-100);
+}
+
+.bar span {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--color-brand-500);
+}
+
+.num {
+  font-weight: var(--weight-bold);
+}
+
+.recoYes {
+  color: var(--color-brand-700);
+  font-weight: var(--weight-bold);
+}
+
+.muted {
+  color: var(--color-text-muted);
+}
+
+.foot {
+  margin: 0;
+  padding: 10px 16px;
+  border-top: 1px solid var(--color-gray-200);
+  background: var(--color-gray-50);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+/* 넓은 화면: 머리 줄 + 표처럼 칸을 맞춘다(DOM 순서대로: 손님 · 등급 · 방문 · 마지막 · 추천 · ›) */
+@media (min-width: 768px) {
+  .head,
+  .row {
+    display: grid;
+    grid-template-columns: minmax(180px, 2.2fr) minmax(84px, 0.9fr) minmax(150px, 1.5fr) minmax(110px, 1.2fr) minmax(96px, 1fr) 16px;
+    align-items: center;
+    gap: 12px;
+    padding: 0 18px;
+  }
+
+  .row::after {
+    display: none;
+  }
+
+  .who,
+  .grade,
+  .chevron {
+    order: 0;
+  }
+
+  /* 넓은 화면에서는 묶음을 풀어 세 값이 각자 표의 칸이 된다 */
+  .stats {
+    display: contents;
+  }
+
+  .head {
+    min-height: 40px;
+    border-bottom: 2px solid var(--color-gray-300);
+    background: var(--color-gray-50);
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-semibold);
+  }
+
+  .row {
+    min-height: 58px;
+  }
+
+  .cellLabel {
+    display: none;
+  }
+
+  .bar {
+    width: auto;
+    flex: 1;
+    max-width: 120px;
+  }
+}
