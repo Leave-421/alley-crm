@@ -1,5 +1,6 @@
 package com.alleycrm.notification;
 
+import com.alleycrm.account.AccountRole;
 import com.alleycrm.common.error.ApiException;
 import com.alleycrm.common.error.ErrorCode;
 import com.alleycrm.customer.CustomerService;
@@ -48,6 +49,19 @@ public class NotificationService {
     @Transactional
     public void notifyAccount(long accountId, String type, Map<String, Object> payload) {
         insert(NotificationType.RECIPIENT_ACCOUNT, accountId, type, payload);
+    }
+
+    /** 상인회 쿠폰 행사 알림을 AfterCommitTasks가 연 트랜잭션에서 회원 계정 전체에 저장한다. */
+    int notifyAssociationCouponOpened(long eventId) {
+        LocalDateTime createdAt = now();
+        String payload = json.writeValueAsString(Map.of("associationCouponEventId", String.valueOf(eventId)));
+        return jdbc.update("""
+                INSERT INTO notification (recipient_type, recipient_id, type, payload, created_at)
+                SELECT ?, a.id, ?, ?, ?
+                FROM account a
+                WHERE a.role = ?
+                """, NotificationType.RECIPIENT_ACCOUNT, NotificationType.ASSOCIATION_COUPON_OPENED,
+                payload, createdAt, AccountRole.CUSTOMER);
     }
 
     /** 비회원 예약에게(비회원 예약 조회 제한 세션에서 본다, C13) */
