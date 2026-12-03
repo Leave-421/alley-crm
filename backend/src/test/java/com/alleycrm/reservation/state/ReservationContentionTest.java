@@ -95,7 +95,8 @@ class ReservationContentionTest {
 
         assertThat(results).filteredOn(ReservationContentionTest::succeeded).hasSize(1);
         assertThat(activeAt(H19)).isEqualTo(1);
-        assertThat(activeAt(H18) + activeAt(H19)).isLessThanOrEqualTo(2);
+        // 변경이 이겼으면 18시가 비고, 신규가 이겼으면 18시 예약이 그대로 남는다(어느 쪽이든 활성은 1건)
+        assertThat(activeAt(H18) + activeAt(H19)).isEqualTo(succeeded(results.get(0)) ? 1 : 2);
     }
 
     @RepeatedTest(20) // 교착은 타이밍에 따라 드러나서 더 많이 반복한다(D29: 잠금 순서가 반대였던 문제)

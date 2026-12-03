@@ -89,6 +89,34 @@ class AfterCommitTasksTest {
         assertThat(out.getOut()).contains("커밋 뒤 작업 실패").contains("boom ref-7").contains("실패 재현");
     }
 
+    @Test
+    void 정상_종료하면_큐에_남은_작업을_대기_시간_안에_모두_마친다() {
+        // 운영 설정 그대로(스레드 1, 종료 시 최대 10초 대기)
+        executor = (ThreadPoolTaskExecutor) new AfterCommitAsyncConfig().afterCommitExecutor(true, 1, 10);
+        AfterCommitTasks tasks = new AfterCommitTasks(executor, TX);
+        java.util.concurrent.atomic.AtomicInteger done = new java.util.concurrent.atomic.AtomicInteger();
+        for (int i = 0; i < 5; i++) {
+            tasks.run("slow", "ref-" + i, () -> {
+                sleep(200);
+                done.incrementAndGet();
+            });
+        }
+
+        long t0 = System.currentTimeMillis();
+        executor.shutdown(); // 서버 종료 때 스프링이 부르는 것과 같다
+
+        assertThat(done.get()).isEqualTo(5); // 1초어치 작업이 남아 있었지만 버리지 않고 마쳤다
+        assertThat(System.currentTimeMillis() - t0).isLessThan(10_000);
+    }
+
+    private static void sleep(long ms) {
+        try {
+            Thread.sleep(ms);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
     private static void await(CountDownLatch latch) {
         try {
             latch.await(5, TimeUnit.SECONDS);

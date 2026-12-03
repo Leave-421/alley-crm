@@ -10,6 +10,7 @@ import com.alleycrm.TestcontainersConfiguration;
 import com.alleycrm.account.AccountService;
 import com.alleycrm.common.TestCsrf;
 import com.alleycrm.common.time.AppClock;
+import com.alleycrm.config.AfterCommitAsyncConfig;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -17,12 +18,14 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpSession;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import tools.jackson.databind.ObjectMapper;
@@ -49,10 +52,14 @@ class OwnerNotificationStreamAsyncTest {
     AccountService accountService;
     @Autowired
     AppClock clock;
+    @Autowired
+    @Qualifier(AfterCommitAsyncConfig.EXECUTOR)
+    ThreadPoolTaskExecutor executor;
 
     long regionId;
     long storeId;
     String owner;
+    long ownerId;
 
     @BeforeEach
     void seed() {
@@ -65,14 +72,17 @@ class OwnerNotificationStreamAsyncTest {
                 """, regionId);
         storeId = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
         owner = "sseasync" + System.nanoTime();
-        accountService.createOwner(storeId, owner, PASSWORD);
+        ownerId = accountService.createOwner(storeId, owner, PASSWORD).id();
     }
 
     @AfterEach
     void clean() throws Exception {
         clock.reset();
-        Thread.sleep(300); // 실행기에 남은 후속 작업이 끝난 뒤 지운다
-        jdbc.update("DELETE FROM notification");
+        awaitIdle(); // 실행기에 남은 후속 작업이 끝난 뒤 지운다(끝나기 전에 지우면 뒤늦게 알림이 생긴다)
+        // 이 테스트가 만든 알림만: 사장님 계정 앞, 이 가게 예약의 비회원 앞
+        jdbc.update("DELETE FROM notification WHERE recipient_type = 'account' AND recipient_id = ?", ownerId);
+        jdbc.update("DELETE FROM notification WHERE recipient_type = 'guest_reservation' AND recipient_id IN (SELECT id FROM reservation WHERE store_id = ?)",
+                storeId);
         List<Long> customers = jdbc.queryForList("SELECT DISTINCT customer_id FROM reservation WHERE store_id = ?", Long.class, storeId);
         jdbc.update("DELETE FROM share_consent WHERE reservation_id IN (SELECT id FROM reservation WHERE store_id = ?)", storeId);
         jdbc.update("DELETE FROM reservation WHERE store_id = ?", storeId);
@@ -102,6 +112,18 @@ class OwnerNotificationStreamAsyncTest {
         }
         assertThat(body).contains("event:notification").contains("\"type\":\"reservation_booked\"")
                 .contains("\"reservationId\":\"" + reservationId + "\"");
+    }
+
+    private void awaitIdle() throws InterruptedException {
+        long deadline = System.currentTimeMillis() + 10_000;
+        int idle = 0;
+        while (idle < 2) {
+            boolean empty = executor.getActiveCount() == 0 && executor.getThreadPoolExecutor().getQueue().isEmpty();
+            idle = empty ? idle + 1 : 0;
+            if (idle == 2) break;
+            if (System.currentTimeMillis() > deadline) throw new IllegalStateException("커밋 뒤 작업이 10초 안에 끝나지 않음");
+            Thread.sleep(100);
+        }
     }
 
     private String reserve() throws Exception {
