@@ -251,7 +251,7 @@ class OwnerApiRegressionTest {
             assertStatus(canceled, 200);
             assertThat(tree(canceled).path("cancelReason").asString()).isEqualTo("store_rejected");
             assertThat(tree(canceled).path("cancelNote").asString()).isEqualTo("재료 소진으로 영업을 마감합니다.");
-            var response = send(recipient, "GET", "/api/v1/notifications", null);
+            var response = awaitCancellationNotification(recipient);
             assertStatus(response, 200);
             JsonNode items = tree(response).path("items");
             assertThat(items.size()).isEqualTo(1);
@@ -260,6 +260,17 @@ class OwnerApiRegressionTest {
             assertThat(items.get(0).path("payload").path("cancelNote").asString()).isEqualTo("재료 소진으로 영업을 마감합니다.");
             assertThat(items.get(0).path("payload").path("nextCourseReservationIds").isArray()).isTrue();
         }
+    }
+
+    private HttpResponse<String> awaitCancellationNotification(HttpClient recipient) throws Exception {
+        long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(10);
+        HttpResponse<String> response;
+        do {
+            response = send(recipient, "GET", "/api/v1/notifications", null);
+            if (response.statusCode() != 200 || tree(response).path("items").size() > 0) return response;
+            Thread.sleep(20);
+        } while (System.nanoTime() < deadline);
+        return response;
     }
 
     private Map<String, Object> snapshot() {
