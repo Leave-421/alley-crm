@@ -80,14 +80,29 @@ export default function StorePerformancePage() {
 }
 
 /** 넓은 화면: 가게 15곳을 한 표로(행 = 가게, 묶음 = 예약 · 취소 / 소개 실적 / 재방문 · 수락). 폰에서는 숨기고 카드로 본다 */
+/** 비율 칸 막대 길이 기준: 그 칸의 가장 높은 값을 10% 단위로 올린 값. 숨긴 칸 · 값 없는 칸은 빼고 센다 */
+const columnScale = (rates) => Math.max(0.1, Math.ceil(Math.max(0, ...rates.filter((rate) => rate != null)) * 10) / 10);
+
+/** 값 아래 가는 막대(막대는 보조, 숫자는 항상 같이 적는다) */
+function RateBar({ rate, scale }) {
+  return (
+    <span className={perf.rateBar} aria-hidden="true">
+      <span style={{ width: `${Math.min(100, (rate / scale) * 100)}%` }} />
+    </span>
+  );
+}
+
 function StoreTable({ stores }) {
   const hidden = <span className={perf.hidden}>{BELOW_MINIMUM}</span>;
+  const cancelScale = columnScale(stores.map((store) => (store.reservations.belowMinimum ? null : store.reservations.cancelRate)));
+  const revisitScale = columnScale(stores.map((store) => (store.revisit.belowMinimum ? null : store.revisit.rate)));
+  const acceptScale = columnScale(stores.map((store) => store.acceptance.rate));
   return (
     <div className={perf.tableCard}>
       <table className={perf.table} aria-label="가게별 성과(이름 순, 전체 기간)">
         <thead>
           <tr>
-            <th rowSpan={2} scope="col">
+            <th rowSpan={2} scope="col" className={perf.storeCol}>
               가게
             </th>
             <th colSpan={6} scope="colgroup" className={perf.groupStart}>
@@ -125,7 +140,7 @@ function StoreTable({ stores }) {
         <tbody>
           {stores.map(({ storeId, storeName, reservations, referral, revisit, acceptance }) => (
             <tr key={storeId}>
-              <th scope="row">{storeName}</th>
+              <th scope="row" className={perf.storeCol}>{storeName}</th>
               {reservations.belowMinimum ? (
                 <td colSpan={6} className={perf.groupStart}>
                   {hidden}
@@ -137,6 +152,7 @@ function StoreTable({ stores }) {
                   <td>
                     {reservations.cancelRate == null ? '—' : formatRate(reservations.cancelRate)}
                     <span className={perf.sub}>{count(reservations.canceled, '건')}</span>
+                    {reservations.cancelRate != null && <RateBar rate={reservations.cancelRate} scale={cancelScale} />}
                   </td>
                   {REASONS.map((reason) => (
                     <td key={reason}>{reservations.cancelRateByReason ? formatRate(reservations.cancelRateByReason[reason] ?? 0) : '—'}</td>
@@ -157,6 +173,7 @@ function StoreTable({ stores }) {
                     <span className={perf.sub}>
                       {revisit.revisitedCustomers}/{revisit.customers}명
                     </span>
+                    <RateBar rate={revisit.rate} scale={revisitScale} />
                   </>
                 )}
               </td>
@@ -169,6 +186,7 @@ function StoreTable({ stores }) {
                     <span className={perf.sub}>
                       {acceptance.acceptedProposals}/{acceptance.shownProposals}건
                     </span>
+                    <RateBar rate={acceptance.rate} scale={acceptScale} />
                   </>
                 )}
               </td>

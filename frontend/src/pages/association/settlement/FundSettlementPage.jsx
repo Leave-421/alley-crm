@@ -61,24 +61,30 @@ export default function FundSettlementPage() {
         </p>
       )}
 
-      {month && (
-        <MonthlySettlement
-          month={month}
-          isThisMonth={month === thisMonth}
-          now={now}
-          onMove={(delta) => {
-            setNotice(null);
-            // 빠르게 여러 번 눌러도 누른 만큼 움직이게 앞 값 기준으로 계산한다
-            setSelected((previous) => addMonths(previous ?? defaultMonth, delta));
-          }}
-          onConfirmed={(settlement) => {
-            setNotice(`${formatMonth(settlement.month)} 정산을 확정했어요. 확인 기록이라 잔액 · 수수료는 바뀌지 않아요.`);
-            setFundReload((count) => count + 1);
-          }}
-        />
-      )}
-
-      <FundSection reloadKey={fundReload} />
+      {/* 넓은 화면은 두 단: 왼쪽 그 달 정산(확정), 오른쪽 공동 기금 잔액 · 거래 내역(폰은 한 줄로 쌓인다) */}
+      <div className={styles.columns}>
+        {month && (
+          <div className={styles.column}>
+            <MonthlySettlement
+              month={month}
+              isThisMonth={month === thisMonth}
+              now={now}
+              onMove={(delta) => {
+                setNotice(null);
+                // 빠르게 여러 번 눌러도 누른 만큼 움직이게 앞 값 기준으로 계산한다
+                setSelected((previous) => addMonths(previous ?? defaultMonth, delta));
+              }}
+              onConfirmed={(settlement) => {
+                setNotice(`${formatMonth(settlement.month)} 정산을 확정했어요. 확인 기록이라 잔액 · 수수료는 바뀌지 않아요.`);
+                setFundReload((count) => count + 1);
+              }}
+            />
+          </div>
+        )}
+        <div className={styles.column}>
+          <FundSection reloadKey={fundReload} />
+        </div>
+      </div>
 
       <nav className={styles.links} aria-label="정산 바로가기">
         <Link to="/association/settlement/fund">공동 기금 적립 내역 ›</Link>
@@ -306,7 +312,11 @@ function FundSection({ reloadKey }) {
         <ul className={styles.txList}>
           {transactions.map((tx) => (
             <li key={tx.id} className={styles.tx}>
-              <span>
+              {/* 들어옴(↓) · 나감(↑): 색과 화살표 모양을 함께(색만으로 나누지 않음) */}
+              <span className={tx.amount < 0 ? `${styles.txIcon} ${styles.txOut}` : `${styles.txIcon} ${styles.txIn}`} aria-hidden="true">
+                {tx.amount < 0 ? '↑' : '↓'}
+              </span>
+              <span className={styles.txText}>
                 <strong>{WALLET_TX_LABELS[tx.type] ?? tx.type}</strong>
                 <time dateTime={tx.createdAt} className={styles.muted}>
                   {formatDateTime(tx.createdAt)}

@@ -52,20 +52,24 @@ export default function SettlementPage() {
         </p>
       )}
 
-      <WalletSection onNotice={setNotice} />
-
-      {month && (
-        <>
-          <MonthlyFees
-            month={month}
-            isThisMonth={month === thisMonth}
-            // 빠르게 여러 번 눌러도 누른 만큼 움직이게 앞 값 기준으로 계산한다(#241)
-            onMove={(delta) => setSelected((previous) => addMonths(previous ?? thisMonth, delta))}
-            onThisMonth={() => setSelected(null)}
-          />
-          <ReferralStats month={month} />
-        </>
-      )}
+      {/* 넓은 화면은 두 단: 왼쪽 잔액 · 거래 내역, 오른쪽 그 달 수수료 · 소개 실적(폰은 그대로 한 줄로 쌓인다) */}
+      <div className={styles.columns}>
+        <div className={styles.column}>
+          <WalletSection onNotice={setNotice} />
+        </div>
+        {month && (
+          <div className={styles.column}>
+            <MonthlyFees
+              month={month}
+              isThisMonth={month === thisMonth}
+              // 빠르게 여러 번 눌러도 누른 만큼 움직이게 앞 값 기준으로 계산한다(#241)
+              onMove={(delta) => setSelected((previous) => addMonths(previous ?? thisMonth, delta))}
+              onThisMonth={() => setSelected(null)}
+            />
+            <ReferralStats month={month} />
+          </div>
+        )}
+      </div>
 
       <nav className={styles.links} aria-label="소개 · 정산 바로가기">
         <Link to="/owner">오늘 예약 보기 ›</Link>
@@ -138,7 +142,11 @@ function WalletSection({ onNotice }) {
           <ul className={styles.txList}>
             {transactions.map((tx) => (
               <li key={tx.id} className={styles.tx}>
-                <span>
+                {/* 들어옴(+) · 나감(−) 표시: 색과 화살표 모양을 함께(색만으로 나누지 않음) */}
+                <span className={tx.amount < 0 ? `${styles.txIcon} ${styles.txOut}` : `${styles.txIcon} ${styles.txIn}`} aria-hidden="true">
+                  {tx.amount < 0 ? '↑' : '↓'}
+                </span>
+                <span className={styles.txText}>
                   <strong>{WALLET_TX_LABELS[tx.type] ?? tx.type}</strong>
                   <time dateTime={tx.createdAt} className={styles.muted}>
                     {formatDateTime(tx.createdAt)}

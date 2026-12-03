@@ -203,3 +203,175 @@
   background: var(--color-white);
   font-size: var(--text-base);
 }
+
+/* ── 참여 가게 표(CRM 목록): 상태 요약 + 가게 한 줄씩 ── */
+.summary {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.summary li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px 16px;
+  border: 1px solid var(--color-surface-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+}
+
+.summaryValue {
+  color: var(--color-ink-900);
+  font-size: 22px;
+  font-weight: var(--weight-heavy);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--leading-tight);
+}
+
+.summaryWarn {
+  color: var(--color-rust-600);
+}
+
+.summaryLabel {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+
+.table {
+  overflow: hidden;
+  border: 1px solid var(--color-surface-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+}
+
+.tableHead {
+  display: none;
+}
+
+.tableRows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tableRows li + li {
+  border-top: 1px solid var(--color-gray-200);
+}
+
+/* 폰: 가게 이름 줄 + 아래로 값들을 이름표와 함께 쌓는다 */
+.storeRow {
+  padding: 12px 14px;
+}
+
+.rowMain {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.rowName {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--color-ink-900);
+  font-size: var(--text-base);
+}
+
+.rowName strong {
+  font-weight: var(--weight-bold);
+}
+
+.withdrawTag {
+  padding: 1px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--color-peach-100);
+  color: var(--color-rust-600);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-bold);
+}
+
+.rowCell {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  color: var(--color-ink-800);
+  font-size: var(--text-md);
+}
+
+.rowLabel {
+  min-width: 64px;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+
+.rowSub {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.rowAction {
+  padding-top: 4px;
+}
+
+@media (min-width: 900px) {
+  .tableHead,
+  .rowMain {
+    display: grid;
+    grid-template-columns: minmax(170px, 1.5fr) minmax(130px, 1fr) minmax(150px, 1.1fr) minmax(140px, 1.1fr) minmax(150px, 1.3fr) 150px;
+    align-items: center;
+    gap: 14px;
+    padding: 0 18px;
+  }
+
+  .tableHead {
+    min-height: 40px;
+    border-bottom: 2px solid var(--color-gray-300);
+    background: var(--color-gray-50);
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-semibold);
+  }
+
+  .storeRow {
+    padding: 0;
+  }
+
+  .rowMain {
+    min-height: 62px;
+  }
+
+  .rowCell {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 3px;
+  }
+
+  .rowLabel {
+    display: none;
+  }
+
+  .rowAction {
+    padding-top: 0;
+    text-align: right;
+  }
+
+  /* 폼은 줄 아래 전체 폭으로 펼친다 */
+  .storeRow > form {
+    margin: 0 18px 16px;
+  }
+}
+
+@media (max-width: 599px) {
+  .summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

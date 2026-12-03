@@ -1,0 +1,80 @@
+.mix {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 18px;
+  border: 1px solid var(--color-surface-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+}
+
+.head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.title {
+  color: var(--color-ink-900);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-bold);
+}
+
+.total {
+  color: var(--color-text-muted);
+  font-size: var(--text-md);
+}
+
+.total strong {
+  color: var(--color-ink-900);
+  font-size: var(--text-xl);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 한 줄 막대: 칸 사이 2px 틈으로 나눈다 */
+.stack {
+  display: flex;
+  gap: 2px;
+  height: 12px;
+  overflow: hidden;
+  border-radius: 6px;
+}
+
+.stack span {
+  min-width: 4px;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--color-ink-800);
+  font-size: var(--text-md);
+}
+
+.legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.legend strong {
+  font-variant-numeric: tabular-nums;
+}
+
+.swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+
+.share {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}

@@ -179,10 +179,63 @@
   font-size: var(--text-md);
 }
 
-.tx > span:first-child {
+/* 이름 · 날짜 두 줄(상인회 공동 기금 거래 줄 · 그 달 건별 수수료 줄도 이 모양을 쓴다). 앞에 아이콘이 붙은 줄은 .txText가 맡는다 */
+.tx > span:first-child:not(.txIcon) {
   display: flex;
   flex-direction: column;
   gap: 2px;
+}
+
+.txText {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+/* 거래 앞 동그라미: 나감(↑, 버건디) · 들어옴(↓, 분홍) */
+.txIcon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  font-size: var(--text-base);
+  font-weight: var(--weight-bold);
+}
+
+.txOut {
+  background: var(--color-pink-50);
+  color: var(--color-brand-700);
+}
+
+.txIn {
+  background: var(--color-brand-700);
+  color: var(--color-on-brand);
+}
+
+/* 넓은 화면: 두 단(왼쪽 잔액 · 거래 내역, 오른쪽 그 달 수수료 · 소개 실적) */
+.columns,
+.column {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+@media (min-width: 1024px) {
+  .columns {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: start;
+  }
+
+  /* 반 폭 단에서는 숫자 칸을 2 × 2로(3 + 1로 어긋나지 않게) */
+  .column .kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 .in,

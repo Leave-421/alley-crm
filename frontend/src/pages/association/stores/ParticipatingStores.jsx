@@ -10,9 +10,13 @@ import styles from './StoreManagement.module.css';
 /**
  * 참여 가게 목록(FR-STO-02, 계약 C6 GET /stores). 승인 · 탈퇴 신청 가게, ID순.
  * 지도 위치 · 주소 · 골목은 상인회가 고치고, 영업 상태 · 예약 받기 · 영업시간은 사장님이 바꾼 값을 보기만 한다(11-24 (5)).
+ * 배치: 맨 위 상태 요약(예약 가능 · 예약 불가 · 탈퇴 신청 수), 아래 가게 한 줄씩(넓은 화면은 표처럼 칸 맞춤, 폰은 두 줄).
+ * '위치 · 주소 고치기'를 누르면 그 줄 아래에 폼이 펼쳐진다.
  */
 export default function ParticipatingStores({ stores, onUpdated }) {
   const id = useId();
+  const reservable = stores.filter((store) => store.reservable).length;
+  const withdrawing = stores.filter((store) => store.joinStatus === 'withdraw_requested').length;
   return (
     <section className={styles.section} aria-labelledby={`${id}-title`}>
       <div className={styles.sectionHead}>
@@ -22,63 +26,92 @@ export default function ParticipatingStores({ stores, onUpdated }) {
         <span className={styles.count}>{stores.length}곳</span>
       </div>
       <p className={styles.hint}>영업 상태 · 예약 받기 · 영업시간은 사장님이 바꿔요. 상인회는 지도 위치 · 주소 · 골목을 관리해요.</p>
+      {stores.length > 0 && (
+        <ul className={styles.summary} aria-label="참여 가게 요약">
+          <li>
+            <span className={styles.summaryValue}>{stores.length}</span>
+            <span className={styles.summaryLabel}>참여 가게</span>
+          </li>
+          <li>
+            <span className={styles.summaryValue}>{reservable}</span>
+            <span className={styles.summaryLabel}>예약 가능</span>
+          </li>
+          <li>
+            <span className={styles.summaryValue}>{stores.length - reservable}</span>
+            <span className={styles.summaryLabel}>예약 불가</span>
+          </li>
+          <li>
+            <span className={withdrawing > 0 ? `${styles.summaryValue} ${styles.summaryWarn}` : styles.summaryValue}>{withdrawing}</span>
+            <span className={styles.summaryLabel}>탈퇴 신청</span>
+          </li>
+        </ul>
+      )}
       {stores.length === 0 ? (
         <p className={styles.empty}>아직 참여 가게가 없어요.</p>
       ) : (
-        <ul className={styles.cards}>
-          {stores.map((store) => (
-            <li key={store.id}>
-              <StoreCard store={store} onUpdated={onUpdated} />
-            </li>
-          ))}
-        </ul>
+        <div className={styles.table} role="table" aria-label="참여 가게">
+          <div className={styles.tableHead} role="row">
+            <span role="columnheader">가게</span>
+            <span role="columnheader">업종 · 골목</span>
+            <span role="columnheader">영업</span>
+            <span role="columnheader">영업시간</span>
+            <span role="columnheader">주소 · 지도 좌표</span>
+            <span role="columnheader" />
+          </div>
+          <ul className={styles.tableRows}>
+            {stores.map((store) => (
+              <li key={store.id} role="row">
+                <StoreRow store={store} onUpdated={onUpdated} />
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
     </section>
   );
 }
 
-function StoreCard({ store, onUpdated }) {
+function StoreRow({ store, onUpdated }) {
   const [editing, setEditing] = useState(false);
   const withdrawing = store.joinStatus === 'withdraw_requested';
 
   return (
-    <article className={styles.card}>
-      <div className={styles.cardHead}>
-        <h3 className={styles.cardTitle}>
-          <span className={styles.storeId}>#{store.id}</span> {store.name}
-        </h3>
-        <Badge tone={store.reservable ? 'confirmed' : 'canceled'}>{store.reservable ? '예약 가능' : '예약 불가'}</Badge>
-      </div>
-      {withdrawing && <p className={styles.warning}>사장님이 탈퇴를 신청했어요.</p>}
-
-      <dl className={styles.facts}>
-        <div className={styles.fact}>
-          <dt>업종</dt>
-          <dd>
-            {categoryLabel(store.category)} · {alleyLabel(store.alley)}
-          </dd>
-        </div>
-        <div className={styles.fact}>
-          <dt>영업</dt>
-          <dd>
+    <article className={styles.storeRow}>
+      <div className={styles.rowMain}>
+        <span className={styles.rowName} role="cell">
+          <span className={styles.storeId}>#{store.id}</span>
+          <strong>{store.name}</strong>
+          {withdrawing && <span className={styles.withdrawTag}>탈퇴 신청</span>}
+        </span>
+        <span className={styles.rowCell} role="cell">
+          <span className={styles.rowLabel}>업종 · 골목</span>
+          {categoryLabel(store.category)} · {alleyLabel(store.alley)}
+        </span>
+        <span className={styles.rowCell} role="cell">
+          <span className={styles.rowLabel}>영업</span>
+          <Badge tone={store.reservable ? 'confirmed' : 'canceled'}>{store.reservable ? '예약 가능' : '예약 불가'}</Badge>
+          <small className={styles.rowSub}>
             {BUSINESS_STATUS_LABELS[store.businessStatus] ?? store.businessStatus} · 예약 {store.reservationEnabled ? '받는 중' : '잠시 멈춤'}
-          </dd>
-        </div>
-        <div className={styles.fact}>
-          <dt>시간</dt>
-          <dd>{formatHours(store)}</dd>
-        </div>
-        <div className={styles.fact}>
-          <dt>지도 좌표</dt>
-          <dd>{formatMapPoint(store)}</dd>
-        </div>
-        <div className={styles.fact}>
-          <dt>주소</dt>
-          <dd>{store.address ?? '미지정'}</dd>
-        </div>
-      </dl>
-
-      {editing ? (
+          </small>
+        </span>
+        <span className={styles.rowCell} role="cell">
+          <span className={styles.rowLabel}>영업시간</span>
+          {formatHours(store)}
+        </span>
+        <span className={styles.rowCell} role="cell">
+          <span className={styles.rowLabel}>주소</span>
+          {store.address ?? '미지정'}
+          <small className={styles.rowSub}>{formatMapPoint(store)}</small>
+        </span>
+        <span className={styles.rowAction} role="cell">
+          {!editing && (
+            <Button variant="secondary" onClick={() => setEditing(true)}>
+              위치 · 주소 고치기
+            </Button>
+          )}
+        </span>
+      </div>
+      {editing && (
         <LocationForm
           store={store}
           onCancel={() => setEditing(false)}
@@ -87,15 +120,10 @@ function StoreCard({ store, onUpdated }) {
             onUpdated(updated);
           }}
         />
-      ) : (
-        <Button variant="secondary" onClick={() => setEditing(true)}>
-          위치 · 주소 고치기
-        </Button>
       )}
     </article>
   );
 }
-
 /** 빈칸이면 null, 숫자면 범위 · 소수 넷째 자리 검사. 틀리면 undefined. */
 function parseMapValue(text) {
   const trimmed = text.trim();

@@ -349,3 +349,8 @@
   font-size: var(--text-sm);
   font-weight: var(--weight-semibold);
 }
+
+/* 하루 흐름의 점을 누르면 이 카드로 스크롤 — 위에 붙은 머리말에 가리지 않게 */
+.anchorItem {
+  scroll-margin-top: 96px;
+}

@@ -30,16 +30,40 @@
   list-style: none;
 }
 
+/*
+ * 카드 입체감(타일 · 패널 공통): 위가 살짝 밝은 바탕 + 윗면 하이라이트 + 두 겹 그림자(가까운 그림자 · 아래로 퍼지는 그림자).
+ * 바탕(와인빛 회색) 위에서 칸이 한 장씩 떠 보이게 해 경계를 읽기 쉽게 한다
+ */
+.kpi,
+.panel {
+  border: 1px solid rgba(63, 36, 42, 0.1);
+  background: linear-gradient(180deg, #fffdfe 0%, #fbf6f8 100%);
+  box-shadow:
+    inset 0 1px 0 #fff,
+    0 1px 2px rgba(63, 36, 42, 0.06),
+    0 4px 10px rgba(63, 36, 42, 0.05),
+    0 16px 28px -14px rgba(63, 36, 42, 0.2);
+}
+
 .kpi {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 4px;
   min-width: 0;
-  padding: 14px var(--space-4);
-  border: 1px solid var(--color-surface-border);
+  padding: 16px var(--space-4) 14px;
+  overflow: hidden;
   border-radius: var(--radius-lg);
-  background: var(--color-surface);
-  box-shadow: var(--shadow-card);
+}
+
+/* 타일 윗면의 얇은 색 띠: 숫자 타일이 한 줄로 묶여 보이게 */
+.kpi::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 3px;
+  background: linear-gradient(90deg, var(--color-brand-500), var(--color-berry-500));
+  opacity: 0.85;
 }
 
 .kpiLoading {
@@ -122,23 +146,20 @@
 /* ── 패널 ── */
 .board {
   columns: 3 300px;
-  column-gap: var(--space-4);
+  column-gap: 18px;
 }
 
 .board > * {
   break-inside: avoid;
-  margin-bottom: var(--space-4);
+  margin-bottom: 18px;
 }
 
 .panel {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
-  padding: var(--space-4) 18px;
-  border: 1px solid var(--color-surface-border);
+  gap: 14px;
+  padding: 18px 20px;
   border-radius: var(--radius-lg);
-  background: var(--color-surface);
-  box-shadow: var(--shadow-card);
 }
 
 .panel > a {
@@ -147,10 +168,13 @@
   font-weight: var(--weight-semibold);
 }
 
+/* 패널 제목 아래 구분선: 제목 · 설명과 숫자 영역을 나눈다 */
 .panelHead {
   display: flex;
   flex-direction: column;
   gap: 2px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--color-gray-200);
 }
 
 .panelTitle {
@@ -186,7 +210,7 @@
   grid-template-columns: minmax(0, 7.5em) minmax(40px, 1fr) minmax(6.5em, auto);
   align-items: center;
   gap: var(--space-3);
-  min-height: 26px;
+  min-height: 30px;
 }
 
 .barName {

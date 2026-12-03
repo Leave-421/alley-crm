@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router';
 import { getClock } from '@/api/demoClock.js';
 import { getOwnerReservations } from '@/api/ownerReservations.js';
 import Button from '@/components/Button/Button.jsx';
+import DayTimeline from './DayTimeline.jsx';
 import ReservationCard from './ReservationCard.jsx';
 import { RESERVATION_RELOAD_TYPES, STREAM_STATUS, useOwnerNotificationStream } from './useOwnerNotificationStream.js';
 import { addDays, formatDayLabel, formatTime, isDateKey, toDateKey } from './reservationFormat.js';
@@ -210,6 +211,9 @@ export default function OwnerReservationsPage() {
         </dl>
       )}
 
+      {/* 하루 흐름: 상태별 건수 막대 + 시간 축 위 예약 점(점을 누르면 그 예약 카드로) */}
+      {state.status === 'ready' && <DayTimeline items={items} nowMs={nowMs} isToday={isToday} />}
+
       {state.status === 'loading' && <p role="status">예약을 불러오고 있어요.</p>}
 
       {state.status === 'error' && (
@@ -227,7 +231,7 @@ export default function OwnerReservationsPage() {
         ) : (
           <ol className={styles.list} aria-label={`${formatDayLabel(dateKey)} 예약`}>
             {items.map((item) => (
-              <li key={item.id}>
+              <li key={item.id} id={`reservation-${item.id}`} className={styles.anchorItem}>
                 <ReservationCard reservation={item} referralFeeRate={state.referralFeeRate} onDecided={handleDecided} onOutdated={handleOutdated} />
               </li>
             ))}
