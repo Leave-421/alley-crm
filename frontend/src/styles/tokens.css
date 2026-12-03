@@ -7,7 +7,8 @@
   /* 글꼴 — 웹폰트는 아직 불러오지 않는다(설치된 글꼴 → 시스템 글꼴 순서로 대체) */
   /* 글꼴: 모서리가 둥근 고운 돋움(Gowun Dodum, index.html에서 불러옴). 못 불러오면 Noto Sans KR → 시스템 글꼴 */
   --font-sans: 'Gowun Dodum', 'Noto Sans KR', system-ui, -apple-system, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
-  --font-display: var(--font-sans); /* 화면 제목: 같은 글꼴을 굵게(굵기는 각 화면 CSS) */
+  /* 제목: 고운 돋움은 굵기가 하나뿐이라, 굵기 단계(700 · 800)가 있는 나눔고딕으로 제목 · 부제목에 차등을 준다 */
+  --font-display: 'Nanum Gothic', 'Noto Sans KR', var(--font-sans);
 
   /* 글자 크기 · 줄 높이 · 굵기 */
   --text-xs: 11px;
@@ -114,11 +115,11 @@
   --radius-pill: 999px;
 
   /* 그림자 */
-  /* 부드러운 입체감: 오른쪽 아래 어두운 그림자 + 왼쪽 위 밝은 그림자. 떠 있는 것(card · raised), 눌린 것(pressed) */
-  --shadow-card: 8px 10px 22px rgba(110, 70, 90, 0.26), -7px -7px 16px rgba(255, 255, 255, 0.95);
-  --shadow-raised: 4px 5px 11px rgba(110, 70, 90, 0.28), -4px -4px 9px rgba(255, 255, 255, 0.95);
-  --shadow-pressed: inset 4px 4px 9px rgba(110, 70, 90, 0.26), inset -4px -4px 9px rgba(255, 255, 255, 0.95);
-  --shadow-tabbar: 8px 12px 24px rgba(40, 20, 28, 0.36), -5px -5px 14px rgba(255, 255, 255, 0.8);
+  /* 부드러운 입체감: 오른쪽 아래로 지는 어두운 그림자만(흰 그림자는 둘레가 흰 테두리처럼 보여 쓰지 않는다). 떠 있는 것(card · raised), 눌린 것(pressed) */
+  --shadow-card: 8px 10px 22px rgba(110, 70, 90, 0.26);
+  --shadow-raised: 4px 5px 11px rgba(110, 70, 90, 0.28);
+  --shadow-pressed: inset 3px 3px 8px rgba(110, 70, 90, 0.24);
+  --shadow-tabbar: 8px 12px 24px rgba(40, 20, 28, 0.36);
 
   /*
    * 레이아웃 — 모바일 우선 반응형(기획 결정 11-24 (6) · (7), B26).

@@ -3,6 +3,8 @@ import { getAssociationExtraMetrics, getOwnerExtraMetrics } from '@/api/extraMet
 import { STORE_CATEGORY_LABELS } from '@/api/stores.js';
 import Button from '@/components/Button/Button.jsx';
 import styles from '@/pages/association/coupons/AssociationCoupons.module.css';
+import dash from '@/pages/association/dashboard/Dashboard.module.css';
+import { Ring } from '@/pages/association/dashboard/DashboardPage.jsx';
 import own from './metrics.module.css';
 
 const BELOW_MINIMUM = '5명 미만';
@@ -78,7 +80,7 @@ function Activity({ funnel, conversion, owner }) {
       <h2 id="extra-activity" className={styles.sectionTitle}>
         추가 지표
       </h2>
-      <article className={styles.card}>
+      <article className={`${styles.card} ${own.card}`}>
         <dl className={`${styles.facts} ${own.wide}`}>
           <div>
             <dt>가게 클릭</dt>
@@ -121,7 +123,7 @@ function Moves({ confirmedMoves, categoryMoves, scope }) {
       <h2 id="extra-moves" className={styles.sectionTitle}>
         연계 방문
       </h2>
-      <article className={styles.card}>
+      <article className={`${styles.card} ${own.card}`}>
         <dl className={`${styles.facts} ${own.wide}`}>
           <div>
             <dt>확인된 연계 방문</dt>
@@ -162,7 +164,7 @@ function Hourly({ cells }) {
       <h2 id="extra-hourly" className={styles.sectionTitle}>
         시간대별 예약
       </h2>
-      <article className={styles.card}>
+      <article className={`${styles.card} ${own.card}`}>
         {shown.length === 0 ? (
           <p className={styles.hint}>{hidden > 0 ? `모든 칸이 ${BELOW_MINIMUM}이라 숫자를 숨겼어요.` : '아직 예약이 없어요.'}</p>
         ) : (
@@ -187,40 +189,30 @@ function CouponMetrics({ title, metrics }) {
   return (
     <section className={styles.section} aria-label={title}>
       <h2 className={styles.sectionTitle}>{title}</h2>
-      <article className={styles.card}>
+      <article className={`${styles.card} ${own.card}`}>
         {metrics.belowMinimum ? (
           <p className={styles.hint}>쿠폰을 받은 손님이 {BELOW_MINIMUM}이라 숫자를 숨겼어요.</p>
         ) : metrics.downloads === 0 ? (
           <p className={styles.hint}>아직 받아 간 쿠폰이 없어요.</p>
         ) : (
-          <dl className={`${styles.facts} ${own.wide}`}>
-            <div>
-              <dt>다운로드</dt>
-              <dd>{count(metrics.downloads, '장')}</dd>
-            </div>
-            <div>
-              <dt>예약 적용률</dt>
-              <dd>
-                {formatRate(metrics.applyRate)} ({count(metrics.applied, '장')})
-              </dd>
-            </div>
-            <div>
-              <dt>만료율</dt>
-              <dd>
-                {formatRate(metrics.expireRate)} ({count(metrics.expired, '장')})
-              </dd>
-            </div>
-            <div>
-              <dt>적용 예약의 방문 완료율</dt>
-              <dd>
-                {formatRate(metrics.visitCompletionRate)} ({count(metrics.appliedVisited, '건')})
-              </dd>
-            </div>
-            <div>
-              <dt>사용 완료</dt>
-              <dd>{count(metrics.used, '장')}</dd>
-            </div>
-          </dl>
+          <>
+            {/* 받은 · 사용 장수(큰 숫자) + 비율 링 셋(대시보드 쿠폰 칸과 같은 모양) */}
+            <dl className={dash.mini}>
+              <div>
+                <dt>다운로드</dt>
+                <dd>{count(metrics.downloads, '장')}</dd>
+              </div>
+              <div>
+                <dt>사용 완료</dt>
+                <dd>{count(metrics.used, '장')}</dd>
+              </div>
+            </dl>
+            <ul className={dash.rings} aria-label={`${title} 비율`}>
+              <Ring label="예약 적용률" rate={metrics.applyRate} tone="toneB" sub={count(metrics.applied, '장')} />
+              <Ring label="적용 예약의 방문 완료율" rate={metrics.visitCompletionRate} tone="toneA" sub={count(metrics.appliedVisited, '건')} />
+              <Ring label="만료율" rate={metrics.expireRate} tone="toneC" sub={count(metrics.expired, '장')} />
+            </ul>
+          </>
         )}
         <p className={styles.hint}>전체 기간이에요. 받은 장수로 세서 여러 번 눌러도 늘지 않고, 가게 사이 이동을 대신 보여 주는 숫자가 아니에요.</p>
       </article>

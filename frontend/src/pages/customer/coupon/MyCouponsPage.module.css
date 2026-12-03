@@ -164,10 +164,64 @@
 
 .tabOn {
   background: var(--gradient-primary);
-  box-shadow: 4px 6px 12px rgba(107, 30, 46, 0.32), -3px -3px 8px rgba(255, 255, 255, 0.7);
+  box-shadow: 4px 6px 12px rgba(107, 30, 46, 0.32);
   color: var(--color-on-brand);
 }
 
 .couponActive .stub {
   background: var(--color-brand-700);
+}
+
+/* ── 쿠폰 티켓 또렷하게: 홈 12px, 겉 그림자(홈 모양을 따라), 떼는 선은 점선으로 분명하게 ── */
+.couponWrap {
+  filter: drop-shadow(0 6px 12px rgba(110, 70, 90, 0.24));
+}
+
+.coupon {
+  --stub: 124px;
+  --notch: 12px;
+  border-radius: 20px;
+  -webkit-mask:
+    radial-gradient(circle var(--notch) at var(--stub) 0, #0000 97%, #000) top / 100% 51% no-repeat,
+    radial-gradient(circle var(--notch) at var(--stub) 100%, #0000 97%, #000) bottom / 100% 51% no-repeat;
+  mask:
+    radial-gradient(circle var(--notch) at var(--stub) 0, #0000 97%, #000) top / 100% 51% no-repeat,
+    radial-gradient(circle var(--notch) at var(--stub) 100%, #0000 97%, #000) bottom / 100% 51% no-repeat;
+}
+
+.stub {
+  position: relative;
+  align-content: center;
+  gap: 4px;
+  padding: 18px 12px;
+}
+
+.stubLabel {
+  font-size: var(--text-xs);
+  font-weight: var(--weight-bold);
+  letter-spacing: 0.2em;
+  opacity: 0.75;
+}
+
+.coupon .benefit {
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: var(--weight-heavy);
+  word-break: keep-all;
+}
+
+/* 떼는 선: 홈과 홈 사이 굵은 점선 */
+.body {
+  position: relative;
+  padding: 16px 18px 18px;
+  border-left: 0;
+}
+
+.body::before {
+  content: '';
+  position: absolute;
+  top: calc(var(--notch) + 4px);
+  bottom: calc(var(--notch) + 4px);
+  left: -1px;
+  border-left: 2.5px dashed color-mix(in srgb, var(--color-brand-700) 38%, var(--color-surface));
 }

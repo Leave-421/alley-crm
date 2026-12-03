@@ -13,6 +13,7 @@ import Badge from '@/components/Badge/Badge.jsx';
 import Button from '@/components/Button/Button.jsx';
 import { addMonths, formatDateTime, formatMonth, formatSignedWon, formatWon, toMonthKey } from '@/pages/owner/settlement/settlementFormat.js';
 import styles from '@/pages/owner/settlement/Settlement.module.css';
+import Chevron from '@/components/Chevron/Chevron.jsx';
 
 const PAGE_SIZE = 20;
 
@@ -140,13 +141,13 @@ function MonthlySettlement({ month, isThisMonth, now, onMove, onConfirmed }) {
     <section className={styles.card} aria-label={`${formatMonth(month)} 월 정산`}>
       <div className={styles.monthNav}>
         <button type="button" className={styles.navButton} onClick={() => onMove(-1)} aria-label="이전 달">
-          ‹
+          <Chevron direction="left" />
         </button>
         <h2 className={styles.sectionTitle}>
           {formatMonth(month)} 정산{isThisMonth ? '(이번 달)' : ''}
         </h2>
         <button type="button" className={styles.navButton} onClick={() => onMove(1)} aria-label="다음 달">
-          ›
+          <Chevron direction="right" />
         </button>
       </div>
 

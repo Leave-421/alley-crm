@@ -46,7 +46,7 @@
 /* 주요 버튼은 한 색 + 부드러운 그림자, 보조 버튼은 밝은 바탕이 살짝 뜸, 쓸 수 없는 버튼은 안쪽으로 눌린 모양 */
 .primary {
   border: 0;
-  box-shadow: 4px 6px 12px rgba(107, 30, 46, 0.32), -3px -3px 8px rgba(255, 255, 255, 0.7);
+  box-shadow: 4px 6px 12px rgba(107, 30, 46, 0.32);
 }
 
 .secondary {

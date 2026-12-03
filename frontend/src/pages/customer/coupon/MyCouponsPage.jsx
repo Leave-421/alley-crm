@@ -134,9 +134,12 @@ export default function MyCouponsPage() {
         }
 
         return (
-          <article key={coupon.couponId} className={active ? `${styles.coupon} ${styles.couponActive}` : styles.coupon}>
+          // 겉 칸은 그림자만(티켓은 홈을 파내서 자기 그림자가 잘린다 — 겉에서 홈 모양을 따라 그린다)
+          <div key={coupon.couponId} className={styles.couponWrap}>
+          <article className={active ? `${styles.coupon} ${styles.couponActive}` : styles.coupon}>
             {/* 티켓 모양: 왼쪽 혜택(떼는 부분), 점선, 오른쪽 가게 · 상태 · 기한 */}
             <div className={styles.stub}>
+              <span className={styles.stubLabel}>쿠폰</span>
               <div className={styles.benefit}>{couponBenefitText(coupon)}</div>
             </div>
             <div className={styles.body}>
@@ -160,6 +163,7 @@ export default function MyCouponsPage() {
               )}
             </div>
           </article>
+          </div>
         );
       })}
     </main>

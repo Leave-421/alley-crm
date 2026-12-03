@@ -354,3 +354,10 @@
 .anchorItem {
   scroll-margin-top: 96px;
 }
+
+/* 동그라미 버튼 속 화살표: 선 아이콘을 가운데에, 버튼 크기에 맞게 */
+.navButton {
+  padding: 0;
+  font-size: 20px;
+  line-height: 1;
+}

@@ -14,6 +14,49 @@ const formatRate = (rate) => `${Math.round(rate * 1000) / 10}%`;
 const count = (value, unit) => `${value.toLocaleString('ko-KR')}${unit}`;
 
 /**
+ * 순위 막대로 볼 지표. value(store)는 숫자 또는 null(숨김 · 값 없음), empty(store)는 그때 적을 말.
+ * alert: 높을수록 나쁜 지표(취소율)라 막대를 다른 색으로.
+ */
+const METRICS = Object.freeze([
+  {
+    key: 'reservations',
+    label: '예약 수',
+    value: (store) => (store.reservations.belowMinimum ? null : store.reservations.total),
+    text: (value) => count(value, '건'),
+    empty: () => BELOW_MINIMUM,
+  },
+  {
+    key: 'cancel',
+    label: '취소율',
+    alert: true,
+    value: (store) => (store.reservations.belowMinimum ? null : store.reservations.cancelRate),
+    text: formatRate,
+    empty: (store) => (store.reservations.belowMinimum ? BELOW_MINIMUM : '끝난 예약 없음'),
+  },
+  {
+    key: 'revisit',
+    label: '재방문율',
+    value: (store) => (store.revisit.belowMinimum ? null : store.revisit.rate),
+    text: formatRate,
+    empty: (store) => (store.revisit.belowMinimum ? BELOW_MINIMUM : '방문 없음'),
+  },
+  {
+    key: 'acceptance',
+    label: '코스 제안 수락률',
+    value: (store) => store.acceptance.rate,
+    text: formatRate,
+    empty: () => '제안 없음',
+  },
+  {
+    key: 'received',
+    label: '받은 손님',
+    value: (store) => (store.referral.received.belowMinimum ? null : store.referral.received.count),
+    text: (value) => count(value, '명'),
+    empty: () => BELOW_MINIMUM,
+  },
+]);
+
+/**
  * A-02 가게 성과 비교(B17). 기준: 07-screens A-02, FR-ANL-04 · 05 · 07, CONTRACTS_API.md C19.
  * 가게별 예약 · 방문 수와 취소율(전체 · 사유별), 소개 실적(보낸 · 받은 손님, 낸 수수료), 재방문율, 수락률. 전체 기간.
  * 칸마다 고유 손님이 1 ~ 4명이면 '5명 미만'으로 숨긴다(FR-ANL-05). 취소는 다른 지표와 섞지 않고 따로 보여 준다(FR-ANL-07).
@@ -65,17 +108,70 @@ export default function StorePerformancePage() {
             <p className={styles.hint}>
               취소율은 결과가 정해진 예약(방문 + 취소) 중 취소 비율이에요. 재방문율은 {state.data.revisitDays}일 안에 다른 날 다시 온 손님 비율, 수락률은 이 가게 예약에 보여 준 다음 코스 제안 중 소개가 확정된 비율이에요.
             </p>
+            <MetricRank stores={state.data.stores} />
             <StoreTable stores={state.data.stores} />
-            <ul className={`${styles.cards} ${perf.phoneOnly}`} aria-label="가게별 성과(이름 순)">
-              {state.data.stores.map((store) => (
-                <li key={store.storeId}>
-                  <StoreCard store={store} />
-                </li>
-              ))}
-            </ul>
+            <section className={`${perf.rowsCard} ${perf.phoneOnly}`} aria-labelledby="perf-rows">
+              <h2 id="perf-rows" className={perf.sectionTitle}>
+                가게별 자세히
+              </h2>
+              <p className={perf.rowsHint}>가게를 누르면 예약 · 취소, 소개 실적, 재방문 · 수락을 펼쳐 봐요.</p>
+              <ul className={perf.rows} aria-label="가게별 성과(이름 순)">
+                {state.data.stores.map((store) => (
+                  <li key={store.storeId}>
+                    <StoreRow store={store} />
+                  </li>
+                ))}
+              </ul>
+            </section>
           </>
         ))}
     </main>
+  );
+}
+
+/**
+ * 지표 하나를 골라 가게 15곳을 높은 순 막대로(위 3곳 강조, 값이 없거나 숨긴 가게는 끝에 흐리게).
+ * 표 · 카드를 다 읽지 않아도 '어느 가게가 앞서는지'가 한눈에 보인다. 숫자는 막대 옆에 늘 같이 적는다.
+ */
+function MetricRank({ stores }) {
+  const [metricKey, setMetricKey] = useState(METRICS[0].key);
+  const metric = METRICS.find((item) => item.key === metricKey);
+  const rows = stores
+    .map((store) => ({ store, value: metric.value(store) }))
+    .sort((a, b) => (b.value ?? -1) - (a.value ?? -1));
+  const max = Math.max(0.0001, ...rows.map((row) => row.value ?? 0));
+  return (
+    <section className={perf.rankCard} aria-labelledby="perf-rank">
+      <div className={perf.rankHead}>
+        <h2 id="perf-rank" className={perf.sectionTitle}>
+          {metric.label} 순위
+        </h2>
+        <div className={perf.metricTabs} aria-label="볼 지표">
+          {METRICS.map((item) => (
+            <button key={item.key} type="button" className={item.key === metricKey ? `${perf.metricTab} ${perf.metricTabOn}` : perf.metricTab} aria-pressed={item.key === metricKey} onClick={() => setMetricKey(item.key)}>
+              {item.label}
+            </button>
+          ))}
+        </div>
+      </div>
+      <ol className={perf.rankList} aria-label={`${metric.label}(높은 순)`}>
+        {rows.map(({ store, value }, index) => (
+          <li key={store.storeId} className={perf.rankRow}>
+            <span className={perf.rankNo}>{value == null ? '' : index + 1}</span>
+            <span className={perf.rankName}>{store.storeName}</span>
+            <span className={perf.rankTrack} aria-hidden="true">
+              {value != null && (
+                <span
+                  className={[perf.rankFill, metric.alert && perf.rankFillAlert, index >= 3 && perf.rankFillMuted].filter(Boolean).join(' ')}
+                  style={{ width: `${Math.max(2, (value / max) * 100)}%` }}
+                />
+              )}
+            </span>
+            <span className={value == null ? `${perf.rankValue} ${perf.hidden}` : perf.rankValue}>{value == null ? metric.empty(store) : metric.text(value)}</span>
+          </li>
+        ))}
+      </ol>
+    </section>
   );
 }
 
@@ -198,14 +294,30 @@ function StoreTable({ stores }) {
   );
 }
 
-/** 가게 한 곳(폰): 예약 · 취소 / 소개 실적 / 재방문율 · 수락률 */
-function StoreCard({ store }) {
+/** 가게 한 곳(폰): 한 줄 요약(예약 · 취소율 · 재방문율)을 누르면 예약 · 취소 / 소개 실적 / 재방문 · 수락이 펼쳐진다 */
+function StoreRow({ store }) {
+  const { reservations, revisit } = store;
+  const summary = [
+    reservations.belowMinimum ? BELOW_MINIMUM : count(reservations.total, '건'),
+    reservations.belowMinimum || reservations.cancelRate == null ? null : `취소 ${formatRate(reservations.cancelRate)}`,
+    revisit.belowMinimum || revisit.rate == null ? null : `재방문 ${formatRate(revisit.rate)}`,
+  ].filter(Boolean);
+  return (
+    <details className={perf.row}>
+      <summary>
+        <span className={perf.rowName}>{store.storeName}</span>
+        <span className={perf.rowSummary}>{summary.join(' · ')}</span>
+      </summary>
+      <StoreFacts store={store} />
+    </details>
+  );
+}
+
+/** 가게 한 곳의 자세한 숫자: 예약 · 취소 / 소개 실적 / 재방문율 · 수락률 */
+function StoreFacts({ store }) {
   const { reservations, referral, revisit, acceptance } = store;
   return (
-    <article className={`${styles.card} ${perf.card}`}>
-      <div className={styles.cardHead}>
-        <h3 className={styles.cardTitle}>{store.storeName}</h3>
-      </div>
+    <div className={perf.facts}>
 
       <h4 className={perf.group}>예약 · 취소</h4>
       {reservations.belowMinimum ? (
@@ -268,7 +380,7 @@ function StoreCard({ store }) {
           </dd>
         </div>
       </dl>
-    </article>
+    </div>
   );
 }
 

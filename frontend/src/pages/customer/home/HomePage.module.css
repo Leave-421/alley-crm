@@ -242,3 +242,41 @@
     margin-top: 28px;
   }
 }
+
+/* ── 글씨 단계 · 색 정돈 ── */
+/* 화면 제목(가장 크게, 버건디) > 구역 · 카드 제목(굵게, 먹색) > 본문. 배지는 정보(회색) · 혜택(분홍) 두 가지 */
+.greeting {
+  color: var(--color-brand-700);
+  font-family: var(--font-display);
+  font-size: 25px;
+  font-weight: var(--weight-heavy);
+  line-height: 32px;
+  letter-spacing: -0.4px;
+}
+
+.cardTitle {
+  color: var(--color-ink-900);
+  font-family: var(--font-display);
+  font-weight: var(--weight-heavy);
+  letter-spacing: -0.3px;
+}
+
+.sectionTitle {
+  color: var(--color-ink-900);
+  font-family: var(--font-display);
+  font-weight: var(--weight-heavy);
+}
+
+.lead {
+  color: var(--color-ink-600);
+}
+
+.badge {
+  background: var(--color-pink-100);
+  color: var(--color-brand-700);
+}
+
+.rowLabel {
+  font-family: var(--font-display);
+  font-weight: var(--weight-bold);
+}

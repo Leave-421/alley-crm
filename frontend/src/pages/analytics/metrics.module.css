@@ -17,3 +17,8 @@ dl.wide div {
   margin: 0;
   padding-left: var(--space-5);
 }
+
+/* 지표 카드는 위 다른 카드와 같은 폭(입력 폼용 720px 제한을 풀어 준다) */
+article.card {
+  max-width: none;
+}

@@ -8,6 +8,7 @@ import ReservationCard from './ReservationCard.jsx';
 import { RESERVATION_RELOAD_TYPES, STREAM_STATUS, useOwnerNotificationStream } from './useOwnerNotificationStream.js';
 import { addDays, formatDayLabel, formatTime, isDateKey, toDateKey } from './reservationFormat.js';
 import styles from './OwnerReservations.module.css';
+import Chevron from '@/components/Chevron/Chevron.jsx';
 
 /** 실시간 알림 종류별 안내(C15 RESERVATION_RELOAD_TYPES) */
 const REALTIME_NOTICES = {
@@ -153,14 +154,14 @@ export default function OwnerReservationsPage() {
       <header className={styles.dayHead}>
         <div className={styles.dayNav}>
           <button type="button" className={styles.navButton} onClick={() => moveBy(-1)} aria-label="이전 날">
-            ‹
+            <Chevron direction="left" />
           </button>
           <h1 className={styles.dayTitle}>
             {isToday && <span className={styles.todayChip}>오늘</span>}
             {formatDayLabel(dateKey)}
           </h1>
           <button type="button" className={styles.navButton} onClick={() => moveBy(1)} aria-label="다음 날">
-            ›
+            <Chevron direction="right" />
           </button>
         </div>
         {!isToday && (

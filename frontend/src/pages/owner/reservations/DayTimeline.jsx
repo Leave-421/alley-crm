@@ -12,7 +12,7 @@ const minutesOf = (instant) => {
 };
 
 /**
- * O-01 하루 흐름(CRM 요약): 상태별 건수 한 줄 막대 + 시간 축 위 예약 점.
+ * O-01 하루 흐름(CRM 요약): 상태별 건수 큰 숫자 칸 + 시간 축 위 예약 점.
  * 점은 상태마다 모양도 달라(채움 · 테두리 · 빈 원) 색만으로 읽지 않는다(NFR-11). 시간 축은 그날 예약의 처음 ~ 끝 시각(최소 6시간).
  * 이미 받은 그날 예약 목록(items)만 쓰고 새 요청은 하지 않는다.
  */
@@ -48,22 +48,23 @@ export default function DayTimeline({ items, nowMs, isToday }) {
         <h2 id="day-flow" className={styles.title}>
           하루 흐름
         </h2>
-        <ul className={styles.legend}>
-          {STATUSES.map((status) => (
-            <li key={status}>
-              <span className={`${styles.dot} ${styles[status]}`} aria-hidden="true" />
-              {RESERVATION_STATUS_LABELS[status]} <strong>{counts[status]}</strong>
-            </li>
-          ))}
-        </ul>
       </div>
 
-      {/* 상태별 건수 한 줄 막대 */}
-      <div className={styles.stack} aria-hidden="true">
-        {STATUSES.filter((status) => counts[status] > 0).map((status) => (
-          <span key={status} className={styles[`fill_${status}`]} style={{ flexGrow: counts[status] }} />
+      {/* 상태별 건수: 큰 숫자 칸(칸 바탕 · 점 모양이 아래 시간 축의 점과 같다) */}
+      <ul className={styles.counts} aria-label="상태별 예약 수">
+        {STATUSES.map((status) => (
+          <li key={status} className={styles[`tile_${status}`]}>
+            <span className={styles.tileLabel}>
+              <span className={`${styles.dot} ${styles[status]}`} aria-hidden="true" />
+              {RESERVATION_STATUS_LABELS[status]}
+            </span>
+            <strong className={styles.tileCount}>
+              {counts[status]}
+              <small>건</small>
+            </strong>
+          </li>
         ))}
-      </div>
+      </ul>
 
       {/* 시간 축: 시각 눈금 · 지금 선 · 예약 점(누르면 그 예약 카드로) */}
       <div className={styles.axis}>

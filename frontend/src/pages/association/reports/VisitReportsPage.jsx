@@ -163,7 +163,7 @@ function ReportMix({ counts }) {
   const total = parts.reduce((sum, part) => sum + part.value, 0);
   const open = total - (counts.done ?? 0);
   return (
-    <StatusMix id="report-mix" title="신고 상태" totalLabel="신고" total={total} unit="건" parts={parts}>
+    <StatusMix id="report-mix" variant="donut" title="신고 상태" totalLabel="신고" total={total} unit="건" parts={parts}>
       <p className={open > 0 ? styles.mixOpen : styles.mixDone} role="status">
         {open > 0 ? `처리가 필요한 신고 ${open}건이 있어요. 모두 처리돼야 월 정산을 확정할 수 있어요.` : '처리가 필요한 신고가 없어요.'}
       </p>
