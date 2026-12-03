@@ -1,5 +1,6 @@
 package com.alleycrm.recommend.recommendation;
 
+import com.alleycrm.config.AfterCommitTasks;
 import com.alleycrm.reservation.request.ReservationRequestedEvent;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -16,17 +17,22 @@ class NextStoreRecommendationListener {
     private static final Logger log = LoggerFactory.getLogger(NextStoreRecommendationListener.class);
 
     private final RecommendationService recommendations;
+    private final AfterCommitTasks tasks;
 
-    NextStoreRecommendationListener(RecommendationService recommendations) {
+    NextStoreRecommendationListener(RecommendationService recommendations, AfterCommitTasks tasks) {
+        this.tasks = tasks;
         this.recommendations = recommendations;
     }
 
+
     @TransactionalEventListener
     void onRequested(ReservationRequestedEvent event) {
-        try {
-            recommendations.announceNextStores(event.reservationId());
-        } catch (RuntimeException e) {
-            log.warn("다음 가게 추천 알림을 계산하지 못했습니다: reservation {}", event.reservationId(), e);
-        }
+        tasks.run("next-store-recommendation", event, () -> {
+            try {
+                recommendations.announceNextStores(event.reservationId());
+            } catch (RuntimeException e) {
+                log.warn("다음 가게 추천 알림을 계산하지 못했습니다: reservation {}", event.reservationId(), e);
+            }
+        });
     }
 }
