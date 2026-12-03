@@ -96,11 +96,7 @@ public class ReservationStateService {
         if (refund == null) {
             throw new ApiException(ErrorCode.CONFLICT); // 가게 취소 마감이 지남(#3)
         }
-        fundBudgets.lockForReservation(r.getId()); // 잠금 순서 쿠폰 → 행사 → 지갑
-        r.cancelByCustomer(refund, now);
-        reservations.saveAndFlush(r); // 리스너가 DB에서 refund_amount를 읽는다
-        publish(r, from, false);
-        fundBudgets.returnCountedOnCancel(r.getId());
+        cancelAndReturnBudget(r, from, false, true, () -> r.cancelByCustomer(refund, now));
         return r;
     }
 
@@ -145,11 +141,7 @@ public class ReservationStateService {
         if (!now.isBefore(r.getStartAt())) {
             throw new ApiException(ErrorCode.CONFLICT); // 예약 시각이 지나면 방문 처리 · 자동 취소 쪽이다
         }
-        fundBudgets.lockForReservation(r.getId()); // 잠금 순서 예약 → 쿠폰 → 행사 → 지갑
-        r.cancelByStore(note, now);
-        reservations.saveAndFlush(r);
-        publish(r, ReservationStatus.CONFIRMED, false);
-        fundBudgets.returnCountedOnCancel(r.getId());
+        cancelAndReturnBudget(r, ReservationStatus.CONFIRMED, false, true, () -> r.cancelByStore(note, now));
         return r;
     }
 
@@ -177,10 +169,7 @@ public class ReservationStateService {
             publish(r, ReservationStatus.REQUESTED, true);
             return true;
         }
-        fundBudgets.lockForReservation(r.getId());
-        r.cancel(CancelReason.STORE_REJECTED, now);
-        publish(r, ReservationStatus.REQUESTED, true);
-        fundBudgets.returnCountedOnCancel(r.getId());
+        cancelAndReturnBudget(r, ReservationStatus.REQUESTED, true, false, () -> r.cancel(CancelReason.STORE_REJECTED, now));
         return false;
     }
 
@@ -261,6 +250,22 @@ public class ReservationStateService {
                 r.getCourseProposalId(), r.getSenderStoreId(), settledAt));
     }
 
+    /**
+     * 취소 공통 순서: 잠금 예약 → 쿠폰 → 행사 → 지갑(D27). 쿠폰 · 행사를 먼저 잠그고 취소한 뒤 상태 변경 이벤트를 내보내고,
+     * 이미 반환된 상인회 행사 예산이면 그 쿠폰 몫으로 센 금액을 기금에 돌려준다.
+     *
+     * @param flush 이벤트 리스너가 DB에서 환불 금액 · 취소 사유를 읽어야 하면 true(요청 경로)
+     */
+    private void cancelAndReturnBudget(Reservation r, String from, boolean byScheduler, boolean flush, Runnable cancel) {
+        fundBudgets.lockForReservation(r.getId());
+        cancel.run();
+        if (flush) {
+            reservations.saveAndFlush(r);
+        }
+        publish(r, from, byScheduler);
+        fundBudgets.returnCountedOnCancel(r.getId());
+    }
+
     /** 자동 작업의 한 건 = 한 트랜잭션. 실패한 건은 로그만 남기고 넘어간다(다음 회차에 다시 대상이 된다) */
     private int eachInOwnTx(List<Long> ids, String job, java.util.function.LongPredicate one) {
         int n = 0;
@@ -298,11 +303,9 @@ public class ReservationStateService {
             if (!ReservationStatus.CONFIRMED.equals(r.getStatus())) {
                 return false;
             }
-            fundBudgets.lockForReservation(r.getId());
-            r.cancel(storeClosedAtStart(id) ? CancelReason.STORE_REJECTED : CancelReason.AUTO_CANCELED, now);
-            publish(r, ReservationStatus.CONFIRMED, true);
+            String reason = storeClosedAtStart(id) ? CancelReason.STORE_REJECTED : CancelReason.AUTO_CANCELED;
             // 늦은 방문으로 복원되면 그때 실제 할인액만큼 다시 잡는다(syncCountedDiscount)
-            fundBudgets.returnCountedOnCancel(r.getId());
+            cancelAndReturnBudget(r, ReservationStatus.CONFIRMED, true, false, () -> r.cancel(reason, now));
             return true;
         });
     }
