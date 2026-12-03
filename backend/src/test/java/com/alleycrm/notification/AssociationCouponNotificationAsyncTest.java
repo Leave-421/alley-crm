@@ -12,6 +12,7 @@ import com.alleycrm.account.AccountService;
 import com.alleycrm.common.TestCsrf;
 import com.alleycrm.common.time.AppClock;
 import com.alleycrm.config.AfterCommitAsyncConfig;
+import com.alleycrm.config.AfterCommitDedupe;
 import com.alleycrm.config.AfterCommitTasks;
 import com.alleycrm.coupon.dto.AssociationCouponEventCreateRequest;
 import com.alleycrm.coupon.service.AssociationCouponEventService;
@@ -19,6 +20,7 @@ import com.alleycrm.wallet.WalletOwner;
 import com.alleycrm.wallet.WalletService;
 import com.alleycrm.wallet.WalletTxType;
 import java.sql.Connection;
+import java.sql.SQLException;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -42,6 +44,7 @@ import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Bean;
+import org.springframework.dao.DataAccessException;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -50,13 +53,17 @@ import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.mysql.MySQLContainer;
 import org.testcontainers.utility.DockerImageName;
 import tools.jackson.databind.ObjectMapper;
 
 /** E27의 실제 실행기, MySQL 저장 문장과 행사/알림 커밋 경계를 검증한다. */
-@SpringBootTest(properties = "app.after-commit.async=true")
+@SpringBootTest(properties = {
+        "app.after-commit.async=true", "app.after-commit.retry-delays-ms=10,20,40", "app.after-commit.retry-jitter=0"
+})
 @AutoConfigureMockMvc
 @ExtendWith(OutputCaptureExtension.class)
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
@@ -68,7 +75,7 @@ class AssociationCouponNotificationAsyncTest {
         @ServiceConnection
         MySQLContainer mysqlContainer() {
             // 두 번째 INSERT 행의 실패를 주입할 트리거를 테스트 계정이 만들 수 있게 한다.
-            return new MySQLContainer(DockerImageName.parse("mysql:8.4.13")).withCommand("--skip-log-bin");
+            return new MySQLContainer(DockerImageName.parse("mysql:8.4.13")).withCommand("--log-bin-trust-function-creators=1");
         }
     }
 
@@ -95,6 +102,10 @@ class AssociationCouponNotificationAsyncTest {
     private final List<Long> storeIds = new ArrayList<>();
     private final List<CompletableFuture<Void>> jobs = new CopyOnWriteArrayList<>();
     private final CountDownLatch releaseWorker = new CountDownLatch(1);
+    private final CountDownLatch releaseRetry = new CountDownLatch(1);
+    private final CompletableFuture<Long> retrySubmitted = new CompletableFuture<>();
+    private final CompletableFuture<SQLException> lockFailure = new CompletableFuture<>();
+    private boolean pauseRetry;
     private long regionId;
     private long guestId;
     private long eventId;
@@ -108,9 +119,16 @@ class AssociationCouponNotificationAsyncTest {
         executor.setTaskDecorator(task -> {
             CompletableFuture<Void> done = new CompletableFuture<>();
             jobs.add(done);
+            boolean retry = pauseRetry && jobs.size() == 2;
+            if (retry) {
+                retrySubmitted.complete(System.nanoTime());
+            }
             return () -> {
                 try {
                     assertThat(releaseWorker.await(10, TimeUnit.SECONDS)).isTrue();
+                    if (retry) {
+                        assertThat(releaseRetry.await(10, TimeUnit.SECONDS)).isTrue();
+                    }
                     task.run();
                     done.complete(null);
                 } catch (InterruptedException e) {
@@ -126,8 +144,16 @@ class AssociationCouponNotificationAsyncTest {
     @AfterEach
     void cleanup() throws Exception {
         releaseWorker.countDown();
-        CompletableFuture<Void> allJobs = CompletableFuture.allOf(jobs.toArray(CompletableFuture<?>[]::new));
+        releaseRetry.countDown();
+        CompletableFuture<Void> allJobs;
         try {
+            if (pauseRetry && !jobs.isEmpty()) {
+                jobs.getFirst().handle((ignored, failure) -> null).get(10, TimeUnit.SECONDS);
+                if (lockFailure.isDone()) {
+                    retrySubmitted.get(10, TimeUnit.SECONDS);
+                }
+            }
+            allJobs = CompletableFuture.allOf(jobs.toArray(CompletableFuture<?>[]::new));
             // 작업 실패는 데이터 정리를 마친 뒤 보고한다.
             allJobs.handle((ignored, failure) -> null).get(10, TimeUnit.SECONDS);
         } finally {
@@ -241,6 +267,8 @@ class AssociationCouponNotificationAsyncTest {
     void 두번째_행_INSERT_실패는_알림을_전부_되돌리고_행사와_기금을_유지한다(CapturedOutput output) throws Exception {
         member("e27first");
         member("e27second");
+        assertThat(jdbc.queryForObject("SELECT @@GLOBAL.log_bin", Integer.class)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT @@GLOBAL.log_bin_trust_function_creators", Integer.class)).isEqualTo(1);
         jdbc.execute("""
                 CREATE TRIGGER e27_fail_second_notice BEFORE INSERT ON notification FOR EACH ROW
                 BEGIN
@@ -263,9 +291,93 @@ class AssociationCouponNotificationAsyncTest {
         assertCommittedEventAndFund();
         assertThat(output.getOut())
                 .containsPattern("(?m)^.*ERROR.*AfterCommitTasks.*커밋 뒤 작업 실패: association-coupon-opened "
-                        + "AssociationCouponOpenedEvent\\[eventId=" + eventId + ", regionId=" + regionId)
-                .contains("E27 second notification rejected");
+                        + "AssociationCouponOpenedEvent\\[eventId=" + eventId + ", regionId=" + regionId + "\\] \\(시도 1\\)")
+                .contains("E27 second notification rejected")
+                .doesNotContain("커밋 뒤 작업 일시 실패");
         assertThat(jobs).hasSize(1);
+    }
+
+    @Test
+    void 잠금_시간_초과로_첫_시도를_롤백하고_같은_키로_커밋된_회원에게_재시도한다(CapturedOutput output)
+            throws Exception {
+        pauseRetry = true;
+        long originalMember = member("e27first");
+        List<Attempt> attempts = new CopyOnWriteArrayList<>();
+        doAnswer(invocation -> {
+            var attempt = new Attempt(AfterCommitDedupe.currentKey().orElseThrow(), isolation(),
+                    Thread.currentThread().getName(), System.nanoTime(), new CompletableFuture<>());
+            attempts.add(attempt);
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCompletion(int status) {
+                    attempt.outcome().complete(new Completion(status, System.nanoTime()));
+                }
+            });
+            int rows = (int) invocation.callRealMethod();
+            if (attempts.size() == 1) {
+                assertThat(rows).isEqualTo(1);
+                lockRegionWithShortTimeout();
+            }
+            return rows;
+        }).when(notifications).notifyAssociationCouponOpened(anyLong());
+
+        createEvent();
+        assertCommittedEventAndFund();
+        tx.executeWithoutResult(holdingLock -> {
+            jdbc.queryForObject("SELECT id FROM region WHERE id = ? FOR UPDATE", Long.class, regionId);
+            releaseWorker.countDown();
+            assertThat(retrySubmitted).succeedsWithin(10, TimeUnit.SECONDS);
+        });
+
+        assertThat(lockFailure.get(10, TimeUnit.SECONDS).getErrorCode()).isEqualTo(1205);
+        Completion rollback = attempts.getFirst().outcome().get(10, TimeUnit.SECONDS);
+        assertThat(rollback.status()).isEqualTo(TransactionSynchronization.STATUS_ROLLED_BACK);
+        assertThat(recipients()).isEmpty();
+        long newMember = member("e27late");
+        tx.executeWithoutResult(pending -> {
+            jdbc.update("INSERT INTO account (role, login_id, password_hash) VALUES ('customer', 'e27pending', '')");
+            releaseRetry.countDown();
+            awaitJob(1);
+            pending.setRollbackOnly();
+        });
+
+        assertThat(attempts).hasSize(2).allSatisfy(attempt -> {
+            assertThat(attempt.isolation()).isEqualTo(Connection.TRANSACTION_READ_COMMITTED);
+            assertThat(attempt.key()).hasSize(64).isEqualTo(attempts.getFirst().key());
+            assertThat(attempt.thread()).startsWith("after-commit-");
+        });
+        Completion commit = attempts.getLast().outcome().get(10, TimeUnit.SECONDS);
+        assertThat(commit.status()).isEqualTo(TransactionSynchronization.STATUS_COMMITTED);
+        assertThat(recipients()).containsExactlyInAnyOrder(originalMember, newMember);
+        assertThat(jdbc.queryForList("""
+                SELECT DISTINCT dedupe_key FROM notification
+                WHERE type = ? AND JSON_UNQUOTE(JSON_EXTRACT(payload, '$.associationCouponEventId')) = ?
+                """, String.class, TYPE, String.valueOf(eventId))).containsExactly(attempts.getFirst().key());
+        assertCommittedEventAndFund();
+        assertThat(output.getOut()).contains("커밋 뒤 작업 일시 실패, 10ms 뒤 다시 시도: association-coupon-opened",
+                "Lock wait timeout exceeded").doesNotContain("커밋 뒤 작업 실패: association-coupon-opened");
+        long submitted = retrySubmitted.get(10, TimeUnit.SECONDS);
+        System.out.printf("E27 retry timing (ns): first_to_rollback=%d rollback_to_resubmit=%d "
+                        + "resubmit_to_retry_body=%d retry_body_to_commit=%d first_body_to_commit=%d%n",
+                rollback.at() - attempts.getFirst().started(), submitted - rollback.at(),
+                attempts.getLast().started() - submitted, commit.at() - attempts.getLast().started(),
+                commit.at() - attempts.getFirst().started());
+    }
+
+    private void lockRegionWithShortTimeout() {
+        int previous = jdbc.queryForObject("SELECT @@SESSION.innodb_lock_wait_timeout", Integer.class);
+        jdbc.update("SET SESSION innodb_lock_wait_timeout = ?", 1);
+        try {
+            jdbc.queryForObject("SELECT id FROM region WHERE id = ? FOR UPDATE", Long.class, regionId);
+            throw new AssertionError("다른 트랜잭션이 잡은 지역 잠금을 얻었습니다");
+        } catch (DataAccessException e) {
+            if (e.getMostSpecificCause() instanceof SQLException sql) {
+                lockFailure.complete(sql);
+            }
+            throw e;
+        } finally {
+            jdbc.update("SET SESSION innodb_lock_wait_timeout = ?", previous);
+        }
     }
 
     @Test
@@ -416,5 +528,11 @@ class AssociationCouponNotificationAsyncTest {
     }
 
     private record InsertObservation(String thread, int isolation, int rows, List<Long> statementCounts) {
+    }
+
+    private record Attempt(String key, int isolation, String thread, long started, CompletableFuture<Completion> outcome) {
+    }
+
+    private record Completion(int status, long at) {
     }
 }
