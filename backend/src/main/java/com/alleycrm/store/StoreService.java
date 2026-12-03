@@ -40,6 +40,9 @@ public class StoreService {
     @Transactional(readOnly = true)
     public long requireApprovedOwnStore(AccountPrincipal me) {
         me.requireRole(AccountRole.OWNER);
+        if (me.storeId() == null) {
+            throw new ApiException(ErrorCode.FORBIDDEN_ROLE);
+        }
         Store store = stores.findById(me.storeId()).orElseThrow(() -> new ApiException(ErrorCode.FORBIDDEN_ROLE));
         if (!StoreJoinStatus.isParticipating(store.getJoinStatus())) {
             throw new ApiException(ErrorCode.FORBIDDEN_ROLE);
