@@ -29,7 +29,8 @@ public record AssociationCouponEventResponse(
         Instant budgetReleasedAt,
         Instant confirmedAt,
         Instant stoppedAt,
-        boolean issuable) {
+        boolean issuable,
+        boolean stoppable) {
 
     /**
      * @param reservedBudget 잡은 예산(만든 직후에는 D20 reserve가 돌려준 값, 그 밖에는 행의 값)
@@ -59,6 +60,7 @@ public record AssociationCouponEventResponse(
                 event.getBudgetReleasedAt(),
                 event.getConfirmedAt(),
                 event.getStoppedAt(),
-                event.isIssuable(now));
+                event.isIssuable(now),
+                event.isStoppable(now));
     }
 }

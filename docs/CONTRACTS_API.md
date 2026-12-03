@@ -2452,6 +2452,7 @@ DB가 막지 않는 것(유형별 필수 칸, 확정 뒤 변경 금지, 중단�
 
 > 상태: **계약.** 구현은 #161에서 한다. 프론트 목(A-10 상인회 쿠폰 관리)은 이 절을 따른다. 회원 알림 · 선착순 받기는 E19(#162), 예약 적용 · 기금 부담 기록은 E20(#172)이 이 절의 행사를 쓴다.
 > 기준: 기획 저장소 `05-policy.md` 「상인회 쿠폰」, `03-requirements.md` FR-CPN-12 ~ 14, `07-screens.md` A-10, 결정 기록 11-25 (5). 표는 `association_coupon_event` · `association_coupon_event_store`(D24 #159), 기금 예산은 2절 「상인회 쿠폰 기금 예산」(`FundBudgetService`, D20 #160).
+> 중단 가능 조건과 반환 후 표시 기준은 E29(#489) 및 [기획 PR #49](https://github.com/Leave-421/alley-crm-docs/pull/49)를 따른다.
 
 **상인회 쿠폰 행사**는 상인회가 만들고 할인은 **공동 기금**이 부담한다. 가게 쿠폰 행사(3.2)처럼 저장하는 순간 확정되고 **고칠 수 없으며 중단만 할 수 있다.** 만들 때 '수량 × 한 장 최대 할인액'을 기금에서 미리 잡고, 기금이 모자라면 만들 수 없다(기금은 마이너스가 되지 않는다). 권역은 **로그인한 상인회 계정의 권역**으로 정하고 권역 ID를 받지 않는다. 가게 쿠폰과 달리 권역에 진행 중인 행사가 여러 개일 수 있다.
 
@@ -2480,7 +2481,8 @@ DB가 막지 않는 것(유형별 필수 칸, 확정 뒤 변경 금지, 중단�
   "budgetReleasedAt": null,
   "confirmedAt": "2026-11-30T03:00:00Z",
   "stoppedAt": null,
-  "issuable": true
+  "issuable": true,
+  "stoppable": true
 }
 ```
 
@@ -2495,16 +2497,18 @@ DB가 막지 않는 것(유형별 필수 칸, 확정 뒤 변경 금지, 중단�
 | `issueStartAt` · `issueEndAt` | 받을 수 있는 기간 `[시작, 끝)` |
 | `validStartAt` · `validEndAt` | 쓸 수 있는 기간(유효기간) `[시작, 끝)`. 기한은 예약 신청 시각으로 판단한다(E20). 받은 쿠폰의 만료 시각은 `validEndAt`이다 |
 | `reservedBudget` | 만들 때 기금에서 잡은 예산 = 수량 × 한 장 최대 할인액(정액은 `discountAmount`, 정률은 `maxDiscountAmount`) |
-| `usedBudget` · `remainingBudget` | 쓴 예산과 남은 예산(= 잡은 예산 − 쓴 예산). 쓴 예산은 2절 `releaseDue`와 같은 계산: 이 행사 쿠폰 중 예약에 적용 · 사용된 것의 실제 할인액, 아직 방문 전이면 한 장 최대 할인액 |
-| `budgetReleasedAt` | 쓰지 않은 예산을 기금으로 돌려준 시각(유효기간이 끝난 뒤 D20 `releaseDue`). 그 전에는 `null`. **중단해도 이 시각 전에는 돌아오지 않는다** |
-| `confirmedAt` · `stoppedAt` | 확정(저장) 시각 · 중단 시각(`null`이면 진행 중) |
+| `usedBudget` · `remainingBudget` | `remainingBudget = reservedBudget - usedBudget`. 적용 · 사용된 쿠폰은 실제 할인액, 방문 전 적용분은 한 장 최대 할인액을 `usedBudget`에 센다. 반환 후에도 산식은 유지되며, 이 값은 현재 확보 잔액이나 최초 반환액을 뜻하지 않는다 |
+| `budgetReleasedAt` | 유효기간 종료 뒤 예산 반환 처리를 완료한 시각(D20 `releaseDue`). 반환할 예산이 0원이어도 처리 완료 시각이 기록된다. 처리 전에는 `null` |
+| `confirmedAt` · `stoppedAt` | 확정(저장) 시각 · 수동 중단 시각. `stoppedAt=null`은 수동 중단 이력이 없음을 뜻한다 |
 | `issuable` | 지금 받을 수 있는지: 중단 안 됨 · 받을 수 있는 기간 안 · 남은 수 ≥ 1. 회원 화면의 '받기' · '마감'(E19)도 같은 규칙 |
+| `stoppable` | 서버 시계 기준 발급 종료 전 · 사용 종료 전이며 수동 중단 · 반환 완료 이력이 없을 때 `true`. 발급 시작 전과 발급 기간 내 수량 소진에도 중단 가능하다 |
 
 ### `GET /api/v1/association/coupon-events` — 상인회 쿠폰 행사 목록 (A-10)
 
 - 역할: 상인회. 손님 · 사장님은 `403 forbidden_role`.
 - 응답 `200`: `{ "items": [AssociationCouponEvent] }` — 그 권역 행사 전부, 최근에 만든 순(ID 내림차순). 행사가 많지 않아 페이지를 두지 않는다(`GET /api/v1/stores`와 같은 예외).
 - 화면의 '현재 기금 잔액'은 `GET /api/v1/wallets/me`(상인회 = 기금, D9), '잡힐 예산'은 프론트가 수량 × 한 장 최대 할인액으로 미리 보여준다. 가게를 고를 때 보는 가게별 통계는 FR-ANL-05(C) API다.
+- B33(#495)은 `stoppable=true`인 행사에서만 중단 버튼을 표시한다. `budgetReleasedAt`이 있으면 최초 확보 예산과 사용 예산을 유지하고 반환 완료를 안내한다. 반환 완료 뒤 `remainingBudget`을 현재 확보 잔액이나 실제 반환액으로 표시하지 않는다. 최초 반환액은 별도 표시가 필요할 때 행사 반환 거래를 근거로 한다.
 - 실패: `unauthorized` · `forbidden_role`
 
 ### `POST /api/v1/association/coupon-events` — 상인회 쿠폰 행사 만들기(확정)
@@ -2533,7 +2537,7 @@ DB가 막지 않는 것(유형별 필수 칸, 확정 뒤 변경 금지, 중단�
   - `eligibleStoreScope`가 `selected`면 `storeIds` 1개 이상 · 중복 없음 · 모두 **그 권역의 승인된 가게**(탈퇴 신청 중 제외 — 쓸 수 있는지 판단(3.10)과 같은 기준). `all`이면 `storeIds`는 무시한다.
   - 시각: `issueStartAt < issueEndAt`, `validStartAt < validEndAt`, `issueEndAt ≤ validEndAt`(쓸 수 없는 때에 받지 않게), `issueEndAt`이 지금보다 뒤.
 - 기금 예산: 행사를 저장하고 **같은 트랜잭션에서** `FundBudgetService.reserve(eventId)`(D20)로 예산을 기금에서 뺀다(거래 `fund_budget_reserved`, `associationEventId` 남김). 기금이 모자라면 `409 insufficient_balance`이고 **행사도 만들어지지 않는다**(FR-CPN-12 #2).
-- 응답 `201`: 만든 AssociationCouponEvent(`reservedBudget` 채움, `usedBudget` 0).
+- 응답 `201`: 만든 AssociationCouponEvent(`reservedBudget` 채움, `usedBudget` 0, `issuable`과 `stoppable` 포함).
 - 회원 알림(FR-CPN-13)은 E19가 이 행사로 보낸다.
 - 실패: `invalid` · `insufficient_balance` · `unauthorized` · `forbidden_role` · `csrf_invalid`
 
@@ -2541,11 +2545,11 @@ DB가 막지 않는 것(유형별 필수 칸, 확정 뒤 변경 금지, 중단�
 
 - 역할: 상인회. `X-XSRF-TOKEN` 필요. 요청 본문 없음.
 - 중단하면 **새로 받기만 멈춘다.** 이미 받은 쿠폰은 유효기간까지 쓸 수 있다(FR-CPN-12 #4). **예산은 이때 돌려주지 않고** 유효기간이 끝날 때 D20 `releaseDue`가 돌려준다(FR-CPN-12 #5).
-- 중단은 `stopped_at IS NULL`일 때만 바꾸는 조건부 UPDATE로 한다. E19의 발급 수 늘리기와 동시에 들어와도 먼저 커밋한 쪽만 반영된다.
-- 응답 `200`: 중단된 AssociationCouponEvent(`stoppedAt` 채움, `issuable: false`).
+- 요청 시 서버 Clock에서 읽은 시각으로 `stoppable`과 같은 조건을 적용한다. 행사·권역이 일치하고 `stopped_at IS NULL`, `budget_released_at IS NULL`, `now < issue_end_at`, `now < valid_end_at`일 때만 한 번의 조건부 UPDATE에서 중단한다. 발급과 중단은 같은 행사 행에서 직렬화된다. 발급이 먼저 성공하면 이미 받은 쿠폰은 유지된다. 중단 처리에서는 쿠폰·지갑을 갱신하지 않는다.
+- 응답 `200`: 중단된 AssociationCouponEvent(`stoppedAt` 채움, `issuable: false`, `stoppable: false`).
 - 실패:
   - `404 not_found` — 없는 행사 · 다른 권역 행사(존재 숨김)
-  - `409 conflict` — 이미 중단한 행사
+  - `409 conflict` — 발급 종료, 사용 종료, 기존 수동 중단, 예산 반환 완료 중 하나에 해당. 화면은 최신 목록으로 상태를 갱신한다(B33).
   - `unauthorized` · `forbidden_role` · `csrf_invalid`
 
 ### 고치는 API는 없다 (3.8)
@@ -2570,7 +2574,7 @@ DB가 막지 않는 것(유형별 필수 칸, 확정 뒤 변경 금지, 중단�
 | `discountPercent` | `discount_rate` | 정수 퍼센트(DB CHECK 1 ~ 50) |
 | `storeIds` | `association_coupon_event_store.store_id` | `selected`일 때만 행이 있다 |
 | `reservedBudget` · `budgetReleasedAt` | `reserved_budget` · `budget_released_at` | D20이 채운다 |
-| `usedBudget` · `remainingBudget` · `issuable` · `remainingQuantity` | — | 계산값(저장하지 않음) |
+| `usedBudget` · `remainingBudget` · `issuable` · `stoppable` · `remainingQuantity` | — | 계산값(저장하지 않음) |
 
 #### 정책에 따라 정한 것 (3.8)
 

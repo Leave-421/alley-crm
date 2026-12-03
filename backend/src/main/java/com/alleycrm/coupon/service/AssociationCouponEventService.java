@@ -74,15 +74,16 @@ public class AssociationCouponEventService {
 
     /**
      * 행사를 중단한다. 새로 받기만 멈추고 받은 쿠폰 · 예산은 그대로 둔다(FR-CPN-12 #4 · #5).
-     * 다른 권역 행사 · 없는 행사는 404, 이미 중단한 행사는 409.
+     * 다른 권역 행사 · 없는 행사는 404, 중단 조건을 충족하지 못한 행사는 409.
      */
     @Transactional
     public AssociationCouponEventResponse stop(long regionId, long eventId) {
-        AssociationCouponEvent event = events.findByIdAndRegionId(eventId, regionId)
-                .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
         Instant now = now();
-        if (!event.isActive() || events.stopIfActive(eventId, regionId, now) == 0) {
-            throw new ApiException(ErrorCode.CONFLICT, "이미 중단한 상인회 쿠폰 행사입니다.");
+        if (events.stopIfStoppable(eventId, regionId, now) == 0) {
+            if (!events.existsByIdAndRegionId(eventId, regionId)) {
+                throw new ApiException(ErrorCode.NOT_FOUND);
+            }
+            throw new ApiException(ErrorCode.CONFLICT, "중단할 수 없는 상인회 쿠폰 행사입니다.");
         }
         AssociationCouponEvent stopped = events.findById(eventId)
                 .orElseThrow(() -> new IllegalStateException("중단한 상인회 쿠폰 행사를 다시 읽지 못했습니다: " + eventId));
