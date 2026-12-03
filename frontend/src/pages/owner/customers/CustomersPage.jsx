@@ -40,7 +40,7 @@ export default function CustomersPage() {
   const [extra, setExtra] = useState({ key: null, items: [] });
   const [moreError, setMoreError] = useState(null);
   const [counts, setCounts] = useState(null); // { all, new, regular, loyal, at_risk } | null(못 받음)
-  const state = result.key === requestKey ? result : { status: 'loading', items: [], total: 0, error: null };
+  const state = result.key === requestKey || (result.status === 'ready' && String(result.key).split('#')[0] === String(requestKey).split('#')[0]) ? result : { status: 'loading', items: [], total: 0, error: null };
 
   useEffect(() => {
     let active = true;

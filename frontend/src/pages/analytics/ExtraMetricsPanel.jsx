@@ -29,7 +29,7 @@ export default function ExtraMetricsPanel({ scope, parts }) {
   const [reloadCount, setReloadCount] = useState(0);
   const key = `${scope}#${reloadCount}`;
   const [result, setResult] = useState({ key: null, status: 'ready', data: null, error: null });
-  const state = result.key === key ? result : { status: 'loading', data: null, error: null };
+  const state = result.key === key || (result.status === 'ready' && String(result.key).split('#')[0] === String(key).split('#')[0]) ? result : { status: 'loading', data: null, error: null };
 
   useEffect(() => {
     let active = true;

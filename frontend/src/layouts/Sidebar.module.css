@@ -271,3 +271,34 @@
     letter-spacing: 0.02em;
   }
 }
+
+/* 지금 화면 표시 판: 메뉴를 옮기면 판이 미끄러져 따라간다(motion layoutId) */
+.items .link,
+.group > .link {
+  position: relative;
+  isolation: isolate;
+}
+
+.group .active,
+.group .active:hover {
+  background: transparent;
+}
+
+.pill {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--gradient-primary);
+}
+
+@media (min-width: 1024px) {
+  .pill {
+    background: var(--color-surface);
+    box-shadow: 2px 3px 7px rgba(20, 8, 12, 0.3);
+  }
+  .group .active,
+  .group .active:hover {
+    box-shadow: none;
+  }
+}

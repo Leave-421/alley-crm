@@ -156,7 +156,6 @@
   width: 14px;
   height: 14px;
   margin-left: -7px;
-  transition: transform var(--duration-fast) ease-out;
 }
 
 .pin::after {
@@ -165,10 +164,6 @@
   inset: -8px;
 }
 
-.pin:hover,
-.pin:focus-visible {
-  transform: scale(1.25);
-}
 
 /* 상태별 건수: 큰 숫자 칸 4개(바탕은 상태 색을 옅게) */
 .card {

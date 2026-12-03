@@ -20,7 +20,7 @@ export default function StoreWithdrawalPage() {
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
-  const state = result.key === reloadCount ? result : { status: 'loading', join: null, error: null };
+  const state = result.key === reloadCount || (result.key != null && result.status === 'ready') ? result : { status: 'loading', join: null, error: null };
   const join = requested ?? state.join;
 
   useEffect(() => {

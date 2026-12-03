@@ -16,7 +16,7 @@ export default function ReservationSettingsPage() {
   const [reloadCount, setReloadCount] = useState(0);
   const [result, setResult] = useState({ key: null, status: 'ready', store: null, settings: null, error: null });
   const [notice, setNotice] = useState(null);
-  const state = result.key === reloadCount ? result : { status: 'loading', store: null, settings: null, error: null };
+  const state = result.key === reloadCount || (result.key != null && result.status === 'ready') ? result : { status: 'loading', store: null, settings: null, error: null };
 
   useEffect(() => {
     let active = true;

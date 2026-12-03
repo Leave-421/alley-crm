@@ -169,7 +169,7 @@ function MyStoreJoin() {
   const id = useId();
   const [reloadCount, setReloadCount] = useState(0);
   const [result, setResult] = useState({ key: null, status: 'ready', join: null, error: null });
-  const state = result.key === reloadCount ? result : { status: 'loading', join: null, error: null };
+  const state = result.key === reloadCount || (result.key != null && result.status === 'ready') ? result : { status: 'loading', join: null, error: null };
 
   useEffect(() => {
     let active = true;

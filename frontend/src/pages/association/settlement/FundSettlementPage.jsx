@@ -101,7 +101,7 @@ function MonthlySettlement({ month, isThisMonth, now, onMove, onConfirmed }) {
   const [reloadCount, setReloadCount] = useState(0);
   const key = `${month}#${reloadCount}`;
   const [result, setResult] = useState({ key: null, status: 'ready', data: null, error: null });
-  const state = result.key === key ? result : { status: 'loading', data: null, error: null };
+  const state = result.key === key || (result.status === 'ready' && String(result.key).split('#')[0] === key.split('#')[0]) ? result : { status: 'loading', data: null, error: null };
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
@@ -272,7 +272,7 @@ function ConfirmBlocker({ data, isThisMonth, now }) {
 function FundSection({ reloadKey }) {
   const [result, setResult] = useState({ key: null, status: 'ready', wallet: null, transactions: [], total: 0, error: null });
   const [extra, setExtra] = useState([]);
-  const state = result.key === reloadKey ? result : { status: 'loading', wallet: null, transactions: [], total: 0, error: null };
+  const state = result.key === reloadKey || (result.key != null && result.status === 'ready') ? result : { status: 'loading', wallet: null, transactions: [], total: 0, error: null };
 
   useEffect(() => {
     let active = true;

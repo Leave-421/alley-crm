@@ -25,7 +25,7 @@ export default function AssociationCouponsPage() {
   const [creating, setCreating] = useState(false);
   const [notice, setNotice] = useState(null);
   const requestKey = regionId ? `${regionId}#${reloadCount}` : null;
-  const state = result.key === requestKey ? result : { status: 'loading', events: [], stores: [], fundBalance: 0, error: null };
+  const state = result.key === requestKey || (result.status === 'ready' && String(result.key).split('#')[0] === String(requestKey).split('#')[0]) ? result : { status: 'loading', events: [], stores: [], fundBalance: 0, error: null };
 
   useEffect(() => {
     if (!requestKey) return undefined;

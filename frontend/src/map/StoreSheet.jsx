@@ -276,9 +276,9 @@ export default function StoreSheet({
           </button>
         )}
 
-        <div className={styles.name}>{store?.name}</div>
+        <div key={`n-${store?.id}`} className={`${styles.name} ui-swap`}>{store?.name}</div>
         {store && (
-          <div className={styles.sub}>
+          <div key={`s-${store.id}`} className={`${styles.sub} ui-swap`}>
             {CATEGORY_LABELS[store.category] ?? store.category} · {alleyLabel} 골목
             {/* 일반 가게 화면의 쿠폰 진입(A32, 11-29 정책 1): 쿠폰 행사가 있는 가게만, 팝업 없이 한 줄(FR-CPN-02) */}
             {couponOffer?.event && (
@@ -289,7 +289,7 @@ export default function StoreSheet({
           </div>
         )}
 
-        <div className={styles.nextRow}>
+        <div key={`r-${store?.id}`} className={`${styles.nextRow} ui-swap`}>
           {/* '다음 코스'를 칩 위 줄에 두어 칩 3개가 시트 폭을 나눠 쓴다(가로로 넘쳐 잘리지 않게) */}
           <div className={styles.nextHead}>
             <span className={styles.nextLabel}>다음 코스</span>
