@@ -1,5 +1,6 @@
 package com.alleycrm.notification;
 
+import com.alleycrm.config.AfterCommitTasks;
 import com.alleycrm.account.AccountService;
 import com.alleycrm.recommend.NextStoreRecommendedEvent;
 import com.alleycrm.reservation.CancelReason;
@@ -10,8 +11,6 @@ import com.alleycrm.reservation.request.ReservationRequestedEvent;
 import java.util.HashMap;
 import java.util.Map;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Propagation;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.event.TransactionalEventListener;
 
 /**
@@ -21,11 +20,13 @@ import org.springframework.transaction.event.TransactionalEventListener;
 class ReservationNotificationListener {
 
     private final NotificationService notifications;
+    private final AfterCommitTasks tasks;
     private final AccountService accountService;
     private final ReservationNoticeReader reservations;
 
     ReservationNotificationListener(NotificationService notifications, AccountService accountService,
-                                    ReservationNoticeReader reservations) {
+                                    ReservationNoticeReader reservations, AfterCommitTasks tasks) {
+        this.tasks = tasks;
         this.notifications = notifications;
         this.accountService = accountService;
         this.reservations = reservations;
@@ -36,12 +37,13 @@ class ReservationNotificationListener {
      * 예약한 손님 reservation_confirmed(FR-NTF-03 #1). 사장님 계정이 아직 없는 가게면 사장님 알림은 남기지 않는다.
      */
     @TransactionalEventListener
-    @Transactional(propagation = Propagation.REQUIRES_NEW) // 원래 트랜잭션은 이미 커밋돼 새 트랜잭션에서 저장한다
     void onRequested(ReservationRequestedEvent e) {
-        String id = String.valueOf(e.reservationId());
-        notifyOwner(e.storeId(), NotificationType.RESERVATION_BOOKED, Map.of("reservationId", id));
-        notifications.notifyReservationCustomer(e.reservationId(), e.customerId(), NotificationType.RESERVATION_CONFIRMED,
-                Map.of("reservationId", id));
+        tasks.run("reservation-booked-notice", e, () -> {
+            String id = String.valueOf(e.reservationId());
+            notifyOwner(e.storeId(), NotificationType.RESERVATION_BOOKED, Map.of("reservationId", id));
+            notifications.notifyReservationCustomer(e.reservationId(), e.customerId(), NotificationType.RESERVATION_CONFIRMED,
+                    Map.of("reservationId", id));
+        });
     }
 
     /**
@@ -56,36 +58,38 @@ class ReservationNotificationListener {
      * 방문 처리는 남기지 않는다(방문 금액 알림은 D21).
      */
     @TransactionalEventListener
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
     void onStatusChanged(ReservationStatusChangedEvent e) {
-        String id = String.valueOf(e.reservationId());
-        if (ReservationStatusChangedEvent.CHANGED.equals(e.change())) {
-            notifyOwner(e.storeId(), NotificationType.RESERVATION_CHANGED, Map.of("reservationId", id));
-            return;
-        }
-        if (ReservationStatus.CONFIRMED.equals(e.toStatus())) {
-            notifyCustomer(e, NotificationType.RESERVATION_CONFIRMED, Map.of("reservationId", id));
-        } else if (ReservationStatus.CANCELED.equals(e.toStatus())) {
-            if (CancelReason.STORE_REJECTED.equals(e.cancelReason())) {
-                Map<String, Object> payload = new HashMap<>();
-                payload.put("reservationId", id);
-                payload.put("cancelNote", reservations.cancelNote(e.reservationId()));
-                payload.put("nextCourseReservationIds", reservations.liveNextCourseIds(e.reservationId()));
-                notifyCustomer(e, NotificationType.RESERVATION_CANCELED, payload);
-            } else if (CancelReason.AUTO_CANCELED.equals(e.cancelReason())) {
-                notifyCustomer(e, NotificationType.RESERVATION_CANCELED, Map.of("reservationId", id));
-            } else if (CancelReason.CUSTOMER_CANCELED.equals(e.cancelReason())) {
-                notifyOwner(e.storeId(), NotificationType.RESERVATION_CANCELED, Map.of("reservationId", id));
+        tasks.run("reservation-status-notice", e, () -> {
+            String id = String.valueOf(e.reservationId());
+            if (ReservationStatusChangedEvent.CHANGED.equals(e.change())) {
+                notifyOwner(e.storeId(), NotificationType.RESERVATION_CHANGED, Map.of("reservationId", id));
+                return;
             }
-        }
+            if (ReservationStatus.CONFIRMED.equals(e.toStatus())) {
+                notifyCustomer(e, NotificationType.RESERVATION_CONFIRMED, Map.of("reservationId", id));
+            } else if (ReservationStatus.CANCELED.equals(e.toStatus())) {
+                if (CancelReason.STORE_REJECTED.equals(e.cancelReason())) {
+                    Map<String, Object> payload = new HashMap<>();
+                    payload.put("reservationId", id);
+                    payload.put("cancelNote", reservations.cancelNote(e.reservationId()));
+                    payload.put("nextCourseReservationIds", reservations.liveNextCourseIds(e.reservationId()));
+                    notifyCustomer(e, NotificationType.RESERVATION_CANCELED, payload);
+                } else if (CancelReason.AUTO_CANCELED.equals(e.cancelReason())) {
+                    notifyCustomer(e, NotificationType.RESERVATION_CANCELED, Map.of("reservationId", id));
+                } else if (CancelReason.CUSTOMER_CANCELED.equals(e.cancelReason())) {
+                    notifyOwner(e.storeId(), NotificationType.RESERVATION_CANCELED, Map.of("reservationId", id));
+                }
+            }
+        });
     }
 
     /** 예약 뒤 다음 가게 추천 후보가 있음(E8) → 그 예약의 손님(회원 계정 · 비회원 예약)에게(FR-CRS-02, 3.11 N-1) */
     @TransactionalEventListener
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
     void onNextStoreRecommended(NextStoreRecommendedEvent e) {
-        notifications.notifyReservationCustomer(e.reservationId(), e.customerId(), NotificationType.NEXT_STORE_RECOMMENDED,
-                Map.of("reservationId", String.valueOf(e.reservationId()), "baseStoreId", String.valueOf(e.storeId())));
+        tasks.run("next-store-notice", e, () -> {
+            notifications.notifyReservationCustomer(e.reservationId(), e.customerId(), NotificationType.NEXT_STORE_RECOMMENDED,
+                    Map.of("reservationId", String.valueOf(e.reservationId()), "baseStoreId", String.valueOf(e.storeId())));
+        });
     }
 
     /** 사장님 계정이 아직 없는 가게면 남기지 않는다 */

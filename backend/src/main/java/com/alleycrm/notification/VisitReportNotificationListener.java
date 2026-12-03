@@ -1,12 +1,11 @@
 package com.alleycrm.notification;
 
+import com.alleycrm.config.AfterCommitTasks;
 import com.alleycrm.account.AccountService;
 import com.alleycrm.visitreport.VisitReportOwnerCheckRequestedEvent;
 import com.alleycrm.visitreport.VisitReportUpdatedEvent;
 import java.util.Map;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Propagation;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.event.TransactionalEventListener;
 
 /**
@@ -17,27 +16,33 @@ import org.springframework.transaction.event.TransactionalEventListener;
 class VisitReportNotificationListener {
 
     private final NotificationService notifications;
+    private final AfterCommitTasks tasks;
     private final AccountService accountService;
 
-    VisitReportNotificationListener(NotificationService notifications, AccountService accountService) {
+    VisitReportNotificationListener(NotificationService notifications, AccountService accountService, AfterCommitTasks tasks) {
+        this.tasks = tasks;
         this.notifications = notifications;
         this.accountService = accountService;
     }
 
-    @TransactionalEventListener
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
-    void onOwnerCheckRequested(VisitReportOwnerCheckRequestedEvent e) {
-        accountService.findOwnerAccountId(e.storeId()).ifPresent(ownerId ->
-                notifications.notifyAccount(ownerId, NotificationType.VISIT_REPORT_CHECK_REQUESTED, Map.of(
-                        "visitReportId", String.valueOf(e.visitReportId()),
-                        "reservationId", String.valueOf(e.reservationId()))));
-    }
 
     @TransactionalEventListener
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    void onOwnerCheckRequested(VisitReportOwnerCheckRequestedEvent e) {
+        tasks.run("visit-report-check-notice", e, () -> {
+            accountService.findOwnerAccountId(e.storeId()).ifPresent(ownerId ->
+                    notifications.notifyAccount(ownerId, NotificationType.VISIT_REPORT_CHECK_REQUESTED, Map.of(
+                            "visitReportId", String.valueOf(e.visitReportId()),
+                            "reservationId", String.valueOf(e.reservationId()))));
+        });
+    }
+
+
+    @TransactionalEventListener
     void onUpdated(VisitReportUpdatedEvent e) {
-        notifications.notifyReservationCustomer(e.reservationId(), e.customerId(), NotificationType.VISIT_REPORT_UPDATED,
-                Map.of("visitReportId", String.valueOf(e.visitReportId()), "reservationId", String.valueOf(e.reservationId()),
-                        "status", e.status(), "result", e.result()));
+        tasks.run("visit-report-updated-notice", e, () -> {
+            notifications.notifyReservationCustomer(e.reservationId(), e.customerId(), NotificationType.VISIT_REPORT_UPDATED,
+                    Map.of("visitReportId", String.valueOf(e.visitReportId()), "reservationId", String.valueOf(e.reservationId()),
+                            "status", e.status(), "result", e.result()));
+        });
     }
 }

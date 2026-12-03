@@ -322,6 +322,11 @@ public class ReservationStateService {
      */
     @Transactional
     public Reservation change(long customerId, long reservationId, Instant newStart, Integer newParty) {
+        // 잠금 순서 가게 → 예약(신규 신청과 같다). 예약을 먼저 잠그면 두 변경이 서로의 예약 · 가게를 기다려 교착이 났다(D29 재현).
+        // 가게 ID는 바뀌지 않으므로 잠그기 전에 읽어도 된다
+        Long storeId = jdbc.queryForList("SELECT store_id FROM reservation WHERE id = ?", Long.class, reservationId)
+                .stream().findFirst().orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
+        slots.lock(storeId);
         Reservation r = reservations.findForUpdate(reservationId)
                 .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
         if (r.getCustomerId() != customerId) {

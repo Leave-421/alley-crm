@@ -1,5 +1,6 @@
 package com.alleycrm.reservation;
 
+import com.alleycrm.config.AfterCommitTasks;
 import com.alleycrm.notification.NotificationService;
 import java.util.List;
 import java.util.Map;
@@ -17,22 +18,27 @@ class DelayNoticeListener {
     static final String TYPE = "delay_reported";
 
     private final JdbcTemplate jdbc;
+    private final AfterCommitTasks tasks;
     private final NotificationService notifications;
 
-    DelayNoticeListener(JdbcTemplate jdbc, NotificationService notifications) {
+    DelayNoticeListener(JdbcTemplate jdbc, NotificationService notifications, AfterCommitTasks tasks) {
+        this.tasks = tasks;
         this.jdbc = jdbc;
         this.notifications = notifications;
     }
 
+
     @TransactionalEventListener
     void on(DelayReportedEvent e) {
-        List<Long> owner = jdbc.queryForList("SELECT id FROM account WHERE role = 'owner' AND store_id = ?", Long.class, e.storeId());
-        if (owner.isEmpty()) {
-            return;
-        }
-        notifications.notifyAccount(owner.get(0), TYPE, Map.of(
-                "reservationId", String.valueOf(e.reservationId()),
-                "startAt", e.startAt().toString(),
-                "expectedArrivalAt", e.expectedArrivalAt().toString()));
+        tasks.run("delay-notice", e, () -> {
+            List<Long> owner = jdbc.queryForList("SELECT id FROM account WHERE role = 'owner' AND store_id = ?", Long.class, e.storeId());
+            if (owner.isEmpty()) {
+                return;
+            }
+            notifications.notifyAccount(owner.get(0), TYPE, Map.of(
+                    "reservationId", String.valueOf(e.reservationId()),
+                    "startAt", e.startAt().toString(),
+                    "expectedArrivalAt", e.expectedArrivalAt().toString()));
+        });
     }
 }
