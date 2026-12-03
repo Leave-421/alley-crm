@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.alleycrm.TestcontainersConfiguration;
 import com.alleycrm.account.AccountService;
+import com.alleycrm.common.scheduler.ScheduledJobRunner;
 import com.alleycrm.common.TestCsrf;
 import com.alleycrm.common.time.AppClock;
 import java.time.Instant;
@@ -61,6 +62,9 @@ class VisitReportApiTest {
     VisitReportService service;
     @Autowired
     TransactionTemplate tx;
+
+    @Autowired
+    ScheduledJobRunner jobs;
 
     long regionId;
     long otherRegionId;
@@ -476,6 +480,150 @@ class VisitReportApiTest {
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.error.code").value("csrf_invalid"));
         assertThat(count()).isZero();
+    }
+
+    @Test
+    void FR_STL_05_10_previousMonthPendingAllowsNextMonthReport() throws Exception {
+        MockHttpSession member = login(memberLogin);
+        MockHttpSession association = login(associationLogin);
+        report(member, visited, Map.of("type", "amount")).andExpect(status().isCreated());
+        long december = reservation("visited", null, 28000, NOW.minusSeconds(3600));
+        jdbc.update("UPDATE reservation SET settlement_month = '2026-12' WHERE id = ?", december);
+
+        report(member, december, Map.of("type", "amount")).andExpect(status().isCreated());
+        assertThat(jdbc.queryForObject("SELECT settlement_month FROM reservation WHERE id = ?", String.class, december))
+                .isEqualTo("2026-12");
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM visit_report WHERE reservation_id = ?", Integer.class, december))
+                .isEqualTo(1);
+        for (String month : List.of("2026-11", "2026-12")) {
+            mvc.perform(get("/api/v1/association/settlements/{month}", month).session(association))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.unprocessedReportCount").value(1));
+        }
+        assertThat(settlementCount()).isZero();
+    }
+
+    @Test
+    void FR_STL_05_11_gracePeriodAcceptsPreviousMonthReports() throws Exception {
+        clock.setTo(Instant.parse("2026-12-04T15:00:00Z")); // December 5, KST.
+        MockHttpSession member = login(memberLogin);
+        report(member, visited, Map.of("type", "amount")).andExpect(status().isCreated());
+        report(member, autoCanceled, Map.of("type", "not_processed")).andExpect(status().isCreated());
+        mvc.perform(get("/api/v1/association/visit-reports").session(login(associationLogin)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(2))
+                .andExpect(jsonPath("$.items[*].month").value(Matchers.everyItem(Matchers.is("2026-11"))))
+                .andExpect(jsonPath("$.items[*].monthConfirmed").value(Matchers.everyItem(Matchers.is(false))));
+        assertThat(count()).isEqualTo(2);
+        assertThat(settlementCount()).isZero();
+    }
+
+    @Test
+    void FR_STL_05_12_confirmedHistoryIsReadableAndMutationsAreRejected() throws Exception {
+        MockHttpSession member = login(memberLogin);
+        MockHttpSession association = login(associationLogin);
+        MockHttpSession owner = login(ownerLogin);
+        long unreported = reservation("visited", null, 28000);
+        long id = reportId(report(member, visited, Map.of("type", "amount")));
+        ownerCheck(association, id);
+        reply(owner, id, "승인 금액 확인", "카드 승인 내역").andExpect(status().isOk());
+        result(association, id, "invalid").andExpect(status().isOk());
+        clock.setTo(Instant.parse("2026-12-07T15:00:00Z"));
+        confirm(association).andExpect(status().isOk());
+        Map<String, Object> before = jdbc.queryForMap("SELECT * FROM visit_report WHERE id = ?", id);
+        int notificationsBefore = updatedPayloads().size();
+        int allNotificationsBefore = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM notification WHERE type IN ('visit_report_check_requested', 'visit_report_updated')",
+                Integer.class);
+
+        for (var view : List.of(Map.entry("/api/v1/visit-reports/mine", member),
+                Map.entry("/api/v1/association/visit-reports", association),
+                Map.entry("/api/v1/owner/visit-reports", owner))) {
+            mvc.perform(get(view.getKey()).session(view.getValue())).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.items[0].id").value(String.valueOf(id)))
+                    .andExpect(jsonPath("$.items[0].monthConfirmed").value(true))
+                    .andExpect(jsonPath("$.items[0].result").value("invalid"));
+        }
+        mvc.perform(post("/api/v1/association/visit-reports/{id}/owner-check", id).session(association)
+                .with(TestCsrf.csrf(mvc))).andExpect(status().isConflict());
+        result(association, id, "valid", 25000).andExpect(status().isConflict());
+        reply(owner, id, "확정 후 답변 변경", "새 근거").andExpect(status().isConflict());
+        report(member, unreported, Map.of("type", "amount")).andExpect(status().isConflict());
+        assertThat(count()).isEqualTo(1);
+        assertThat(jdbc.queryForMap("SELECT * FROM visit_report WHERE id = ?", id)).isEqualTo(before);
+        assertThat(updatedPayloads()).hasSize(notificationsBefore);
+        assertThat(jdbc.queryForObject(
+                "SELECT COUNT(*) FROM notification WHERE type IN ('visit_report_check_requested', 'visit_report_updated')",
+                Integer.class)).isEqualTo(allNotificationsBefore);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM visit_amount_correction WHERE report_id = ?", Integer.class, id))
+                .isZero();
+        assertThat(jdbc.queryForObject("SELECT visit_amount FROM reservation WHERE id = ?", Integer.class, visited))
+                .isEqualTo(30000);
+    }
+
+    @Test
+    void FR_STL_08_7_elapsedTimeAndScheduledJobsNeverAcceptUnansweredReports() throws Exception {
+        MockHttpSession member = login(memberLogin);
+        MockHttpSession association = login(associationLogin);
+        long amount = reportId(report(member, visited, Map.of("type", "amount")));
+        long missing = reportId(report(member, autoCanceled, Map.of("type", "not_processed")));
+        ownerCheck(association, amount);
+        ownerCheck(association, missing);
+        List<Map<String, Object>> reservationsBefore = jdbc.queryForList(
+                "SELECT id, status, visit_amount, visited_at, settlement_month FROM reservation WHERE store_id = ? ORDER BY id", storeId);
+        int feesBefore = jdbc.queryForObject("SELECT COUNT(*) FROM referral_fee WHERE reservation_id IN (?, ?)",
+                Integer.class, visited, autoCanceled);
+        int correctionsBefore = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM visit_amount_correction WHERE reservation_id IN (?, ?)",
+                Integer.class, visited, autoCanceled);
+        int settlementsBefore = settlementCount();
+        List<Map<String, Object>> walletsBefore = jdbc.queryForList(
+                "SELECT * FROM wallet WHERE (owner_type = 'store' AND owner_id = ?) OR (owner_type = 'fund' AND owner_id = ?) ORDER BY id", storeId, regionId);
+        List<Map<String, Object>> walletTransactionsBefore = jdbc.queryForList("""
+                SELECT t.* FROM wallet_tx t JOIN wallet w ON w.id = t.wallet_id
+                WHERE (w.owner_type = 'store' AND w.owner_id = ?) OR (w.owner_type = 'fund' AND w.owner_id = ?) ORDER BY t.id
+                """, storeId, regionId);
+        for (String time : List.of("2026-12-08T01:00:00Z", "2027-01-08T01:00:00Z")) {
+            clock.setTo(Instant.parse(time));
+            assertThat(jobs.runAll()).isNotEmpty().doesNotContainValue(-1);
+            for (long id : List.of(amount, missing)) {
+                assertThat(jdbc.queryForMap("""
+                        SELECT status, result, accepted_amount, owner_reply, owner_evidence,
+                               owner_replied_at, handled_at, action_completed_at FROM visit_report WHERE id = ?
+                        """, id)).containsEntry("status", "owner_check_requested")
+                        .containsEntry("result", null).containsEntry("accepted_amount", null)
+                        .containsEntry("owner_reply", null).containsEntry("owner_evidence", null)
+                        .containsEntry("owner_replied_at", null).containsEntry("handled_at", null)
+                        .containsEntry("action_completed_at", null);
+            }
+            assertThat(jdbc.queryForList(
+                    "SELECT id, status, visit_amount, visited_at, settlement_month FROM reservation WHERE store_id = ? ORDER BY id", storeId))
+                    .isEqualTo(reservationsBefore);
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM referral_fee WHERE reservation_id IN (?, ?)",
+                    Integer.class, visited, autoCanceled)).isEqualTo(feesBefore);
+            assertThat(jdbc.queryForObject(
+                    "SELECT COUNT(*) FROM visit_amount_correction WHERE reservation_id IN (?, ?)",
+                    Integer.class, visited, autoCanceled)).isEqualTo(correctionsBefore);
+            assertThat(settlementCount()).isEqualTo(settlementsBefore);
+            assertThat(jdbc.queryForList("SELECT * FROM wallet WHERE (owner_type = 'store' AND owner_id = ?) OR (owner_type = 'fund' AND owner_id = ?) ORDER BY id", storeId, regionId))
+                    .isEqualTo(walletsBefore);
+            assertThat(jdbc.queryForList("""
+                    SELECT t.* FROM wallet_tx t JOIN wallet w ON w.id = t.wallet_id
+                    WHERE (w.owner_type = 'store' AND w.owner_id = ?) OR (w.owner_type = 'fund' AND w.owner_id = ?) ORDER BY t.id
+                    """, storeId, regionId)).isEqualTo(walletTransactionsBefore);
+            confirm(association).andExpect(status().isConflict());
+            assertThat(updatedPayloads()).isEmpty();
+        }
+        // 시간이 지나도 판정 주체는 상인회이며, 명시적 판정 때만 상태와 알림이 바뀐다.
+        result(association, amount, "invalid").andExpect(status().isOk());
+        assertThat(updatedPayloads()).hasSize(1);
+    }
+
+    private ResultActions confirm(MockHttpSession association) throws Exception {
+        return mvc.perform(post("/api/v1/association/settlements/2026-11/confirm").session(association)
+                .with(TestCsrf.csrf(mvc)));
+    }
+
+    private int settlementCount() {
+        return jdbc.queryForObject("SELECT COUNT(*) FROM settlement WHERE region_id = ?", Integer.class, regionId);
     }
 
     private long region(String name) {

@@ -11,9 +11,13 @@ import com.alleycrm.TestcontainersConfiguration;
 import com.alleycrm.account.AccountService;
 import com.alleycrm.common.TestCsrf;
 import com.alleycrm.common.time.AppClock;
+import com.alleycrm.config.AfterCommitTasks;
+import com.alleycrm.config.DedupeTestSupport;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BooleanSupplier;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -21,6 +25,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
+import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpSession;
@@ -54,6 +59,8 @@ class OwnerNotificationStreamTest {
     NotificationService notifications;
     @Autowired
     TransactionTemplate tx;
+    @Autowired
+    AfterCommitTasks tasks;
 
     long regionId;
     long storeA;
@@ -141,6 +148,59 @@ class OwnerNotificationStreamTest {
         mvc.perform(get(STREAM).accept(MediaType.TEXT_EVENT_STREAM).session(login(customer)))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.error.code").value("forbidden_role"));
+    }
+
+    @Test
+    void retryAfterNotificationRollbackSendsOneOwnerSse() throws Exception {
+        MvcResult stream = open(login(ownerA));
+        AtomicInteger attempts = new AtomicInteger();
+        tasks.runWithRetry("owner-sse-retry-test", ownerAId, () -> {
+            notifications.notifyAccount(ownerAId, NotificationType.RESERVATION_BOOKED,
+                    Map.of("reservationId", "retry-test"));
+            if (attempts.incrementAndGet() == 1) {
+                throw new CannotAcquireLockException("simulated transient storage rollback");
+            }
+        });
+
+        await(() -> countOwnerNotifications() == 1
+                && eventCount(stream) > 0);
+        assertThat(attempts.get()).isEqualTo(2);
+        assertThat(countOwnerNotifications()).isEqualTo(1);
+        assertThat(eventCount(stream)).isEqualTo(1);
+        assertThat(stream.getResponse().getContentAsString()).contains("\"reservationId\":\"retry-test\"");
+    }
+
+    @Test
+    void repeatedWorkKeyDoesNotStoreOrSendDuplicateOwnerSse() throws Exception {
+        MvcResult stream = open(login(ownerA));
+        String key = "owner-sse-repeat-" + ownerAId;
+        Runnable work = () -> tx.executeWithoutResult(status -> notifications.notifyAccount(
+                ownerAId, NotificationType.RESERVATION_BOOKED, Map.of("reservationId", "same-work")));
+
+        DedupeTestSupport.withKey(key, work);
+        await(() -> eventCount(stream) == 1);
+        DedupeTestSupport.withKey(key, work);
+
+        assertThat(countOwnerNotifications()).isEqualTo(1);
+        assertThat(eventCount(stream)).isEqualTo(1);
+    }
+
+    private int countOwnerNotifications() {
+        return jdbc.queryForObject("SELECT COUNT(*) FROM notification WHERE recipient_type = 'account' AND recipient_id = ?",
+                Integer.class, ownerAId);
+    }
+
+    private int eventCount(MvcResult stream) {
+        return new String(stream.getResponse().getContentAsByteArray(), java.nio.charset.StandardCharsets.UTF_8)
+                .split("event:notification", -1).length - 1;
+    }
+
+    private void await(BooleanSupplier condition) throws InterruptedException {
+        long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(10);
+        while (!condition.getAsBoolean() && System.nanoTime() < deadline) {
+            Thread.sleep(20);
+        }
+        assertThat(condition.getAsBoolean()).isTrue();
     }
 
     private MvcResult open(MockHttpSession session) throws Exception {
