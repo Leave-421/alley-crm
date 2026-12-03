@@ -2,7 +2,7 @@
 .page {
   word-break: keep-all; /* 한글 단어 중간에서 줄이 끊기지 않게(가독성) */
   overflow-wrap: break-word;
-  max-width: 560px;
+  max-width: var(--customer-column, 560px);
   margin: 0 auto;
   padding: var(--space-2) var(--layout-gutter) 24px;
 }
@@ -100,4 +100,74 @@
 .emptyTitle {
   font-size: 16px;
   font-weight: 800;
+}
+
+/* 쿠폰 티켓: 왼쪽 혜택 칸 + 점선 + 오른쪽 내용, 점선 위 · 아래는 반원으로 파인다 */
+.coupon {
+  --stub: 118px;
+  display: grid;
+  grid-template-columns: var(--stub) minmax(0, 1fr);
+  padding: 0;
+  overflow: hidden;
+  border-radius: 18px;
+  background: var(--color-surface);
+  box-shadow: none;
+  -webkit-mask:
+    radial-gradient(circle 9px at var(--stub) 0, #0000 97%, #000) top / 100% 51% no-repeat,
+    radial-gradient(circle 9px at var(--stub) 100%, #0000 97%, #000) bottom / 100% 51% no-repeat;
+  mask:
+    radial-gradient(circle 9px at var(--stub) 0, #0000 97%, #000) top / 100% 51% no-repeat,
+    radial-gradient(circle 9px at var(--stub) 100%, #0000 97%, #000) bottom / 100% 51% no-repeat;
+}
+
+.couponActive {
+  background: var(--color-surface);
+}
+
+.stub {
+  display: grid;
+  place-items: center;
+  padding: 16px 10px;
+  background: var(--color-gray-100);
+  color: var(--color-ink-500);
+  text-align: center;
+}
+
+.couponActive .stub {
+  background: var(--gradient-primary);
+  color: var(--color-on-primary);
+}
+
+.coupon .benefit {
+  margin: 0;
+  font-size: 17px;
+  line-height: 24px;
+}
+
+.body {
+  min-width: 0;
+  padding: 14px 16px 16px;
+  border-left: 2px dashed var(--color-gray-300);
+}
+
+.body .action {
+  margin-top: 10px;
+}
+
+/* ── 부드러운 입체 구성(2026-12-03 시안 3) ── */
+/* 탭 묶음은 눌린 바탕에 선택 칸이 뜸, 혜택 칸은 한 색 */
+.tabs {
+  border: 1px solid transparent;
+  background: var(--color-gray-100);
+  box-shadow: var(--shadow-pressed);
+}
+
+.tabOn {
+  background: var(--gradient-primary);
+  box-shadow: 4px 6px 12px rgba(107, 30, 46, 0.32), -3px -3px 8px rgba(255, 255, 255, 0.7);
+  color: var(--color-on-brand);
+}
+
+.couponActive .stub {
+  background: var(--color-brand-700);
 }

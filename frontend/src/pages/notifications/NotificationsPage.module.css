@@ -2,7 +2,7 @@
 .page {
   word-break: keep-all; /* 한글 단어 중간에서 줄이 끊기지 않게(가독성) */
   overflow-wrap: break-word;
-  max-width: 720px;
+  max-width: var(--customer-column, 720px);
   margin: 0 auto;
   padding: var(--space-2) var(--layout-gutter) 0;
 }
@@ -65,8 +65,8 @@
 .item {
   display: block;
   width: 100%;
-  margin-bottom: 10px;
-  padding: var(--space-4);
+  margin-bottom: 8px;
+  padding: 14px var(--space-4);
   color: var(--color-text);
   font: inherit;
   text-align: left;
@@ -124,7 +124,12 @@
 }
 
 .time {
+  margin-left: auto; /* 배지 줄 오른쪽 끝 — 카드마다 한 줄 절약 */
   font-variant-numeric: tabular-nums;
+}
+
+.item .time {
+  margin-top: 0;
 }
 
 .more {

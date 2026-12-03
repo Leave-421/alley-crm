@@ -135,25 +135,30 @@ export default function MyCouponsPage() {
 
         return (
           <article key={coupon.couponId} className={active ? `${styles.coupon} ${styles.couponActive}` : styles.coupon}>
-            <div className={styles.from}>{isAssociation ? `상인회 쿠폰 · ${coupon.associationEvent?.title ?? ''}` : `${storeName} · 예약 혜택`}</div>
-            <div className={styles.benefit}>{couponBenefitText(coupon)}</div>
-            <div className={coupon.status === 'apply_canceled' ? `${styles.status} ${styles.statusWarn}` : styles.status}>{statusLine}</div>
-            <div className={styles.cap}>{detail}</div>
-            {coupon.status === 'applied' && coupon.reservation && (
-              <Link to={`/reservations?focus=${encodeURIComponent(coupon.reservation.id)}`} className={`${buttonStyles.button} ${buttonStyles.primary} ${styles.action}`}>
-                적용된 예약 보기
-              </Link>
-            )}
-            {coupon.status === 'downloaded' && !isAssociation && mapStore && coupon.store?.joinStatus !== 'withdrawn' && (
-              <Link to={`/alleys/${mapStore.alley}?focus=${encodeURIComponent(mapStore.id)}`} className={`${buttonStyles.button} ${buttonStyles.primary} ${styles.action}`}>
-                {storeName} 보러 가기
-              </Link>
-            )}
-            {coupon.status === 'downloaded' && isAssociation && (
-              <Link to="/alleys" className={`${buttonStyles.button} ${buttonStyles.primary} ${styles.action}`}>
-                골목 고르기
-              </Link>
-            )}
+            {/* 티켓 모양: 왼쪽 혜택(떼는 부분), 점선, 오른쪽 가게 · 상태 · 기한 */}
+            <div className={styles.stub}>
+              <div className={styles.benefit}>{couponBenefitText(coupon)}</div>
+            </div>
+            <div className={styles.body}>
+              <div className={styles.from}>{isAssociation ? `상인회 쿠폰 · ${coupon.associationEvent?.title ?? ''}` : `${storeName} · 예약 혜택`}</div>
+              <div className={coupon.status === 'apply_canceled' ? `${styles.status} ${styles.statusWarn}` : styles.status}>{statusLine}</div>
+              <div className={styles.cap}>{detail}</div>
+              {coupon.status === 'applied' && coupon.reservation && (
+                <Link to={`/reservations?focus=${encodeURIComponent(coupon.reservation.id)}`} className={`${buttonStyles.button} ${buttonStyles.primary} ${styles.action}`}>
+                  적용된 예약 보기
+                </Link>
+              )}
+              {coupon.status === 'downloaded' && !isAssociation && mapStore && coupon.store?.joinStatus !== 'withdrawn' && (
+                <Link to={`/alleys/${mapStore.alley}?focus=${encodeURIComponent(mapStore.id)}`} className={`${buttonStyles.button} ${buttonStyles.primary} ${styles.action}`}>
+                  {storeName} 보러 가기
+                </Link>
+              )}
+              {coupon.status === 'downloaded' && isAssociation && (
+                <Link to="/alleys" className={`${buttonStyles.button} ${buttonStyles.primary} ${styles.action}`}>
+                  골목 고르기
+                </Link>
+              )}
+            </div>
           </article>
         );
       })}

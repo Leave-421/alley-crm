@@ -21,6 +21,10 @@
   gap: 0;
 }
 
+.main {
+  min-width: 0;
+}
+
 .card {
   margin-top: 22px;
   padding: 18px;
@@ -181,116 +185,6 @@
   color: #8e6f80;
 }
 
-/* 오늘의 코스(목업 GuestHome '오늘 저녁 코스') */
-.sectionHead {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--space-2);
-}
-
-.sectionHead .sectionTitle {
-  margin-bottom: 4px;
-}
-
-.sectionDate {
-  flex: none;
-  color: var(--color-text-muted);
-  font-size: var(--text-sm);
-}
-
-.sectionLead,
-.sectionNote {
-  margin: 0 0 10px;
-  color: var(--color-text-muted);
-  font-size: var(--text-sm);
-  line-height: 18px;
-}
-
-.sectionNote {
-  margin: 8px 0 0;
-}
-
-.courseList {
-  display: grid;
-  padding: 4px var(--space-4);
-}
-
-.course {
-  display: grid;
-  gap: 8px;
-  width: 100%;
-  padding: 12px 0;
-  border: 0;
-  border-bottom: 1px solid #e4d9df;
-  background: transparent;
-  color: var(--color-text);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.course:last-child {
-  border-bottom: 0;
-}
-
-.courseHead {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-}
-
-.courseRank {
-  font-size: var(--text-md);
-  font-weight: var(--weight-heavy);
-}
-
-.courseBadges {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-}
-
-.courseBadge {
-  padding: 0 8px;
-  border-radius: 999px;
-  background: #f1e5eb;
-  color: #523344;
-  font-size: 11px;
-  line-height: 20px;
-  font-weight: 800;
-}
-
-.courseBadgeCoupon {
-  background: #fbe2e5;
-  color: #7a3a58;
-}
-
-.courseStores {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px;
-}
-
-.courseStep {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.courseStore {
-  font-size: var(--text-base);
-  font-weight: var(--weight-bold);
-}
-
-.courseWalk {
-  color: #8e6f80;
-  font-weight: var(--weight-bold);
-}
-
 /* 넓은 화면: 동네 그림 카드를 크게, 바로 가기는 오른쪽 열 */
 @media (min-width: 960px) {
   .columns {
@@ -307,5 +201,44 @@
     height: 28px;
     padding: 0 var(--space-3) 0 var(--space-2);
     font-size: var(--text-md);
+  }
+}
+
+/* ── 부드러운 입체 구성(2026-12-03 시안 3) ── */
+/* 큰 제목은 작고 굵게 */
+.greeting {
+  font-size: 24px;
+  font-weight: var(--weight-bold);
+  line-height: 30px;
+}
+
+.cardTitle {
+  font-size: 21px;
+  line-height: 27px;
+}
+
+.sectionTitle {
+  font-size: 18px;
+  font-weight: var(--weight-bold);
+  line-height: 24px;
+}
+
+/* 웹 홈: 가운데 좁은 한 줄기 */
+/* 오늘의 코스가 바로 보이고, 그 아래로 동네 · 바로 가기가 한 줄기로 이어진다. 옆 칸 없이 폭을 좁혀 가운데에 둔다 */
+@media (min-width: 768px) {
+  .page {
+    max-width: var(--customer-column, 720px);
+    margin: 0 auto;
+  }
+}
+
+@media (min-width: 960px) {
+  .columns {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+
+  .sectionTitle {
+    margin-top: 28px;
   }
 }

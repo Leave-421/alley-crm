@@ -166,6 +166,20 @@
   cursor: not-allowed;
 }
 
+.closedToggle {
+  width: 100%;
+  min-height: 44px;
+  margin-top: var(--space-2);
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--color-ink-700);
+  font: inherit;
+  font-size: var(--text-md);
+  font-weight: var(--weight-bold);
+  cursor: pointer;
+}
+
 .slotSub {
   font-size: var(--text-sm);
   font-weight: var(--weight-semibold);
@@ -606,4 +620,83 @@
   .sectionTitle {
     margin-top: 0;
   }
+}
+
+/* 다음 코스 추천 카드: 왼쪽 가게 썸네일 + 오른쪽 이름 · 이유 · 버튼 */
+.recCard {
+  align-items: flex-start;
+  box-shadow: var(--shadow-card);
+}
+
+.recThumbLink {
+  flex: none;
+  border-radius: 14px;
+  text-decoration: none;
+  transition: transform var(--duration-fast) ease-out;
+}
+
+.recThumbLink:hover {
+  transform: translateY(-2px);
+}
+
+.recThumbLink:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+/* '소개가 뭐예요?' 설명(접고 펼치기). 예약 직후에는 열어 둔다 */
+.explain {
+  margin: 0 0 10px;
+  border: 1px solid rgba(138, 46, 64, 0.22);
+  border-radius: 16px;
+  background: #fbf1f4;
+}
+
+.explain summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+  padding: 0 14px;
+  color: var(--color-brand-700);
+  font-size: var(--text-md);
+  font-weight: var(--weight-heavy);
+  cursor: pointer;
+  list-style: none;
+}
+
+.explain summary::-webkit-details-marker {
+  display: none;
+}
+
+.explain summary::after {
+  content: '+';
+  font-size: var(--text-xl);
+  font-weight: var(--weight-regular);
+}
+
+.explain[open] summary::after {
+  content: '−';
+}
+
+.explainBody {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0 14px 14px;
+  color: var(--color-ink-800);
+  font-size: var(--text-md);
+  line-height: 20px;
+}
+
+.explainBody p {
+  margin: 0;
+}
+
+.explainSteps {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding-left: 20px;
 }

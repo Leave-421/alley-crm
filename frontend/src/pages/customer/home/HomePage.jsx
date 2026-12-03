@@ -26,8 +26,11 @@ export default function HomePage() {
     <main className={styles.page}>
       <AlleyIntro />
       <h1 className={styles.greeting}>오늘은 어느 골목에 갈까요?</h1>
-
       <div className={styles.columns}>
+        <div className={styles.main}>
+        {/* 오늘의 코스(A20): 홈의 주인공이라 맨 위에 둔다(발표 피드백). 코스가 없으면 아무것도 그리지 않는다 */}
+        <TodayCourses />
+
         <section className={styles.card} aria-labelledby="home-neighborhood">
           {storeCount !== null && <span className={styles.badge}>참여 가게 {storeCount}곳</span>}
           <h2 id="home-neighborhood" className={styles.cardTitle}>
@@ -62,10 +65,9 @@ export default function HomePage() {
             골목 고르기
           </Link>
         </section>
+        </div>
 
         <div className={styles.side}>
-          {/* 오늘의 코스(A20): 목업처럼 동네 그림 다음, 바로 가기 앞. 코스가 없으면 아무것도 그리지 않는다 */}
-          <TodayCourses />
         <section aria-labelledby="home-shortcuts">
           <h2 id="home-shortcuts" className={styles.sectionTitle}>
             바로 가기

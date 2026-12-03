@@ -2,7 +2,7 @@
 .page {
   word-break: keep-all; /* 한글 단어 중간에서 줄이 끊기지 않게(가독성) */
   overflow-wrap: break-word;
-  max-width: 720px;
+  max-width: var(--customer-column, 720px);
   margin: 0 auto;
   padding: var(--space-2) var(--layout-gutter) 0;
 }
@@ -419,4 +419,102 @@
   font-weight: 700;
   text-decoration: none;
   white-space: nowrap;
+}
+
+/* 예약 카드 모양: 왼쪽 상태 띠 + 시간 블록. 색만으로 나누지 않게 상태 글자 배지도 그대로 둔다 */
+.ticket {
+  position: relative;
+  padding-left: 22px;
+  overflow: hidden;
+}
+
+.ticket::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 6px;
+  background: var(--rail, var(--color-pink-300));
+}
+
+.rail_requested {
+  --rail: var(--color-berry-500);
+}
+
+.rail_confirmed {
+  --rail: var(--color-brand-600);
+}
+
+.rail_visited {
+  --rail: var(--color-ink-800);
+}
+
+.rail_canceled {
+  --rail: var(--color-gray-400);
+}
+
+.ticket .time {
+  display: grid;
+  align-content: center;
+  min-width: 64px;
+  padding: 6px 10px;
+  border-radius: 14px;
+  background: var(--color-pink-50);
+  text-align: center;
+}
+
+.rail_canceled .time {
+  background: var(--color-gray-50);
+  color: var(--color-ink-500);
+}
+
+.groupDate::before {
+  content: '';
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 8px;
+  border-radius: 50%;
+  background: var(--color-brand-500);
+  vertical-align: middle;
+}
+
+/* ── 부드러운 입체 구성(2026-12-03 시안 3) ── */
+/* 날짜 제목은 작고 굵게, 탭 묶음은 눌린 바탕에 선택 칸이 뜸, 시간 블록 · 보조 버튼은 살짝 뜸, 쓸 수 없는 버튼은 눌림 */
+.groupDate {
+  font-size: 18px;
+  font-weight: var(--weight-bold);
+  line-height: 24px;
+}
+
+.tabs {
+  border: 1px solid transparent;
+  background: var(--color-gray-100);
+  box-shadow: var(--shadow-pressed);
+}
+
+.tabOn {
+  background: var(--gradient-primary);
+  box-shadow: 4px 6px 12px rgba(107, 30, 46, 0.32), -3px -3px 8px rgba(255, 255, 255, 0.7);
+  color: var(--color-on-brand);
+}
+
+.ticket .time {
+  background: var(--color-gray-100);
+  box-shadow: var(--shadow-raised);
+}
+
+.actionButton,
+.showNext {
+  border: 1.5px solid #a0606e;
+  background: var(--color-surface);
+  box-shadow: var(--shadow-raised);
+  color: #5e1a28;
+}
+
+.actionButton:disabled {
+  border-color: transparent;
+  background: var(--color-gray-100);
+  box-shadow: var(--shadow-pressed);
+  color: #9a8791;
+  opacity: 1;
 }

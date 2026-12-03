@@ -1,0 +1,363 @@
+/* 오늘의 코스: 홈의 주인공 — 진한 버건디 카드에 가게 썸네일 세 곳을 순서대로 이어 보여 준다 */
+.section {
+  margin-top: 18px;
+  word-break: keep-all;
+  overflow-wrap: break-word;
+}
+
+.sectionHead {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-bottom: 10px;
+}
+
+.kicker {
+  display: block;
+  color: var(--color-berry-500);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-bold);
+}
+
+.title {
+  margin: 0;
+  color: var(--color-heading);
+  font-family: var(--font-display);
+  font-size: 26px;
+  font-weight: var(--weight-regular);
+  line-height: 32px;
+}
+
+.date {
+  flex: none;
+  padding-bottom: 4px;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.hero {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px 14px;
+  border-radius: 22px;
+  background: linear-gradient(160deg, #7a2737 0%, #5e1a28 55%, #4a2347 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    0 14px 30px -12px rgba(94, 26, 40, 0.55);
+  color: var(--color-on-brand);
+}
+
+.heroHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.rank {
+  display: inline-flex;
+  align-items: center;
+  min-height: 26px;
+  padding: 0 12px;
+  border-radius: var(--radius-pill);
+  background: rgba(255, 255, 255, 0.16);
+  font-size: var(--text-md);
+  font-weight: var(--weight-heavy);
+}
+
+.badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  min-height: 22px;
+  padding: 0 9px;
+  border-radius: var(--radius-pill);
+  background: #f1e5eb;
+  color: #523344;
+  font-size: 11px;
+  font-weight: var(--weight-heavy);
+  white-space: nowrap;
+}
+
+.badgeCoupon {
+  background: #fbe2e5;
+  color: #7a3a58;
+}
+
+/* 가게 세 곳: 썸네일 + 이름, 사이에 화살표 */
+.steps {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.step {
+  display: flex;
+  flex: 1 1 0;
+  align-items: flex-start;
+  min-width: 0;
+}
+
+.stepButton {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 4px 2px 6px;
+  border: 0;
+  border-radius: 18px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: center;
+  cursor: pointer;
+  transition: background-color var(--duration-fast) ease-out;
+}
+
+.stepButton:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.stepButton:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
+.stepThumb {
+  box-shadow:
+    0 0 0 2px rgba(255, 255, 255, 0.85),
+    0 6px 14px rgba(0, 0, 0, 0.3);
+}
+
+.stepNo {
+  position: absolute;
+  top: 2px;
+  left: 50%;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  margin-left: -34px;
+  border-radius: 50%;
+  background: #fff;
+  color: var(--color-brand-700);
+  font-size: 11px;
+  font-weight: var(--weight-heavy);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+}
+
+.stepName {
+  max-width: 100%;
+  color: #fff;
+  font-size: var(--text-md);
+  font-weight: var(--weight-bold);
+  line-height: 18px;
+}
+
+.stepMeta {
+  color: rgba(251, 243, 246, 0.72);
+  font-size: var(--text-xs);
+}
+
+.arrow {
+  align-self: flex-start;
+  margin-top: 16px;
+  color: rgba(251, 243, 246, 0.7);
+  font-size: 20px;
+  font-weight: var(--weight-bold);
+}
+
+.cta {
+  min-height: 42px;
+  border: 0;
+  border-radius: var(--radius-button);
+  background: #fff;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.25);
+  color: var(--color-brand-700);
+  font: inherit;
+  font-size: var(--text-lg);
+  font-weight: var(--weight-heavy);
+  cursor: pointer;
+  transition: transform var(--duration-fast) ease-out;
+}
+
+.cta:active {
+  transform: scale(0.98);
+}
+
+.cta:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 3px;
+}
+
+/* 다른 코스: 작은 줄 */
+.others {
+  display: flex;
+  flex-direction: column;
+  margin-top: 12px;
+  padding: 6px 14px 4px;
+  border: 1px solid var(--color-surface-border);
+  border-radius: 20px;
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+}
+
+.othersTitle {
+  padding: 8px 0 2px;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-bold);
+}
+
+.compact {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 6px 0;
+  border-top: 1px solid var(--color-gray-200);
+}
+
+.othersTitle + .compact {
+  border-top: 0;
+}
+
+.compactRank {
+  flex: 1;
+  color: var(--color-ink-800);
+  font-size: var(--text-md);
+  font-weight: var(--weight-heavy);
+}
+
+/* 가게 3곳을 같은 칸 폭으로 — 줄이 어긋나거나 줄바꿈으로 길어지지 않게 */
+.compactStores {
+  display: grid;
+  flex: 1 1 100%;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  order: 3;
+}
+
+.compactStore {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  min-height: 40px;
+  padding: 4px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--color-ink-900);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-bold);
+  line-height: 15px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.compactStore > span {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.compactStore:hover {
+  background: rgba(138, 46, 64, 0.07);
+}
+
+.compactThumb {
+  border-radius: 10px;
+}
+
+.note {
+  margin: 8px 0 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  line-height: 18px;
+}
+
+/* 넓은 화면: 홈의 왼쪽 칸(폭 약 650px) 안이라 모바일 구성 그대로, 가게 칸만 조금 넓힌다 */
+@media (min-width: 768px) {
+  .step {
+    flex: 0 1 180px;
+  }
+
+  .steps {
+    justify-content: center;
+    gap: 8px;
+  }
+}
+
+/* ── 부드러운 입체 구성(2026-12-03 시안 3) ── */
+/* 오늘의 코스: 어두운 카드 대신 연한 자주 패널 + 진한 글자. 제목은 작고 굵게 */
+.title {
+  font-size: 21px;
+  font-weight: var(--weight-bold);
+  line-height: 27px;
+}
+
+.hero {
+  border: 1px solid #dcc3cf;
+  background: #eddbe3;
+  box-shadow: var(--shadow-card);
+  color: var(--color-ink-900);
+}
+
+.rank {
+  background: var(--color-surface);
+  color: var(--color-brand-700);
+}
+
+.stepButton:hover {
+  background: rgba(255, 255, 255, 0.45);
+}
+
+.stepButton:focus-visible {
+  outline-color: var(--color-brand-700);
+}
+
+.stepThumb {
+  box-shadow: 3px 4px 9px rgba(90, 50, 65, 0.3), -2px -2px 6px rgba(255, 255, 255, 0.8);
+}
+
+.stepName {
+  color: var(--color-ink-900);
+}
+
+.stepMeta,
+.arrow {
+  color: #574050;
+}
+
+.cta {
+  background: var(--gradient-primary);
+  box-shadow: 4px 6px 12px rgba(107, 30, 46, 0.32), -3px -3px 8px rgba(255, 255, 255, 0.7);
+  color: var(--color-on-primary);
+}
+
+.cta:focus-visible {
+  outline-color: var(--color-brand-700);
+}
+
+.compactStore:hover {
+  background: rgba(122, 39, 55, 0.08);
+}
