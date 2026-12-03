@@ -4,6 +4,78 @@
   margin: 0 auto;
 }
 
+.main {
+  min-width: 0;
+}
+
+/*
+ * 사장님 · 상인회(menu.sidebar)는 넓은 화면에서 왼쪽 사이드바(212px) + 본문 두 단. 하단 탭은 숨긴다.
+ * 본문 화면들은 --layout-max-width로 폭을 정하므로, 여기서 넓혀 주면 사이드바 옆 공간을 채운다(최대 1240px, 화면 비율 16:9 기준 본문이 가로로 너무 길어지지 않게).
+ */
+@media (min-width: 1024px) {
+  .withSidebar {
+    --layout-max-width: 1240px;
+    --layout-gutter: var(--space-6);
+
+    display: grid;
+    grid-template-columns: 212px minmax(0, 1fr);
+    /* 사이드바 + 본문을 한 덩어리로 화면 가운데에. 아주 넓은 화면에서도 덩어리 폭은 1600px까지 */
+    max-width: 1600px;
+    margin: 0 auto;
+  }
+
+  .withSidebar .crumbGroup {
+    display: inline;
+  }
+
+  .withSidebar .header {
+    position: sticky;
+    top: var(--demo-banner-height);
+    z-index: 5;
+    border-bottom: 1px solid var(--color-surface-border);
+    background: rgba(236, 228, 231, 0.88);
+    backdrop-filter: blur(8px);
+  }
+
+  .withSidebar .content {
+    padding-top: var(--space-3);
+    padding-bottom: var(--space-8);
+  }
+
+  .withSidebar .tabs {
+    display: none;
+  }
+
+  /* 사이드바에 역할 표시가 있어 제목 옆 역할 표시는 뺀다. 머리말 제목은 '묶음 / 화면' 경로로(본문 큰 제목과 겹치지 않게 작게) */
+  .withSidebar .chip {
+    display: none;
+  }
+
+  .withSidebar .title {
+    font-size: var(--text-lg);
+    font-weight: var(--weight-bold);
+  }
+}
+
+/* 아주 넓은 화면은 본문 폭을 더 쓴다(덩어리 1600px - 사이드바) */
+@media (min-width: 1600px) {
+  .withSidebar {
+    --layout-max-width: 1388px;
+  }
+}
+
+/* 머리말의 묶음 이름(넓은 화면만): '가게 / 가게 성과 비교' */
+.crumbGroup {
+  display: none;
+  color: var(--color-text-muted);
+  font-weight: var(--weight-medium);
+}
+
+.crumbGroup::after {
+  content: ' /';
+  margin-right: var(--space-2);
+}
+
 /* 확정 목업: 높이 56px, 제목 19px · 800, 오른쪽 44px 아이콘 버튼 */
 .header {
   display: flex;
@@ -77,4 +149,74 @@
   line-height: 14px;
   text-align: center;
   font-variant-numeric: tabular-nums;
+}
+
+/* ── 부드러운 입체 구성(2026-12-03 시안 3) ── */
+/* 머리말: 떠 있는 알림 · 프로필 단추, 폰에서는 제목을 밝은 명패로 */
+.iconButton {
+  background: transparent;
+  box-shadow: none;
+}
+
+.iconButton:hover {
+  background: rgba(63, 36, 42, 0.07);
+}
+
+@media (max-width: 1023px) {
+  .title {
+    padding: 6px 14px;
+    border: 1.5px solid var(--color-surface-border);
+    border-radius: 12px;
+    background: var(--color-surface);
+    color: var(--color-brand-700);
+    font-weight: var(--weight-bold);
+  }
+}
+
+@media (min-width: 1024px) {
+  .withSidebar .header {
+    border-bottom: 0;
+    background: var(--color-bg);
+    backdrop-filter: none;
+  }
+}
+
+/* 웹(사이드바가 있는 폭): 사이드바에 로고가 있어 머리말의 앱 이름(LOCORI)은 지운다. 오른쪽 단추 위치는 그대로 두려고 자리만 남긴다 */
+@media (min-width: 1024px) {
+  .withSidebar .titleBrand {
+    visibility: hidden;
+  }
+}
+
+/*
+ * 손님 화면(웹): 사이드바와 본문 열(828px = 안쪽 여백 24px씩 + 보이는 폭 780px)을 한 덩어리로 묶어 화면 가운데에 둔다.
+ * 덩어리가 가운데라 사이드바 왼쪽 여백과 본문 오른쪽 여백이 같고(좌우 대칭), 둘 사이 간격은 76px + 안쪽 여백 24px.
+ * 왼쪽 안쪽 여백만 덩어리에 더해, 본문의 보이는 오른쪽 끝(열 끝 - 24px)과 대칭이 되게 한다.
+ * 사장님 · 상인회는 본문이 넓어 기존 틀(사이드바 + 남는 폭)을 그대로 쓴다.
+ */
+@media (min-width: 1024px) {
+  .withSidebar.narrowSide {
+    --customer-column: 828px;
+    --layout-max-width: 828px;
+    --sidebar-inset: 0px;
+
+    grid-template-columns: 212px minmax(0, 828px);
+    column-gap: 76px;
+    justify-content: center;
+    max-width: none;
+    padding-left: var(--layout-gutter);
+    /* 덩어리 전체를 왼쪽으로 66px 당긴다(오른쪽 여백만 132px 늘려 가운데 맞춤 기준을 옮김). 좁은 폭에서는 남는 폭만큼만 */
+    --shift-pad: clamp(0px, calc(100vw - 1140px), 132px);
+
+    padding-right: var(--shift-pad);
+    container-type: inline-size; /* 아래 머리말이 100cqw(틀 폭)로 화면 오른쪽 끝까지 가는 폭을 계산한다 */
+  }
+
+  /*
+   * 머리말을 본문 열 끝에서 화면 오른쪽 쪽으로 늘려, 알림 · 프로필 아이콘이 본문보다 오른쪽(화면 가장자리에서 약 32px 안쪽)에 놓이게 한다.
+   * 늘어나는 길이 = 본문 열 오른쪽 끝에서 화면 끝까지의 거리 - 20px. 바탕색이 같아 이음선이 없다.
+   */
+  .withSidebar.narrowSide .header {
+    margin-right: calc(-1 * max(0px, (100cqw - 1116px) / 2 + var(--shift-pad) - 20px));
+  }
 }

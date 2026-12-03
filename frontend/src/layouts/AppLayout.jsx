@@ -1,11 +1,13 @@
-import { Link, Outlet, useMatches } from 'react-router';
+import { Link, matchPath, Outlet, useLocation, useMatches } from 'react-router';
 import BottomTabs from '@/layouts/BottomTabs.jsx';
+import Sidebar from '@/layouts/Sidebar.jsx';
 import TabIcon from '@/layouts/TabIcon.jsx';
 import { useUnreadCount } from '@/layouts/useUnreadCount.js';
 import styles from './AppLayout.module.css';
 
 /**
  * 역할 영역 공통 레이아웃: 머리말(제목 · 역할 표시 · 알림) + 화면 + 하단 탭. 확정 목업의 머리말 · 하단 탭을 따른다.
+ * menu.sidebar가 있는 영역(손님 · 사장님 · 상인회)은 넓은 화면(1024px~)에서 왼쪽 사이드바 + 본문 두 단이 되고 하단 탭을 숨긴다.
  * menu는 layouts/menus.js의 CUSTOMER_MENU · OWNER_MENU · ASSOCIATION_MENU 중 하나.
  * 제목은 라우트의 handle.title(가장 안쪽 것), 없으면 menu.defaultTitle.
  * 알림 아이콘에는 안 읽은 알림 수 배지(#292, C14 unreadCount)를 붙인다.
@@ -15,40 +17,59 @@ export default function AppLayout({ menu }) {
   const title = useRouteTitle() ?? menu.defaultTitle;
   const unread = useUnreadCount(Boolean(menu.notificationsTo));
   const hasUnread = unread !== null && unread > 0;
+  const withSidebar = Boolean(menu.sidebar);
+  const group = useSidebarGroup(menu.sidebar);
   return (
-    <div className={styles.shell}>
-      <header className={styles.header}>
-        <div className={styles.title}>
-          {title}
-          {menu.areaChip && <span className={styles.chip}>{menu.areaChip}</span>}
-        </div>
-        <div className={styles.headerActions}>
-          {menu.notificationsTo && (
-            <Link
-              to={menu.notificationsTo}
-              className={styles.iconButton}
-              aria-label={hasUnread ? `알림함, 안 읽은 알림 ${unread}개` : '알림함'}
-            >
-              <TabIcon name="bell" size={22} />
-              {/* 안 읽은 알림 수(#292). 숫자는 화면용, 개수는 aria-label로도 읽어 준다 */}
-              {hasUnread && (
-                <span className={styles.badge} aria-hidden="true">
-                  {unread > 99 ? '99+' : unread}
-                </span>
-              )}
+    <div className={[styles.shell, withSidebar && styles.withSidebar, withSidebar && !menu.areaChip && styles.narrowSide].filter(Boolean).join(' ')}>
+      {withSidebar && <Sidebar menu={menu} unread={unread ?? 0} />}
+      <div className={styles.main}>
+        <header className={styles.header}>
+          <div className={title === menu.defaultTitle ? `${styles.title} ${styles.titleBrand}` : styles.title}>
+            {group && group !== title && title !== menu.defaultTitle && <span className={styles.crumbGroup}>{group}</span>}
+            {title}
+            {menu.areaChip && <span className={styles.chip}>{menu.areaChip}</span>}
+          </div>
+          <div className={styles.headerActions}>
+            {menu.notificationsTo && (
+              <Link
+                to={menu.notificationsTo}
+                className={styles.iconButton}
+                aria-label={hasUnread ? `알림함, 안 읽은 알림 ${unread}개` : '알림함'}
+              >
+                <TabIcon name="bell" size={22} />
+                {/* 안 읽은 알림 수(#292). 숫자는 화면용, 개수는 aria-label로도 읽어 준다 */}
+                {hasUnread && (
+                  <span className={styles.badge} aria-hidden="true">
+                    {unread > 99 ? '99+' : unread}
+                  </span>
+                )}
+              </Link>
+            )}
+            <Link to="/demo" className={styles.iconButton} aria-label="프로필 · 역할 전환(시연 도구)">
+              <TabIcon name="person" size={22} />
             </Link>
-          )}
-          <Link to="/demo" className={styles.iconButton} aria-label="프로필 · 역할 전환(시연 도구)">
-            <TabIcon name="person" size={22} />
-          </Link>
+          </div>
+        </header>
+        <div className={styles.content}>
+          <Outlet />
         </div>
-      </header>
-      <div className={styles.content}>
-        <Outlet />
       </div>
-      <BottomTabs tabs={menu.tabs} />
+      {/* 사이드바가 있는 영역은 넓은 화면에서 하단 탭을 숨긴다(CSS) */}
+      <div className={styles.tabs}>
+        <BottomTabs tabs={menu.tabs} />
+      </div>
     </div>
   );
+}
+
+/** 지금 화면이 속한 사이드바 묶음 이름(머리말 경로용). 사이드바가 없거나 어느 묶음에도 없으면 null */
+function useSidebarGroup(sidebar) {
+  const { pathname } = useLocation();
+  if (!sidebar) return null;
+  const hit = sidebar.find((group) =>
+    group.items.some((item) => matchPath({ path: item.to, end: Boolean(item.end) }, pathname) || (item.also ?? []).some((path) => matchPath({ path, end: false }, pathname))),
+  );
+  return hit?.label ?? null;
 }
 
 function useRouteTitle() {

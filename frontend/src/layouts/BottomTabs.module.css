@@ -69,3 +69,32 @@
   background: var(--gradient-tab-active-icon);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 4px 12px rgba(19, 10, 13, 0.3);
 }
+
+/* ── 부드러운 입체 구성(2026-12-03 시안 3) ── */
+/* 하단 탭: 어두운 자주 판 + 밝은 글자, 선택한 칸은 밝은 알약(웹 사이드바와 같은 구성) */
+.tabbar {
+  border: 0;
+}
+
+.tab:hover {
+  color: var(--color-on-brand);
+}
+
+.active {
+  height: calc(100% - 10px);
+  margin: 5px 4px;
+  border-radius: 18px;
+  background: var(--color-surface);
+  box-shadow: 2px 3px 7px rgba(20, 8, 12, 0.35);
+  box-sizing: border-box;
+}
+
+.active:hover {
+  color: var(--color-ink-900);
+}
+
+.active .icon {
+  background: transparent;
+  box-shadow: none;
+  color: var(--color-ink-800);
+}
