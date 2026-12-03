@@ -305,3 +305,21 @@
   color: var(--color-text-muted);
   font-weight: var(--weight-semibold);
 }
+
+/* 넓은 화면 두 단: 양쪽 아래 끝을 맞춘다(각 단 마지막 카드가 남는 높이를 채운다) */
+@media (min-width: 1024px) {
+  .columns {
+    align-items: stretch;
+  }
+
+  .column > :last-child {
+    flex: 1;
+  }
+}
+
+/* 동그라미 버튼 속 화살표: 선 아이콘을 가운데에, 버튼 크기에 맞게 */
+.navButton {
+  padding: 0;
+  font-size: 20px;
+  line-height: 1;
+}

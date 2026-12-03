@@ -170,3 +170,300 @@
   border-radius: 2px;
   background: var(--color-brand-500);
 }
+
+/* ── 지표 순위 막대 · 폰 접는 목록(2026-12-03) ── */
+.sectionTitle {
+  margin: 0;
+  color: var(--color-ink-900);
+  font-family: var(--font-display);
+  font-size: var(--text-xl);
+  font-weight: var(--weight-heavy);
+}
+
+/* 지표 하나를 골라 가게 15곳 순위 막대 */
+.rankCard,
+.rowsCard {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-4);
+  border: 1px solid var(--color-surface-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+}
+
+.rankHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+}
+
+.metricTabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 16px;
+  background: var(--color-gray-100);
+  box-shadow: var(--shadow-pressed);
+}
+
+.metricTab {
+  min-height: 32px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--color-ink-600);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-bold);
+  cursor: pointer;
+}
+
+.metricTabOn {
+  background: var(--gradient-primary);
+  box-shadow: 3px 4px 9px rgba(107, 30, 46, 0.3);
+  color: var(--color-on-primary);
+}
+
+.rankList {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rankRow {
+  display: grid;
+  grid-template-columns: 22px minmax(84px, 7.5rem) minmax(0, 1fr) minmax(64px, auto);
+  align-items: center;
+  gap: 8px;
+  font-size: var(--text-sm);
+}
+
+.rankNo {
+  color: var(--color-ink-500);
+  font-weight: var(--weight-bold);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.rankName {
+  overflow: hidden;
+  color: var(--color-ink-900);
+  font-weight: var(--weight-bold);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rankTrack {
+  display: block;
+  height: 12px;
+  overflow: hidden;
+  border-radius: 6px;
+  background: var(--color-gray-100);
+}
+
+.rankFill {
+  display: block;
+  height: 100%;
+  border-radius: 6px;
+  background: var(--color-brand-700);
+  transition: width var(--duration-normal) ease-out;
+}
+
+.rankFillMuted {
+  background: var(--color-pink-300);
+}
+
+.rankFillAlert {
+  background: #d0708c;
+}
+
+.rankFillAlert.rankFillMuted {
+  background: color-mix(in srgb, #d0708c 40%, var(--color-surface));
+}
+
+.rankValue {
+  color: var(--color-ink-900);
+  font-weight: var(--weight-bold);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* 폰: 가게별 한 줄 요약 + 눌러서 펼치기 */
+.rowsHint {
+  margin: -4px 0 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.rows {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rows > li + li {
+  border-top: 1px solid var(--color-gray-200);
+}
+
+.row summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 8px 2px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.row summary::-webkit-details-marker {
+  display: none;
+}
+
+.row summary::after {
+  content: '›';
+  margin-left: auto;
+  color: var(--color-ink-500);
+  font-size: 20px;
+  transition: transform var(--duration-fast) ease-out;
+}
+
+.row[open] summary::after {
+  transform: rotate(90deg);
+}
+
+.rowName {
+  flex: none;
+  color: var(--color-ink-900);
+  font-family: var(--font-display);
+  font-weight: var(--weight-heavy);
+}
+
+.rowSummary {
+  overflow: hidden;
+  color: var(--color-ink-600);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.facts {
+  padding: 4px 2px 14px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rankFill,
+  .row summary::after {
+    transition: none;
+  }
+}
+
+/* 넓은 화면: 접는 목록 숨김(위 display: flex가 .phoneOnly를 덮지 않게) */
+@media (min-width: 900px) {
+  .rowsCard.phoneOnly {
+    display: none;
+  }
+}
+
+/* 폰: 지표 탭은 한 줄 가로 스크롤 */
+@media (max-width: 899px) {
+  .metricTabs {
+    flex-wrap: nowrap;
+    max-width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .metricTabs::-webkit-scrollbar {
+    display: none;
+  }
+
+  .metricTab {
+    flex: none;
+    white-space: nowrap;
+  }
+}
+
+/* ── 비교표 가독성: 줄 높이 · 주요 숫자 굵게 · 묶음 머리 색 · 보조 칸 옅게 ── */
+.table {
+  font-size: var(--text-base);
+}
+
+.table th,
+.table td {
+  padding: 13px 14px;
+}
+
+.table thead tr:first-child th {
+  padding-top: 12px;
+  padding-bottom: 8px;
+  font-family: var(--font-display);
+  font-size: var(--text-base);
+  font-weight: var(--weight-heavy);
+}
+
+.table thead tr:first-child th:nth-child(2) {
+  background: color-mix(in srgb, #9a3a4e 10%, var(--color-surface));
+}
+
+.table thead tr:first-child th:nth-child(3) {
+  background: color-mix(in srgb, #7c8a3a 12%, var(--color-surface));
+}
+
+.table thead tr:first-child th:nth-child(4) {
+  background: color-mix(in srgb, #d0708c 12%, var(--color-surface));
+}
+
+.table thead tr:last-child th {
+  color: var(--color-ink-800);
+  font-weight: var(--weight-bold);
+}
+
+.table tbody .storeCol {
+  font-family: var(--font-display);
+  font-weight: var(--weight-heavy);
+}
+
+.table tbody td {
+  color: var(--color-ink-900);
+  font-weight: var(--weight-bold);
+}
+
+/* 사유별 취소 세 칸은 보조라 옅고 가늘게 */
+.table tbody td:nth-child(5),
+.table tbody td:nth-child(6),
+.table tbody td:nth-child(7) {
+  color: var(--color-ink-600);
+  font-weight: var(--weight-regular);
+}
+
+.table .sub,
+.table .hidden {
+  font-weight: var(--weight-regular);
+}
+
+.rateBar {
+  height: 6px;
+  margin-top: 6px;
+  border-radius: 3px;
+}
+
+.rateBar span {
+  border-radius: 3px;
+  background: #9a3a4e;
+}
+
+.table tbody tr:hover > * {
+  background: color-mix(in srgb, #9a3a4e 7%, var(--color-surface));
+}

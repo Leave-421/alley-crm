@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { getReservationStats, STATS_PERIODS } from '@/api/reservationStats.js';
 import { CANCEL_RATE_REASON_LABELS } from '@/api/storePerformance.js';
 import Button from '@/components/Button/Button.jsx';
-import metrics from '@/pages/analytics/metrics.module.css';
+import StatusMix from '@/components/StatusMix/StatusMix.jsx';
 import styles from '@/pages/association/coupons/AssociationCoupons.module.css';
 import dash from '@/pages/association/dashboard/Dashboard.module.css';
 import Kpi from '@/pages/association/dashboard/Kpi.jsx';
@@ -10,6 +10,7 @@ import CustomerTabs from './CustomerTabs.jsx';
 
 const BELOW_MINIMUM = '5명 미만';
 const REASONS = Object.keys(CANCEL_RATE_REASON_LABELS);
+const REASON_COLORS = ['#9a3a4e', '#7c8a3a', '#d0708c']; // 상인회 대시보드 취소 사유와 같은 색(버건디 · 올리브 · 장미), 사유 순서 고정
 const WEEKDAY = new Intl.DateTimeFormat('ko-KR', { timeZone: 'UTC', weekday: 'short' });
 
 /** 0.2 → '20%', null → '—' */
@@ -114,32 +115,37 @@ function Stats({ data }) {
         </p>
       </section>
 
-      <section className={styles.section} aria-labelledby="stats-reasons">
-        <h2 id="stats-reasons" className={styles.sectionTitle}>
-          취소 사유별
-        </h2>
-        <article className={styles.card}>
-          {reservations.canceled === 0 ? (
-            <p className={styles.hint}>이 기간에 취소된 예약이 없어요.</p>
-          ) : (
-            <dl className={`${styles.facts} ${metrics.wide}`}>
-              {REASONS.map((reason) => (
-                <div key={reason}>
-                  <dt>{CANCEL_RATE_REASON_LABELS[reason]}</dt>
-                  <dd>
-                    {count(reservations.canceledByReason?.[reason] ?? 0, '건')} ({formatRate(reservations.cancelRateByReason?.[reason] ?? null)})
-                  </dd>
-                </div>
-              ))}
-            </dl>
-          )}
+      {reservations.canceled === 0 ? (
+        <section className={styles.section} aria-labelledby="stats-reasons">
+          <h2 id="stats-reasons" className={styles.sectionTitle}>
+            취소 사유별
+          </h2>
+          <p className={styles.hint}>이 기간에 취소된 예약이 없어요.</p>
+        </section>
+      ) : (
+        // 도넛 = 취소 건을 사유로 나눈 몫, 옆 비율 = 위 취소율과 같은 분모(방문 완료 + 취소)
+        <StatusMix
+          id="stats-reasons"
+          variant="donut"
+          title="취소 사유별"
+          totalLabel="취소"
+          unit="건"
+          total={reservations.canceled}
+          parts={REASONS.map((reason, index) => ({
+            key: reason,
+            label: CANCEL_RATE_REASON_LABELS[reason],
+            value: reservations.canceledByReason?.[reason] ?? 0,
+            color: REASON_COLORS[index],
+            shareText: formatRate(reservations.cancelRateByReason?.[reason] ?? null),
+          }))}
+        >
           <ul className={styles.hint}>
             <li>가게 측 취소에는 사장님이 거절 · 취소한 예약, 승인하지 않아 자동 거절된 신청, 휴업 중이라 자동 취소된 예약이 들어가요.</li>
             <li>자동 취소는 확정된 예약이 예약 시각이 지나도 방문 처리 · 취소 없이 남아 있으면 예약일 다음 날 취소된 거예요. 노쇼 상태는 따로 없어요.</li>
-            <li>비율은 위 취소율과 같은 분모(방문 완료 + 취소)로 계산해요.</li>
+            <li>옆 비율은 위 취소율과 같은 분모(방문 완료 + 취소)로 계산해요.</li>
           </ul>
-        </article>
-      </section>
+        </StatusMix>
+      )}
     </>
   );
 }

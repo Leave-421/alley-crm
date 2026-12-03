@@ -319,3 +319,57 @@
     max-width: 120px;
   }
 }
+
+/* 손님 묶음 넓이 블록: 손님 수만큼 가로를 차지, 블록 안에 비율(크게) · 이름 */
+.blocks {
+  display: flex;
+  gap: 4px;
+  height: 92px;
+}
+
+.blocks span {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 2px;
+  min-width: 72px;
+  padding: 10px 12px;
+  overflow: hidden;
+  border-radius: 14px;
+  color: var(--color-ink-900);
+}
+
+.blocks strong {
+  font-family: var(--font-display);
+  font-size: 24px;
+  font-weight: var(--weight-heavy);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.blocks small {
+  overflow: hidden;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-bold);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.blocks .blockDark {
+  color: #fff;
+}
+
+@media (max-width: 599px) {
+  .blocks {
+    height: 80px;
+  }
+
+  .blocks span {
+    min-width: 58px;
+    padding: 8px 10px;
+  }
+
+  .blocks strong {
+    font-size: 19px;
+  }
+}

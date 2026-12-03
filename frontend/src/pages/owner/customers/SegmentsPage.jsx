@@ -59,7 +59,7 @@ export default function SegmentsPage() {
         (total === 0 ? (
           <p className={styles.hint}>아직 방문 처리된 손님이 없어요.</p>
         ) : (
-          <SegmentMix total={total} rows={SEGMENTS.map((segment, index) => ({ ...segment, color: SEGMENT_COLORS[index], ...(byValue.get(segment.value) ?? { customerCount: 0, visitCount: 0 }) }))} />
+          <SegmentMix total={total} rows={SEGMENTS.map((segment, index) => ({ ...segment, color: SEGMENT_COLORS[index], dark: index < 2, ...(byValue.get(segment.value) ?? { customerCount: 0, visitCount: 0 }) }))} />
         ))}
       <p className={styles.hint}>비율 = 손님의 우리 가게 방문 ÷ 골목 전체 방문이에요. 묶음 숫자만 보여 주고, 손님이 다른 어느 가게에 갔는지는 보이지 않아요.</p>
       {/* O-06 여유: 추가 지표(FR-ANL-08) — 가게 클릭 · 추천 노출 · 추천 후 예약 전환율 · 시간대별 예약(B22) */}
@@ -81,11 +81,15 @@ function SegmentMix({ total, rows }) {
           방문한 손님 <strong>{total.toLocaleString('ko-KR')}</strong>명
         </span>
       </div>
-      <div className={mixStyles.stack} aria-hidden="true">
+      {/* 넓이 블록: 묶음 손님 수만큼 가로를 차지하고, 블록 안에 비율 · 이름을 크게(0명 묶음은 빠지고 아래 줄에만) */}
+      <div className={list.blocks} aria-hidden="true">
         {rows
           .filter((row) => row.customerCount > 0)
           .map((row) => (
-            <span key={row.value} style={{ flexGrow: row.customerCount, background: row.color }} />
+            <span key={row.value} className={row.dark ? list.blockDark : undefined} style={{ flexGrow: row.customerCount, background: row.color }}>
+              <strong>{Math.round((row.customerCount / total) * 1000) / 10}%</strong>
+              <small>{row.label}</small>
+            </span>
           ))}
       </div>
       <ul className={list.segRows} aria-label="세그먼트(우리 가게 비율 높은 순)">

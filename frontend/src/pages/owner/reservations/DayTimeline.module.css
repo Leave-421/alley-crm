@@ -107,7 +107,8 @@
 .axis {
   position: relative;
   height: 64px;
-  margin: 0 10px;
+  /* 아래 26px: 축 밑에 붙는 시간 글자(16시 · 17시 …) 자리 — 카드 밖으로 삐져나오지 않게. 좌우 18px: 양끝 글자가 카드 가장자리를 넘지 않게 */
+  margin: 0 18px 26px;
   border-bottom: 1px solid var(--color-gray-300);
 }
 
@@ -169,6 +170,82 @@
   transform: scale(1.25);
 }
 
-.axis + * {
-  margin-top: 8px;
+/* 상태별 건수: 큰 숫자 칸 4개(바탕은 상태 색을 옅게) */
+.card {
+  gap: 16px;
+  padding: 20px 22px 16px;
+}
+
+.title {
+  font-size: var(--text-xl);
+}
+
+.counts {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.counts li {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--tile, var(--color-gray-50));
+}
+
+.tile_requested {
+  --tile: color-mix(in srgb, var(--color-berry-500) 12%, var(--color-surface));
+}
+
+.tile_confirmed {
+  --tile: color-mix(in srgb, var(--color-pink-300) 30%, var(--color-surface));
+}
+
+.tile_visited {
+  --tile: color-mix(in srgb, var(--color-ink-800) 10%, var(--color-surface));
+}
+
+.tile_canceled {
+  --tile: var(--color-gray-50);
+}
+
+.tileLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--color-ink-800);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-bold);
+}
+
+.tileCount {
+  color: var(--color-ink-900);
+  font-family: var(--font-display);
+  font-size: 28px;
+  font-weight: var(--weight-heavy);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.tileCount small {
+  margin-left: 2px;
+  color: var(--color-text-muted);
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-regular);
+}
+
+.tile_canceled .tileCount {
+  color: var(--color-ink-500);
+}
+
+@media (max-width: 599px) {
+  .counts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }

@@ -92,7 +92,7 @@ export default function StoreManagementPage() {
         </>
       )}
 
-      <section className={styles.section} aria-label="공유 정보 정책">
+      <section className={`${styles.section} ${styles.policy}`} aria-label="공유 정보 정책">
         <h2 className={styles.sectionTitle}>공유 정보 정책</h2>
         <dl className={styles.facts}>
           {SHARING_SUMMARY.map(({ item, rule }) => (

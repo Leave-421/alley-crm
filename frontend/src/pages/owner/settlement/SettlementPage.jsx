@@ -7,6 +7,7 @@ import Button from '@/components/Button/Button.jsx';
 import WalletCard from './WalletCard.jsx';
 import { addMonths, formatDateTime, formatMonth, formatRate, formatSignedWon, formatWon, toMonthKey } from './settlementFormat.js';
 import styles from './Settlement.module.css';
+import Chevron from '@/components/Chevron/Chevron.jsx';
 
 const PAGE_SIZE = 20;
 
@@ -192,11 +193,11 @@ function MonthlyFees({ month, isThisMonth, onMove, onThisMonth }) {
     <section className={styles.card} aria-label={`${formatMonth(month)} 소개 수수료`}>
       <div className={styles.monthNav}>
         <button type="button" className={styles.navButton} onClick={() => onMove(-1)} aria-label="이전 달">
-          ‹
+          <Chevron direction="left" />
         </button>
         <h2 className={styles.sectionTitle}>{isThisMonth ? `이번 달(${formatMonth(month)})` : formatMonth(month)} 소개 수수료</h2>
         <button type="button" className={styles.navButton} onClick={() => onMove(1)} aria-label="다음 달">
-          ›
+          <Chevron direction="right" />
         </button>
         {!isThisMonth && (
           <Button variant="secondary" onClick={onThisMonth}>

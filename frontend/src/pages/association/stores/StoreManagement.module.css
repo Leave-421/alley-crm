@@ -375,3 +375,8 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+/* 공유 정보 정책: 위 가게 표와 간격 */
+.policy {
+  margin-top: var(--space-5);
+}

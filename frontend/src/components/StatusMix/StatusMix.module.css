@@ -78,3 +78,168 @@
   font-size: var(--text-sm);
   font-variant-numeric: tabular-nums;
 }
+
+/* ── 모양 두 가지: 세로 막대(등급 분포) · 도넛(신고 상태) ── */
+.mix {
+  gap: 16px;
+  padding: 20px 22px;
+}
+
+.title {
+  font-size: var(--text-xl);
+}
+
+/* 세로 막대: 칸마다 수(크게) · 비율 · 막대 · 이름 */
+.columns {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.columns li {
+  display: grid;
+  grid-template-rows: auto auto 120px auto;
+  justify-items: center;
+  gap: 2px;
+  text-align: center;
+}
+
+.columnValue {
+  color: var(--color-ink-900);
+  font-family: var(--font-display);
+  font-size: var(--text-xl);
+  font-weight: var(--weight-heavy);
+  font-variant-numeric: tabular-nums;
+}
+
+.columnTrack {
+  display: flex;
+  align-items: flex-end;
+  width: 100%;
+  max-width: 64px;
+  margin-top: 6px;
+  border-bottom: 2px solid var(--color-gray-200);
+}
+
+.columnTrack > span {
+  display: block;
+  width: 100%;
+  border-radius: 8px 8px 0 0;
+  transform-origin: bottom center;
+  animation: mix-rise 560ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes mix-rise {
+  from {
+    transform: scaleY(0);
+  }
+}
+
+.columnLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 8px;
+  color: var(--color-ink-900);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-bold);
+  word-break: keep-all;
+}
+
+/* 도넛 + 옆 범례 */
+.donutRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 18px 32px;
+}
+
+.donut {
+  position: relative;
+  display: grid;
+  flex: none;
+  width: 168px;
+  height: 168px;
+  place-items: center;
+}
+
+.donut svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.donutTrack,
+.donutPart {
+  fill: none;
+  stroke-width: 4.5;
+}
+
+.donutTrack {
+  stroke: var(--color-gray-100);
+}
+
+.donutPart {
+  animation: mix-sweep 640ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes mix-sweep {
+  from {
+    stroke-dasharray: 0 100;
+  }
+}
+
+.donutCenter {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin: 0;
+  line-height: 1.1;
+}
+
+.donutCenter strong {
+  color: var(--color-ink-900);
+  font-family: var(--font-display);
+  font-size: 30px;
+  font-weight: var(--weight-heavy);
+}
+
+.donutCenter span {
+  margin-top: 4px;
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+}
+
+.donutRow .legend {
+  display: grid;
+  flex: 0 1 380px;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 10px 10px;
+}
+
+.donutRow .legend li {
+  display: contents;
+}
+
+.legendName {
+  color: var(--color-ink-900);
+  font-weight: var(--weight-bold);
+}
+
+.donutRow .legend strong {
+  text-align: right;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .columnTrack > span,
+  .donutPart {
+    animation: none;
+  }
+}
