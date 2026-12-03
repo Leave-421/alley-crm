@@ -2,6 +2,7 @@ package com.alleycrm.notification;
 
 import com.alleycrm.common.error.ApiException;
 import com.alleycrm.common.error.ErrorCode;
+import com.alleycrm.config.AfterCommitDedupe;
 import com.alleycrm.customer.CustomerService;
 import java.time.Clock;
 import java.time.Instant;
@@ -12,6 +13,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Service;
@@ -160,14 +162,25 @@ public class NotificationService {
         return out.toArray();
     }
 
-    /** 저장하고, 커밋 뒤 실시간 전달(C15 OwnerNotificationStream)이 받도록 이벤트를 내보낸다 */
+    /**
+     * 저장하고, 커밋 뒤 실시간 전달(C15 OwnerNotificationStream)이 받도록 이벤트를 내보낸다.
+     * 재시도하는 커밋 뒤 작업 안이면 중복 방지 키를 함께 남기고, 같은 키로 이미 저장된 알림이면 건너뛴다(#467).
+     */
     private void insert(String recipientType, long recipientId, String type, Map<String, Object> payload) {
         Map<String, Object> body = payload == null ? Map.of() : payload;
         LocalDateTime createdAt = now();
-        jdbc.update("""
-                INSERT INTO notification (recipient_type, recipient_id, type, payload, created_at)
-                VALUES (?, ?, ?, ?, ?)
-                """, recipientType, recipientId, type, json.writeValueAsString(body), createdAt);
+        String dedupeKey = AfterCommitDedupe.currentKey().orElse(null);
+        try {
+            jdbc.update("""
+                    INSERT INTO notification (recipient_type, recipient_id, type, payload, created_at, dedupe_key)
+                    VALUES (?, ?, ?, ?, ?, ?)
+                    """, recipientType, recipientId, type, json.writeValueAsString(body), createdAt, dedupeKey);
+        } catch (DuplicateKeyException e) {
+            // 같은 작업 · 같은 이벤트로 이미 저장했다(재시도). 이 문장만 실패하고 트랜잭션은 계속 쓸 수 있다.
+            // 바뀐 행 수로 판단하지 않는다: MySQL 드라이버 기본값은 ON DUPLICATE KEY UPDATE에서도 찾은 행 수(1)를 돌려준다
+            if (dedupeKey == null) throw e;
+            return;
+        }
         long id = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class); // 같은 트랜잭션 · 같은 연결
         events.publishEvent(new NotificationStoredEvent(recipientType, recipientId,
                 new Notification(id, type, body, null, createdAt.toInstant(ZoneOffset.UTC))));
