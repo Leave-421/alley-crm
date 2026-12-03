@@ -2,29 +2,43 @@ package com.alleycrm.seed;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.alleycrm.TestcontainersConfiguration;
+import com.alleycrm.BackendApplication;
+import java.sql.DriverManager;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.ApplicationContext;
-import org.springframework.context.annotation.Import;
-import org.springframework.test.context.ActiveProfiles;
+import org.springframework.boot.CommandLineRunner;
+import org.springframework.boot.SpringApplication;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.mysql.MySQLContainer;
+import org.testcontainers.utility.DockerImageName;
 
-/**
- * seed 프로필을 확인 값 없이 켜면 dry-run으로 검사만 하고 정상 기동한다(Testcontainers, Docker 필요).
- * 실제 초기화 · 적재 통합 테스트는 D1(#12) 스키마가 머지된 뒤 더한다.
- */
-@SpringBootTest(properties = "seed.close-after-run=false")
-@ActiveProfiles("seed")
-@Import(TestcontainersConfiguration.class)
+@Testcontainers
 class SeedRunnerDryRunTest {
 
-    @Autowired
-    ApplicationContext context;
+    @Container
+    static final MySQLContainer MYSQL = new MySQLContainer(DockerImageName.parse("mysql:8.4.13"));
 
     @Test
-    void 확인_값이_없으면_dry_run으로_끝나_컨텍스트가_뜬다() {
-        // 실행기가 예외를 던졌다면 컨텍스트가 뜨지 않아 이 테스트에 오지 못한다.
-        assertThat(context.getBeansOfType(SeedRunner.class)).hasSize(1);
+    void dry_run은_시드를_적재하거나_일반_Runner를_실행하지_않고_종료한다() throws Exception {
+        AtomicBoolean runnerCalled = new AtomicBoolean();
+        SpringApplication app = new SpringApplication(BackendApplication.class);
+        app.addInitializers(context -> context.getBeanFactory().registerSingleton(
+                "dryRunProbe", (CommandLineRunner) args -> runnerCalled.set(true)));
+
+        try (var context = app.run("--spring.profiles.active=seed", "--seed.confirm=",
+                "--spring.datasource.url=" + MYSQL.getJdbcUrl(),
+                "--spring.datasource.username=" + MYSQL.getUsername(),
+                "--spring.datasource.password=" + MYSQL.getPassword())) {
+            assertThat(context.isActive()).isFalse();
+        }
+        assertThat(runnerCalled).isFalse();
+
+        try (var connection = DriverManager.getConnection(MYSQL.getJdbcUrl(), MYSQL.getUsername(), MYSQL.getPassword());
+                var statement = connection.createStatement();
+                var rows = statement.executeQuery("SELECT COUNT(*) FROM region")) {
+            assertThat(rows.next()).isTrue();
+            assertThat(rows.getInt(1)).isZero();
+        }
     }
 }

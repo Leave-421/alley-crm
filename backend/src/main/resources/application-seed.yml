@@ -6,6 +6,10 @@
 server:
   port: 0
 
+app:
+  scheduler:
+    enabled: false  # 시드 실행 중 자동 취소 · 만료 등 주기 작업이 데이터를 바꾸지 않게 한다.
+
 seed:
   confirm: ""
   close-after-run: true
