@@ -30,8 +30,8 @@ const NOTIFICATIONS = {
   ],
   owner: [
     { id: 'n-o1', type: 'delay_reported', payload: { reservationId: 'r-301', startAt: at(30), expectedArrivalAt: at(40) }, readAt: null, createdAt: minutesAgo(1) },
-    { id: 'n-o2', type: 'change_requested', payload: { reservationId: 'r-302' }, readAt: null, createdAt: minutesAgo(50) },
-    { id: 'n-o3', type: 'reservation_requested', payload: { reservationId: 'r-303' }, readAt: minutesAgo(30), createdAt: minutesAgo(120) },
+    { id: 'n-o2', type: 'reservation_changed', payload: { reservationId: 'r-302' }, readAt: null, createdAt: minutesAgo(50) },
+    { id: 'n-o3', type: 'reservation_booked', payload: { reservationId: 'r-303' }, readAt: minutesAgo(30), createdAt: minutesAgo(120) },
     { id: 'n-o4', type: 'reservation_canceled', payload: { reservationId: 'r-295' }, readAt: minutesAgo(60 * 20), createdAt: minutesAgo(60 * 26) },
   ],
   association: [],

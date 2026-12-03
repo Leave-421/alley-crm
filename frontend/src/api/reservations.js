@@ -6,7 +6,7 @@ import { api } from '@/api/client.js';
 export const RESERVATION_STATUS_LABELS = Object.freeze({ requested: '신청', confirmed: '확정', visited: '방문 완료', canceled: '취소' });
 
 /** 취소 사유 enum(CONTRACTS.md 「3」 reservation.cancelReason) */
-export const CANCEL_REASON_LABELS = Object.freeze({ customer_canceled: '내가 취소', store_rejected: '가게 거절', auto_canceled: '자동 취소' });
+export const CANCEL_REASON_LABELS = Object.freeze({ customer_canceled: '내가 취소', store_rejected: '가게 측 취소', auto_canceled: '자동 취소' });
 
 /**
  * 회원의 내 예약(D13). 묶음 목록 — 다음 코스 예약은 기준 예약과 한 묶음(courseRootId), 따로 한 예약은 혼자 한 묶음.

@@ -62,7 +62,7 @@ function validate(draft) {
 }
 
 /**
- * O-03 예약 운영 설정 입력(FR-RSV-05 · 06 · 08). 저장하면 그 뒤 신청부터 적용된다(계약 D5).
+ * O-03 예약 운영 설정 입력(FR-RSV-05 · 06 · 08). 저장하면 그 뒤 예약부터 적용된다(계약 D5).
  */
 export default function ReservationSettingsForm({ settings, onSaved }) {
   const id = useId();

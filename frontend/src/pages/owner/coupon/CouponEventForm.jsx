@@ -68,7 +68,7 @@ export default function CouponEventForm({ benefitTypes, onCreated, onOutdated })
         </h2>
         <dl className={styles.facts}>
           <Fact label="혜택">{describeBenefit(preview)}</Fact>
-          <Fact label="쿠폰 기간">다운로드 후 {preview.validDays}일 안에 예약 신청</Fact>
+          <Fact label="쿠폰 기간">다운로드 후 {preview.validDays}일 안에 예약</Fact>
           <Fact label="조건">{preview.conditions ?? '없음'}</Fact>
           <Fact label="총수량">{preview.totalQuantity.toLocaleString('ko-KR')}장</Fact>
         </dl>
@@ -179,7 +179,7 @@ export default function CouponEventForm({ benefitTypes, onCreated, onOutdated })
       <NumberField
         id={`${id}-validDays`}
         label={`쿠폰 기간(일, ${COUPON_LIMITS.validDaysMin} ~ ${COUPON_LIMITS.validDaysMax})`}
-        hint="손님이 쿠폰을 받은 뒤 이 기간 안에 예약을 신청하면 혜택이 적용돼요."
+        hint="손님이 쿠폰을 받은 뒤 이 기간 안에 예약하면 혜택이 적용돼요."
         value={form.validDays}
         error={errors.validDays}
         min={COUPON_LIMITS.validDaysMin}

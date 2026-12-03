@@ -12,13 +12,16 @@ const LONG_DATE = new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', mon
 const DATE_TIME = new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 const REGION_LATE_REFUND_RATE = 0.5; // 가게 비율이 비어 있으면 권역 설정값(CONTRACTS.md 「설정값」 late_cancel_refund_rate)
 
-/** 진행 단계(목업): 신청 → 확정 → 방문 처리, 쿠폰 사용 확인은 방문 처리와 따로(FR-RSV-02 · 09, FR-CPN-08) */
+/**
+ * 진행 단계: 예약(바로 확정) → 방문 처리, 쿠폰 사용 확인은 방문 처리와 따로(FR-RSV-02 · 03 · 09, FR-CPN-08).
+ * D28(#460): 새 예약은 서버 검증 뒤 바로 확정돼 승인 단계가 없다.
+ */
 function progressSteps(reservation) {
   const { status } = reservation;
   const confirmedOrLater = status === 'confirmed' || status === 'visited';
   return [
-    { key: 'requested', title: '신청', done: true, sub: `${DATE_TIME.format(new Date(reservation.requestedAt))} · 손님이 공유 동의 후 신청` },
-    { key: 'confirmed', title: '확정', done: confirmedOrLater, sub: confirmedOrLater ? '예약 확정' : '예약 시각까지 승인하지 않으면 자동 거절돼요' },
+    { key: 'requested', title: '예약', done: true, sub: `${DATE_TIME.format(new Date(reservation.requestedAt))} · 손님이 공유 동의 후 예약` },
+    { key: 'confirmed', title: '확정', done: confirmedOrLater, sub: '서버가 자리 · 조건을 확인하고 바로 확정' },
     {
       key: 'visited',
       title: '방문 처리',
@@ -38,8 +41,9 @@ function progressSteps(reservation) {
 
 /**
  * 사장님 예약 상세(O-13, A27 · FR-RSV-02 · 04 · 06 · 08 · 10, FR-CPN-07 · 08, FR-CUS-05). 확정 목업 OwnerReserveDetail:
- * 예약 요약(시각 · 가린 이름 · 상태 · 날짜 · 인원 · 회원 여부 · 추천 경유 · 쿠폰 · 지연), 예약 정보(번호 · 신청 시각 · 요청 사항 · 예약금 · 쿠폰),
- * 진행 상태, 취소 · 환불 기준(가게 설정 비율). 보낸 가게 이름은 응답에도 화면에도 없다. 처리(승인 · 방문 처리 등)는 O-01에서 한다.
+ * 예약 요약(시각 · 가린 이름 · 상태 · 날짜 · 인원 · 회원 여부 · 추천 경유 · 쿠폰 · 지연), 예약 정보(번호 · 예약한 시각 · 요청 사항 · 예약금 · 쿠폰),
+ * 진행 상태, 취소 · 환불 기준(가게 설정 비율), 가게 측 취소의 사유(cancelNote, D28). 보낸 가게 이름은 응답에도 화면에도 없다.
+ * 처리(방문 처리 · 사장님 취소 · 쿠폰 사용 확인)는 O-01 카드에서 한다.
  * 손님 등급(FR-CUS-04)은 계약 응답에 아직 없어 넣지 않았다(D4 '손님 등급은 아직 없다').
  */
 export default function OwnerReservationDetailPage() {
@@ -77,11 +81,10 @@ export default function OwnerReservationDetailPage() {
 
   const reservation = loaded.reservation;
   const { status } = reservation;
-  const isChangeRequest = status === 'requested' && (reservation.pendingStartAt != null || reservation.pendingPartySize != null);
   const delayMinutes = reservation.expectedArrivalAt ? Math.max(0, Math.round((Date.parse(reservation.expectedArrivalAt) - Date.parse(reservation.startAt)) / 60_000)) : null;
   const perPerson = reservation.partySize > 0 ? Math.round(reservation.depositAmount / reservation.partySize) : 0;
   const lateRate = settings?.lateCancelRefundRate ?? REGION_LATE_REFUND_RATE;
-  const statusText = status === 'canceled' ? `취소${CANCEL_REASON_LABELS[reservation.cancelReason] ? ` · ${CANCEL_REASON_LABELS[reservation.cancelReason]}` : ''}` : isChangeRequest ? '변경 요청' : (RESERVATION_STATUS_LABELS[status] ?? status);
+  const statusText = status === 'canceled' ? `취소${CANCEL_REASON_LABELS[reservation.cancelReason] ? ` · ${CANCEL_REASON_LABELS[reservation.cancelReason]}` : ''}` : (RESERVATION_STATUS_LABELS[status] ?? status);
 
   return (
     <main className={styles.page}>
@@ -104,12 +107,6 @@ export default function OwnerReservationDetailPage() {
             </span>
           )}
         </div>
-        {isChangeRequest && (
-          <p className={styles.note}>
-            변경 요청 · 원래 {formatTime(reservation.startAt)} {reservation.partySize}명 → 바꾼 {LONG_DATE.format(new Date(reservation.pendingStartAt ?? reservation.startAt))}{' '}
-            {formatTime(reservation.pendingStartAt ?? reservation.startAt)} {reservation.pendingPartySize ?? reservation.partySize}명
-          </p>
-        )}
       </section>
 
       <section className={`${styles.card} ${styles.rows}`} aria-label="예약 정보">
@@ -118,7 +115,7 @@ export default function OwnerReservationDetailPage() {
           <b className={styles.num}>{reservation.reservationNo}</b>
         </div>
         <div className={styles.row}>
-          <span className={styles.muted}>신청 시각</span>
+          <span className={styles.muted}>예약한 시각</span>
           <b className={styles.num}>{DATE_TIME.format(new Date(reservation.requestedAt))}</b>
         </div>
         <div className={styles.row}>
@@ -147,6 +144,8 @@ export default function OwnerReservationDetailPage() {
           <p className={styles.stepCanceled}>
             {statusText}. 취소된 예약은 방문 처리 · 쿠폰 사용 확인을 하지 않아요.
           </p>
+          {/* 사장님이 확정 예약을 취소할 때 적은 사유(D28 #460). 손님 알림에도 같은 사유가 간다 */}
+          {reservation.cancelNote && <p className={styles.cap}>취소 사유: {reservation.cancelNote}</p>}
         </section>
       ) : (
         <ol className={`${styles.card} ${styles.steps}`}>
@@ -180,12 +179,16 @@ export default function OwnerReservationDetailPage() {
           <span className={styles.muted}>방문 처리 · 취소 없이 다음 날</span>
           <b>자동 취소 · 환불 없음</b>
         </div>
+        <div className={styles.row}>
+          <span className={styles.muted}>사장님 취소(예약 시각 전 · 사유 필수)</span>
+          <b>예약금 100% 환불</b>
+        </div>
       </section>
 
       <div className={styles.notice}>보낸 가게 이름은 예약 · 방문 처리 화면에 보이지 않아요. 추천으로 온 손님인지만 표시돼요.</div>
 
       <Link to={`/owner?date=${toDateKey(reservation.startAt)}`} className={`${buttonStyles.button} ${buttonStyles.primary} ${buttonStyles.block} ${styles.action}`}>
-        {status === 'requested' ? '오늘 예약에서 승인 · 거절하기' : status === 'confirmed' ? '오늘 예약에서 방문 처리하기' : '그날 예약 보기'}
+        {status === 'confirmed' ? '그날 예약에서 방문 처리 · 취소하기' : '그날 예약 보기'}
       </Link>
     </main>
   );

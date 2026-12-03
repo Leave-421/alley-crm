@@ -50,7 +50,7 @@ export default function CouponEventSummary({ event, onStopped, onOutdated }) {
 
       <dl className={styles.facts}>
         <Fact label="혜택">{describeBenefit(event)}</Fact>
-        <Fact label="쿠폰 기간">다운로드 후 {event.validDays}일 안에 예약 신청</Fact>
+        <Fact label="쿠폰 기간">다운로드 후 {event.validDays}일 안에 예약</Fact>
         <Fact label="조건">{event.conditions ?? '없음'}</Fact>
         <Fact label="총수량">
           {event.totalQuantity.toLocaleString('ko-KR')}장 · 발급 {event.issuedCount.toLocaleString('ko-KR')}장 · 남음{' '}

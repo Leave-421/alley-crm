@@ -45,15 +45,27 @@ function customerText(type, payload, stores) {
         to: '/reservations',
       };
     }
-    case 'reservation_canceled':
-      // 방문했는데 처리되지 않았다면 내 예약(G-04)의 그 예약에서 미처리 신고를 할 수 있다(C24) — 다음에 할 일을 알려 준다
+    case 'reservation_canceled': {
+      const focusTo = payload?.reservationId ? `/reservations?focus=${encodeURIComponent(payload.reservationId)}` : '/reservations';
+      // 가게 측 취소(store_rejected: 사장님 확정 취소 · 휴업 중 자동 취소)는 payload에 cancelNote · nextCourseReservationIds가 온다
+      // (CONTRACTS_API 「reservation_canceled」, D28 #460). 미방문 자동 취소는 reservationId만 온다.
+      const storeSide = payload != null && ('cancelNote' in payload || Array.isArray(payload.nextCourseReservationIds));
+      if (storeSide) {
+        const note = typeof payload.cancelNote === 'string' && payload.cancelNote.trim() ? payload.cancelNote.trim() : null;
+        const kept = payload.nextCourseReservationIds?.length ?? 0;
+        // 가게 측 취소는 예약금 100% 환불이고 방문 신고 대상이 아니다 — 사장님이 적은 사유를 먼저 보여 준다
+        const caption = `${note ? `취소 사유: ${note}. ` : ''}예약금을 냈다면 모두 돌려드렸어요.${kept > 0 ? ` 이 예약에 이어 잡은 다음 코스 예약 ${kept}건은 그대로예요.` : ''}`;
+        return { badge: '취소', title: '가게 사정으로 예약이 취소됐어요.', caption, guestCaption: caption, to: focusTo };
+      }
+      // 미방문 자동 취소: 방문했는데 처리되지 않았다면 내 예약(G-04)의 그 예약에서 미처리 신고를 할 수 있다(C24) — 다음에 할 일을 알려 준다
       return {
         badge: '취소',
         title: '예약이 자동으로 취소됐어요.',
         caption: '방문 처리가 되지 않은 예약이에요. 방문했다면 내 예약에서 신고할 수 있어요.',
         guestCaption: '방문 처리가 되지 않은 예약이에요.', // 비회원은 신고할 수 없다(회원만, FR-STL-08)
-        to: payload?.reservationId ? `/reservations?focus=${encodeURIComponent(payload.reservationId)}` : '/reservations',
+        to: focusTo,
       };
+    }
     case 'reminder':
       // 리마인드 → G-07 늦을 것 같아요(화면 명세 G-11 이동)
       return {
@@ -98,7 +110,14 @@ function customerText(type, payload, stores) {
 
 /** 사장님 알림 — O-10 */
 function ownerText(type, payload) {
+  // D28(#460): 새 예약 · 변경은 바로 확정된 뒤 알림이 온다. 누르면 그 예약 상세(O-13)로
+  const detail = payload?.reservationId ? `/owner/reservations/${encodeURIComponent(payload.reservationId)}` : '/owner';
   switch (type) {
+    case 'reservation_booked':
+      return { badge: '새 예약', title: '새 예약이 들어왔어요(바로 확정).', to: detail };
+    case 'reservation_changed':
+      return { badge: '예약 변경', title: '손님이 예약을 바꿨어요(바로 반영).', to: detail };
+    // D28 전에 쌓인 옛 알림
     case 'reservation_requested':
       return { badge: '새 예약', title: '새 예약이 들어왔어요.', to: '/owner' };
     case 'change_requested':

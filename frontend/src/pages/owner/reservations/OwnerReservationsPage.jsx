@@ -10,10 +10,10 @@ import { addDays, formatDayLabel, formatTime, isDateKey, toDateKey } from './res
 import styles from './OwnerReservations.module.css';
 import Chevron from '@/components/Chevron/Chevron.jsx';
 
-/** 실시간 알림 종류별 안내(C15 RESERVATION_RELOAD_TYPES) */
+/** 실시간 알림 종류별 안내(C15 RESERVATION_RELOAD_TYPES). D28(#460)부터 새 예약 · 변경은 바로 확정된 뒤 알림이 온다 */
 const REALTIME_NOTICES = {
-  reservation_requested: '새 예약이 들어왔어요. 목록을 새로 불러왔어요.',
-  change_requested: '예약 변경이 들어왔어요. 목록을 새로 불러왔어요.',
+  reservation_booked: '새 예약이 들어왔어요(바로 확정). 목록을 새로 불러왔어요.',
+  reservation_changed: '손님이 예약을 바꿨어요. 목록을 새로 불러왔어요.',
   reservation_canceled: '예약이 취소됐어요. 목록을 새로 불러왔어요.',
   delay_reported: '손님이 늦는다고 알려 왔어요. 목록을 새로 불러왔어요.',
 };
@@ -27,8 +27,6 @@ const STREAM_LABELS = {
 };
 
 const AUTO_RULES = '확정 예약은 예약일 다음 날까지 방문 처리나 취소가 없으면 자동 취소돼요(환불 없음).';
-/** 즉시 확정(D28) 전에 들어온 신청이 남아 있을 때만 보인다 */
-const WAITING_RULE = '남은 신청은 예약 시각까지 승인하지 않으면 자동 거절돼요(예약금 100% 환불).';
 
 /**
  * 서버 기준 '지금'. 시연 도구가 켜진 서버는 시각을 앞당길 수 있어서(D18) 서버 시각을 먼저 묻고,
@@ -52,9 +50,10 @@ function useServerNow() {
 }
 
 /**
- * O-01 예약 관리(B6): 날짜별 예약 목록과 상태(신청 · 확정 · 방문 · 취소 + 사유), '추천으로 왔어요' 여부.
- * 기준: 07-screens O-01, FR-RSV-02 · 04, FR-CUS-05, CONTRACTS_API.md 「사장님 예약 (D3 · D4)」.
- * 신청 예약의 승인 · 거절(B7, FR-RSV-03)은 카드에 있다. 방문 처리 · 쿠폰 사용 확인은 B8, 실시간 반영 · 지연 표시는 B9에서 더한다.
+ * O-01 예약 관리(B6): 날짜별 예약 목록과 상태(확정 · 방문 · 취소 + 사유), '추천으로 왔어요' 여부.
+ * 기준: 07-screens O-01, FR-RSV-02 · 03 · 04, FR-CUS-05, CONTRACTS_API.md 「사장님 예약 (D3 · D4)」.
+ * D28(#460): 새 예약 · 변경은 바로 확정돼 승인 · 거절이 없다. 카드에서 방문 처리 · 쿠폰 사용 확인(B8)과,
+ * 예약 시각 전 확정 예약의 사장님 취소(사유 필수, 가게 측 취소)를 한다. 실시간 반영 · 지연 표시는 B9.
  */
 export default function OwnerReservationsPage() {
   const nowMs = useServerNow();
@@ -86,7 +85,7 @@ export default function OwnerReservationsPage() {
 
   const [notice, setNotice] = useState(null);
 
-  // 새 예약 · 변경 요청 · 취소 · 지연 입력을 새로 고침 없이 받는다(B9, FR-NTF-01 · NFR-05, C15 SSE).
+  // 새 예약 · 변경 완료 · 취소 · 지연 입력을 새로 고침 없이 받는다(B9, FR-NTF-01 · NFR-05, C15 SSE).
   // 알림이 오면 보고 있는 날짜의 목록을 다시 불러온다(계약 C15 '예약 목록을 다시 불러오면 된다').
   const streamStatus = useOwnerNotificationStream((notification) => {
     if (!RESERVATION_RELOAD_TYPES.includes(notification.type)) return;
@@ -114,20 +113,20 @@ export default function OwnerReservationsPage() {
   }
 
   /**
-   * 승인 · 거절(B7) · 방문 처리(B8) 결과를 목록에 반영한다. 응답 Reservation에는 손님 이름 · 회원 여부가 없어
-   * 상태 · 방문 · 쿠폰 · 소개 확정 칸만 바꾼다(거절이면 쿠폰은 적용 취소라 null, 쿠폰 사용 확인이면 쿠폰이 used). reservation 없이 부르면 안내만 한다.
+   * 사장님 취소(D28) · 방문 처리(B8) 결과를 목록에 반영한다. 응답 Reservation에는 손님 이름 · 회원 여부가 없어
+   * 상태 · 취소 사유 · 방문 · 쿠폰 · 소개 확정 칸만 바꾼다(취소면 쿠폰은 적용 취소라 null, 쿠폰 사용 확인이면 쿠폰이 used). reservation 없이 부르면 안내만 한다.
    */
   function handleDecided(reservation, message) {
     setNotice(message);
     if (!reservation) return;
-    const { id, status, cancelReason, visitAmount = null, visitedAt = null, coupon = null, referralConfirmed = false, referralFee = null } = reservation;
+    const { id, status, cancelReason, cancelNote = null, visitAmount = null, visitedAt = null, coupon = null, referralConfirmed = false, referralFee = null } = reservation;
     setResult((previous) => ({
       ...previous,
-      items: previous.items.map((item) => (item.id === id ? { ...item, status, cancelReason, visitAmount, visitedAt, coupon, referralConfirmed, referralFee } : item)),
+      items: previous.items.map((item) => (item.id === id ? { ...item, status, cancelReason, cancelNote, visitAmount, visitedAt, coupon, referralConfirmed, referralFee } : item)),
     }));
   }
 
-  /** 이미 처리됐거나(409 · 404) 자동 거절된 예약: 안내하고 서버 기준으로 다시 읽는다. */
+  /** 이미 처리됐거나(409 · 404) 자동 취소된 예약: 안내하고 서버 기준으로 다시 읽는다. */
   function handleOutdated(message) {
     setNotice(message);
     setReloadCount((count) => count + 1);
@@ -144,10 +143,8 @@ export default function OwnerReservationsPage() {
   const isToday = dateKey === todayKey;
   const items = state.status === 'ready' ? state.items : [];
   const active = items.filter((item) => item.status !== 'canceled');
-  const waiting = items.filter((item) => item.status === 'requested').length;
-  const changeRequests = items.filter((item) => item.status === 'requested' && (item.pendingStartAt != null || item.pendingPartySize != null)).length;
   const visited = items.filter((item) => item.status === 'visited').length;
-  const remaining = items.filter((item) => item.status === 'requested' || item.status === 'confirmed').length;
+  const remaining = items.filter((item) => item.status === 'confirmed').length;
 
   return (
     <main className={styles.page}>
@@ -173,7 +170,7 @@ export default function OwnerReservationsPage() {
 
       {state.status === 'ready' && (
         <p className={styles.summary}>
-          {isToday && `오늘 ${formatTime(nowMs)} 기준 · `}예약 {active.length}건{waiting > 0 && ` · 신청 대기 ${waiting}건`}{changeRequests > 0 && `(변경 요청 ${changeRequests}건)`}
+          {isToday && `오늘 ${formatTime(nowMs)} 기준 · `}예약 {active.length}건
         </p>
       )}
 
@@ -183,7 +180,6 @@ export default function OwnerReservationsPage() {
 
       <p className={styles.rules}>
         {AUTO_RULES}
-        {waiting > 0 && ` ${WAITING_RULE}`}
       </p>
 
       {/* O-01 → O-03 '예약 운영 설정'(B10) · O-12 '가게 정보'(B24)(07-screens O-01 이동) */}
@@ -233,7 +229,7 @@ export default function OwnerReservationsPage() {
           <ol className={styles.list} aria-label={`${formatDayLabel(dateKey)} 예약`}>
             {items.map((item) => (
               <li key={item.id} id={`reservation-${item.id}`} className={styles.anchorItem}>
-                <ReservationCard reservation={item} referralFeeRate={state.referralFeeRate} onDecided={handleDecided} onOutdated={handleOutdated} />
+                <ReservationCard reservation={item} referralFeeRate={state.referralFeeRate} nowMs={nowMs} onDecided={handleDecided} onOutdated={handleOutdated} />
               </li>
             ))}
           </ol>

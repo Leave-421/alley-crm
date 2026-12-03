@@ -194,7 +194,7 @@
   font-weight: var(--weight-semibold);
 }
 
-/* 신청 예약의 승인 · 거절(B7) */
+/* 카드 아래 처리 영역: 방문 처리(B8) · 사장님 취소(D28 #460) */
 .decision {
   display: flex;
   flex-direction: column;
