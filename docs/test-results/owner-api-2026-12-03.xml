@@ -1,0 +1,16 @@
+﻿<?xml version="1.0" encoding="UTF-8"?>
+<!--Actual local HTTP/MySQL Gradle result on latest origin/main, 2026-12-03 KST. Logs and hostname omitted. Source SHA256: F376E56DDA239B5624A516C470B5DE4ED9E212D02783B83E3937847AF855F9FD-->
+<testsuite name="com.alleycrm.config.OwnerApiRegressionTest" tests="11" skipped="0" failures="0" errors="0" timestamp="2026-12-03T11:07:05.022Z" time="36.516">
+  <properties />
+  <testcase name="F7_rejectedOwnerCanReapplyAndNonOwnersKeepTheirWallets()" classname="com.alleycrm.config.OwnerApiRegressionTest" time="1.897" />
+  <testcase name="[1] guest = false" classname="com.alleycrm.config.OwnerApiRegressionTest" time="0.697" />
+  <testcase name="[2] guest = true" classname="com.alleycrm.config.OwnerApiRegressionTest" time="0.518" />
+  <testcase name="F7_existingSessionReflectsApprovalAndFinalWithdrawalImmediately()" classname="com.alleycrm.config.OwnerApiRegressionTest" time="0.747" />
+  <testcase name="[1] joinStatus = &quot;approved&quot;" classname="com.alleycrm.config.OwnerApiRegressionTest" time="0.828" />
+  <testcase name="[2] joinStatus = &quot;withdraw_requested&quot;" classname="com.alleycrm.config.OwnerApiRegressionTest" time="0.729" />
+  <testcase name="[1] joinStatus = &quot;approved&quot;" classname="com.alleycrm.config.OwnerApiRegressionTest" time="0.49" />
+  <testcase name="[2] joinStatus = &quot;withdraw_requested&quot;" classname="com.alleycrm.config.OwnerApiRegressionTest" time="0.455" />
+  <testcase name="[1] joinStatus = &quot;requested&quot;" classname="com.alleycrm.config.OwnerApiRegressionTest" time="1.108" />
+  <testcase name="[2] joinStatus = &quot;rejected&quot;" classname="com.alleycrm.config.OwnerApiRegressionTest" time="1.001" />
+  <testcase name="[3] joinStatus = &quot;withdrawn&quot;" classname="com.alleycrm.config.OwnerApiRegressionTest" time="0.825" />
+</testsuite>
