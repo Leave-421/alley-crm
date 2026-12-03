@@ -2,11 +2,11 @@ package com.alleycrm.wallet;
 
 import com.alleycrm.common.error.ApiException;
 import com.alleycrm.common.error.ErrorCode;
+import com.alleycrm.common.time.ServiceTime;
+import com.alleycrm.common.tx.TxToken;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDateTime;
-import java.time.ZoneOffset;
-import com.alleycrm.common.tx.TxToken;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -111,10 +111,10 @@ public class FundBudgetService {
         if (already != null && already > 0) {
             throw new IllegalStateException("이미 예산을 잡은 행사: " + eventId);
         }
-        long budget = (long) ((Number) e.get("total_quantity")).intValue() * perCoupon(e);
+        long budget = num(e, "total_quantity") * perCoupon(e);
         jdbc.update("UPDATE association_coupon_event SET reserved_budget = ? WHERE id = ?", budget, eventId);
         if (budget > 0) {
-            wallets.post(WalletOwner.fund(((Number) e.get("region_id")).longValue()), WalletTxType.FUND_BUDGET_RESERVED,
+            wallets.post(WalletOwner.fund(num(e, "region_id")), WalletTxType.FUND_BUDGET_RESERVED,
                     -budget, null, eventId);
         }
         return budget;
@@ -129,7 +129,7 @@ public class FundBudgetService {
                 SELECT region_id, benefit_type, discount_amount, max_discount_amount, budget_released_at
                 FROM association_coupon_event WHERE id = ? FOR UPDATE
                 """, eventId);
-        return new LockedCouponEvent(eventId, ((Number) e.get("region_id")).longValue(),
+        return new LockedCouponEvent(eventId, num(e, "region_id"),
                 e.get("budget_released_at") != null, perCoupon(e), TxToken.current());
     }
 
@@ -153,7 +153,7 @@ public class FundBudgetService {
      * @return 예산을 돌려준 행사 수
      */
     public int releaseDue() {
-        LocalDateTime now = LocalDateTime.ofInstant(Instant.now(clock), ZoneOffset.UTC);
+        LocalDateTime now = ServiceTime.utc(Instant.now(clock));
         List<Long> ids = jdbc.queryForList("""
                 SELECT id FROM association_coupon_event
                 WHERE valid_end_at <= ? AND budget_released_at IS NULL ORDER BY id
@@ -224,15 +224,13 @@ public class FundBudgetService {
             return 0;
         }
         Map<String, Object> c = rows.get(0);
-        long actual = c.get("discount_applied") == null ? 0 : ((Number) c.get("discount_applied")).longValue();
-        long counted = c.get("budget_counted_amount") == null ? 0 : ((Number) c.get("budget_counted_amount")).longValue();
+        long actual = longOrZero(c, "discount_applied");
+        long counted = longOrZero(c, "budget_counted_amount");
         long delta = counted - actual;
         if (delta != 0) {
-            wallets.post(WalletOwner.fund(((Number) c.get("region_id")).longValue()),
-                    delta > 0 ? WalletTxType.FUND_BUDGET_RELEASED : WalletTxType.FUND_BUDGET_RESERVED,
-                    delta, reservationId, ((Number) c.get("event_id")).longValue());
+            postBudgetDelta(num(c, "region_id"), delta, reservationId, num(c, "event_id"));
         }
-        jdbc.update("UPDATE coupon SET budget_counted_amount = ? WHERE id = ?", actual, ((Number) c.get("id")).longValue());
+        jdbc.update("UPDATE coupon SET budget_counted_amount = ? WHERE id = ?", actual, num(c, "id"));
         return delta;
     }
 
@@ -254,13 +252,13 @@ public class FundBudgetService {
                 """, reservationId);
         long returned = 0;
         for (Map<String, Object> c : rows) {
-            long counted = ((Number) c.get("budget_counted_amount")).longValue();
+            long counted = num(c, "budget_counted_amount");
             if (counted > 0) {
-                wallets.post(WalletOwner.fund(((Number) c.get("region_id")).longValue()), WalletTxType.FUND_BUDGET_RELEASED,
-                        counted, reservationId, ((Number) c.get("event_id")).longValue());
+                wallets.post(WalletOwner.fund(num(c, "region_id")), WalletTxType.FUND_BUDGET_RELEASED,
+                        counted, reservationId, num(c, "event_id"));
                 returned += counted;
             }
-            jdbc.update("UPDATE coupon SET budget_counted_amount = NULL WHERE id = ?", ((Number) c.get("id")).longValue());
+            jdbc.update("UPDATE coupon SET budget_counted_amount = NULL WHERE id = ?", num(c, "id"));
         }
         return returned;
     }
@@ -290,12 +288,17 @@ public class FundBudgetService {
         long delta = (counted == null ? 0 : counted) - (long) discountAfter;
         Long txId = null;
         if (delta != 0) {
-            txId = wallets.postTx(WalletOwner.fund(event.regionId()),
-                    delta > 0 ? WalletTxType.FUND_BUDGET_RELEASED : WalletTxType.FUND_BUDGET_RESERVED,
-                    delta, reservationId, event.eventId());
+            txId = postBudgetDelta(event.regionId(), delta, reservationId, event.eventId());
         }
         jdbc.update("UPDATE coupon SET budget_counted_amount = ? WHERE id = ?", discountAfter, couponId);
         return txId;
+    }
+
+    /** 기금 예산 증감 기록: +면 돌려줌(released), −면 다시 잡음(reserved). 거래 id를 돌려준다 */
+    private long postBudgetDelta(long regionId, long delta, long reservationId, long eventId) {
+        return wallets.postTx(WalletOwner.fund(regionId),
+                delta > 0 ? WalletTxType.FUND_BUDGET_RELEASED : WalletTxType.FUND_BUDGET_RESERVED,
+                delta, reservationId, eventId);
     }
 
     /** 한 장 최대 할인액: 정액은 할인 금액, 정률은 최대 할인액(상인회 쿠폰은 필수) */
@@ -305,5 +308,14 @@ public class FundBudgetService {
             throw new ApiException(ErrorCode.INVALID);
         }
         return ((Number) v).longValue();
+    }
+
+    private static long num(Map<String, Object> row, String column) {
+        return ((Number) row.get(column)).longValue();
+    }
+
+    private static long longOrZero(Map<String, Object> row, String column) {
+        Object v = row.get(column);
+        return v == null ? 0 : ((Number) v).longValue();
     }
 }

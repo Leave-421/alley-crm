@@ -2,11 +2,11 @@ package com.alleycrm.reservation;
 
 import com.alleycrm.common.error.ApiException;
 import com.alleycrm.common.error.ErrorCode;
+import com.alleycrm.common.time.ServiceTime;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
-import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import org.springframework.context.ApplicationEventPublisher;
@@ -49,13 +49,13 @@ public class DelayService {
             throw new ApiException(ErrorCode.NOT_FOUND);
         }
         Map<String, Object> r = rows.get(0);
-        Instant start = ((LocalDateTime) r.get("start_at")).toInstant(ZoneOffset.UTC);
+        Instant start = ServiceTime.instant((LocalDateTime) r.get("start_at"));
         Instant now = Instant.now(clock);
         if (!ReservationStatus.CONFIRMED.equals(r.get("status")) || now.isAfter(start.plus(Duration.ofMinutes(MAX_DELAY_MINUTES)))) {
             throw new ApiException(ErrorCode.CONFLICT);
         }
         Instant eta = start.plus(Duration.ofMinutes(delayMinutes));
-        jdbc.update("UPDATE reservation SET delay_eta = ? WHERE id = ?", LocalDateTime.ofInstant(eta, ZoneOffset.UTC), reservationId);
+        jdbc.update("UPDATE reservation SET delay_eta = ? WHERE id = ?", ServiceTime.utc(eta), reservationId);
         events.publishEvent(new DelayReportedEvent(reservationId, ((Number) r.get("store_id")).longValue(), customerId, start, eta));
         return eta;
     }

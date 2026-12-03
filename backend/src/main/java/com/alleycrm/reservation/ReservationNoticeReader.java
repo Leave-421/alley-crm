@@ -1,8 +1,7 @@
 package com.alleycrm.reservation;
 
+import com.alleycrm.common.time.ServiceTime;
 import java.time.Instant;
-import java.time.LocalDateTime;
-import java.time.ZoneOffset;
 import java.util.List;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -38,14 +37,10 @@ public class ReservationNoticeReader {
         return jdbc.query("""
                 SELECT id, customer_id FROM reservation WHERE status = ? AND start_at > ? AND start_at <= ? ORDER BY start_at, id
                 """, (rs, i) -> new Upcoming(rs.getLong("id"), rs.getLong("customer_id")),
-                ReservationStatus.CONFIRMED, utc(from), utc(to));
+                ReservationStatus.CONFIRMED, ServiceTime.utc(from), ServiceTime.utc(to));
     }
 
     public record Upcoming(long reservationId, long customerId) {
     }
 
-    /** DB 시각은 UTC 벽시계(hibernate.jdbc.time_zone=UTC) */
-    private static LocalDateTime utc(Instant t) {
-        return LocalDateTime.ofInstant(t, ZoneOffset.UTC);
-    }
 }

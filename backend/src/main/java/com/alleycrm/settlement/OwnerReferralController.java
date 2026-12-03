@@ -8,6 +8,7 @@ import com.alleycrm.reservation.owner.NameMask;
 import com.alleycrm.reservation.owner.OwnerStoreResolver;
 import com.alleycrm.setting.SettingKey;
 import com.alleycrm.setting.SettingService;
+import com.alleycrm.reservation.StoreRegion;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -44,7 +45,7 @@ class OwnerReferralController {
     Map<String, Object> fees(@RequestParam String month, Authentication auth) {
         String m = month(month);
         long storeId = owners.storeIdOf(auth);
-        long regionId = jdbc.queryForObject("SELECT region_id FROM store WHERE id = ?", Long.class, storeId);
+        long regionId = StoreRegion.of(jdbc, storeId);
         List<FeeItem> items = jdbc.query("""
                 SELECT f.reservation_id, r.reservation_no, c.name, r.visited_at, f.visit_amount, f.coupon_discount,
                        f.fee_base, f.fee_rate, f.fee_amount, f.coupon_cost,

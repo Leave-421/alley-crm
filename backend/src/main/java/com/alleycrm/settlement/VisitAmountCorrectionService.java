@@ -19,6 +19,7 @@ import com.alleycrm.reservation.SettlementMonth;
 import com.alleycrm.coupon.dto.AssociationDiscountCorrection;
 import com.alleycrm.coupon.service.LockedAssociationCoupon;
 import com.alleycrm.wallet.FundBudgetService;
+import com.alleycrm.reservation.StoreRegion;
 import java.util.Optional;
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -115,7 +116,7 @@ public class VisitAmountCorrectionService {
         }
 
         // 확정된 달은 바꾸지 않는다(11-29 결정 5): 차액이 들어갈 달과 신고가 속한 달(귀속 월) 모두
-        long regionId = jdbc.queryForObject("SELECT region_id FROM store WHERE id = ?", Long.class, storeId);
+        long regionId = StoreRegion.of(jdbc, storeId);
         locks.requireOpen(regionId, month, reservationMonth);
 
         Long txId = difference == 0 ? null : moveDifference(regionId, storeId, reservationId, difference);
