@@ -2,11 +2,11 @@ package com.alleycrm.reservation.request;
 
 import com.alleycrm.common.error.ApiException;
 import com.alleycrm.common.error.ErrorCode;
+import com.alleycrm.common.time.ServiceTime;
 import com.alleycrm.reservation.ReservationStatus;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -68,7 +68,7 @@ class CourseLinkStep implements ReservationRequestStep {
         }
         Map<String, Object> base = rows.get(0);
         long baseStoreId = ((Number) base.get("store_id")).longValue();
-        Instant baseStart = ((LocalDateTime) base.get("start_at")).toInstant(ZoneOffset.UTC);
+        Instant baseStart = ServiceTime.instant((LocalDateTime) base.get("start_at"));
         if (ReservationStatus.CANCELED.equals(base.get("status"))) {
             throw new ApiException(ErrorCode.CONFLICT);
         }

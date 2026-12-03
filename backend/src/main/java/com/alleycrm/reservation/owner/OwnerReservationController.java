@@ -15,6 +15,7 @@ import com.alleycrm.reservation.ReservationResponse;
 import com.alleycrm.reservation.ReservationStateService;
 import com.alleycrm.setting.SettingKey;
 import com.alleycrm.setting.SettingService;
+import com.alleycrm.reservation.StoreRegion;
 import java.math.BigDecimal;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -151,7 +152,7 @@ class OwnerReservationController {
 
     /** 소개 수수료율(설정값, NFR-04). 화면의 수수료 미리보기용 */
     private BigDecimal referralFeeRate(long storeId) {
-        Long regionId = jdbc.queryForObject("SELECT region_id FROM store WHERE id = ?", Long.class, storeId);
+        long regionId = StoreRegion.of(jdbc, storeId);
         return settings.getDecimal(regionId, SettingKey.REFERRAL_FEE_RATE);
     }
 

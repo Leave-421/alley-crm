@@ -3,14 +3,13 @@ package com.alleycrm.settlement;
 import static com.alleycrm.common.time.ServiceTime.instant;
 
 import com.alleycrm.common.error.ApiException;
-import com.alleycrm.reservation.SettlementMonth;
 import com.alleycrm.common.error.ErrorCode;
 import com.alleycrm.common.time.ServiceTime;
+import com.alleycrm.reservation.SettlementMonth;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.YearMonth;
-import java.time.ZoneOffset;
 import java.time.format.DateTimeParseException;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -92,7 +91,7 @@ class AssociationSettlementController {
         if (!graceOver(m) || unprocessedReports(regionId, m) > 0) {
             throw new ApiException(ErrorCode.CONFLICT);
         }
-        LocalDateTime now = LocalDateTime.ofInstant(Instant.now(clock), ZoneOffset.UTC);
+        LocalDateTime now = ServiceTime.utc(Instant.now(clock));
         // 같은 달을 동시에 확정해도 uk_settlement_month가 한 행만 남긴다
         int inserted = jdbc.update("""
                 INSERT IGNORE INTO settlement (region_id, month, status, confirmed_at) VALUES (?, ?, 'confirmed', ?)

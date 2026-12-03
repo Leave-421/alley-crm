@@ -10,10 +10,10 @@ import com.alleycrm.setting.SettingService;
 import com.alleycrm.wallet.WalletOwner;
 import com.alleycrm.wallet.WalletService;
 import com.alleycrm.wallet.WalletTxType;
+import com.alleycrm.reservation.StoreRegion;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDateTime;
-import java.time.ZoneOffset;
 import java.util.Optional;
 import org.springframework.context.event.EventListener;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -55,7 +55,7 @@ class ReferralFeeListener {
         if (already != null && already > 0) {
             return; // 건당 한 번(FR-STL-01 #8)
         }
-        long regionId = jdbc.queryForObject("SELECT region_id FROM store WHERE id = ?", Long.class, e.storeId());
+        long regionId = StoreRegion.of(jdbc, e.storeId());
         BigDecimal rate = settings.getDecimal(regionId, SettingKey.REFERRAL_FEE_RATE);
 
         Optional<VisitCouponDiscount> coupon = couponVisit.discountFor(e.reservationId(), e.visitAmount());
@@ -71,7 +71,7 @@ class ReferralFeeListener {
                                           fee_base, fee_rate, fee_amount, coupon_cost, settlement_month, created_at)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """, e.reservationId(), e.storeId(), e.senderStoreId(), e.visitAmount(), discount,
-                base, rate, fee, couponCost, month, LocalDateTime.ofInstant(e.visitedAt(), ZoneOffset.UTC));
+                base, rate, fee, couponCost, month, ServiceTime.utc(e.visitedAt()));
         if (fee > 0) {
             wallets.transfer(WalletOwner.store(e.storeId()), WalletTxType.REFERRAL_FEE_CHARGED,
                     WalletOwner.fund(regionId), WalletTxType.FUND_DEPOSITED, fee, e.reservationId());

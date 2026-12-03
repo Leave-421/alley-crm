@@ -207,9 +207,7 @@ public class ReservationStateService {
      */
     @Transactional
     public Reservation visit(long storeId, long reservationId, Integer visitAmount) {
-        if (visitAmount == null || visitAmount < 0 || visitAmount > MAX_VISIT_AMOUNT) {
-            throw new ApiException(ErrorCode.INVALID);
-        }
+        requireValidVisitAmount(visitAmount);
         Reservation r = lockOwn(storeId, reservationId);
         requireStatus(r, ReservationStatus.CONFIRMED);
         // 잠금 순서 쿠폰 → 행사 → 지갑(D27). 할인 기록(E) 뒤, 행사 예산을 이미 돌려줬으면 센 금액과의 차이를 맞춘다
@@ -217,8 +215,7 @@ public class ReservationStateService {
         Instant now = now();
         r.visit(visitAmount, now);
         publish(r, ReservationStatus.CONFIRMED, false);
-        events.publishEvent(new VisitProcessedEvent(r.getId(), r.getStoreId(), r.getCustomerId(), visitAmount, now,
-                r.getCourseProposalId(), r.getSenderStoreId(), now));
+        publishVisitProcessed(r, visitAmount, now, now);
         fundBudgets.syncCountedDiscount(r.getId());
         return r;
     }
@@ -230,11 +227,9 @@ public class ReservationStateService {
      */
     @Transactional
     public Reservation lateVisit(long storeId, long reservationId, Integer visitAmount) {
-        if (visitAmount == null || visitAmount < 0 || visitAmount > MAX_VISIT_AMOUNT) {
-            throw new ApiException(ErrorCode.INVALID);
-        }
+        requireValidVisitAmount(visitAmount);
         // 잠금 순서 권역 → 예약(신고 접수 · 정산 확정 · 대리 처리와 같은 순서). 가게의 권역은 바뀌지 않으므로 먼저 읽는다
-        long regionId = jdbc.queryForObject("SELECT region_id FROM store WHERE id = ?", Long.class, storeId);
+        long regionId = StoreRegion.of(jdbc, storeId);
         settlementLocks.lockRegion(regionId);
         Reservation r = lockOwn(storeId, reservationId);
         requireStatus(r, ReservationStatus.CANCELED);
@@ -248,11 +243,22 @@ public class ReservationStateService {
         Instant now = now();
         r.lateVisit(visitAmount, now);
         publish(r, ReservationStatus.CANCELED, false);
-        events.publishEvent(new VisitProcessedEvent(r.getId(), r.getStoreId(), r.getCustomerId(), visitAmount, now,
-                r.getCourseProposalId(), r.getSenderStoreId(), r.getStartAt()));
+        publishVisitProcessed(r, visitAmount, now, r.getStartAt());
         // 쿠폰 복원 · 할인 기록(E, 같은 트랜잭션 리스너) 뒤: 이미 반환된 상인회 행사 예산이면 실제 할인액만큼 다시 잡는다
         fundBudgets.syncCountedDiscount(r.getId());
         return r;
+    }
+
+    private static void requireValidVisitAmount(Integer visitAmount) {
+        if (visitAmount == null || visitAmount < 0 || visitAmount > MAX_VISIT_AMOUNT) {
+            throw new ApiException(ErrorCode.INVALID);
+        }
+    }
+
+    /** 마지막 인자는 정산 달을 정하는 기준 시각: 방문 처리는 지금, 늦은 방문 처리는 원래 예약 시각 */
+    private void publishVisitProcessed(Reservation r, int visitAmount, Instant now, Instant settledAt) {
+        events.publishEvent(new VisitProcessedEvent(r.getId(), r.getStoreId(), r.getCustomerId(), visitAmount, now,
+                r.getCourseProposalId(), r.getSenderStoreId(), settledAt));
     }
 
     /** 자동 작업의 한 건 = 한 트랜잭션. 실패한 건은 로그만 남기고 넘어간다(다음 회차에 다시 대상이 된다) */

@@ -1,12 +1,12 @@
 package com.alleycrm.reservation.request;
 
+import static com.alleycrm.common.time.ServiceTime.instant;
 import static com.alleycrm.common.time.ServiceTime.utc;
 
 import com.alleycrm.reservation.ReservationStatus;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
-import java.time.ZoneOffset;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -85,7 +85,7 @@ public class StoreSlotReader {
                 WHERE store_id = ? AND start_at >= ? AND start_at < ? AND status = ?
                 GROUP BY start_at
                 """, rs -> {
-            counts.put(rs.getObject("start_at", LocalDateTime.class).toInstant(ZoneOffset.UTC), rs.getInt("n"));
+            counts.put(instant(rs.getObject("start_at", LocalDateTime.class)), rs.getInt("n"));
         }, storeId, utc(from), utc(to), ReservationStatus.CONFIRMED);
         return counts;
     }

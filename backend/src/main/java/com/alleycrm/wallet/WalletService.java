@@ -2,12 +2,12 @@ package com.alleycrm.wallet;
 
 import com.alleycrm.common.error.ApiException;
 import com.alleycrm.common.error.ErrorCode;
+import com.alleycrm.common.time.ServiceTime;
+import java.sql.PreparedStatement;
+import java.sql.Statement;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDateTime;
-import java.time.ZoneOffset;
-import java.sql.PreparedStatement;
-import java.sql.Statement;
 import java.util.List;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.support.GeneratedKeyHolder;
@@ -129,7 +129,7 @@ public class WalletService {
                 rs.getString("type"),
                 rs.getLong("amount"),
                 (Long) rs.getObject("reservation_id", Long.class),
-                rs.getObject("created_at", LocalDateTime.class).toInstant(ZoneOffset.UTC),
+                ServiceTime.instant(rs.getObject("created_at", LocalDateTime.class)),
                 (Long) rs.getObject("store_id", Long.class),
                 rs.getString("store_name")),
                 owner.type(), owner.id(), size, (long) page * size);
@@ -154,7 +154,7 @@ public class WalletService {
 
     /** DB 시각은 UTC 벽시계. 시연 시계(D18)를 따르도록 서버 시계로 넣는다 */
     private LocalDateTime now() {
-        return LocalDateTime.ofInstant(Instant.now(clock), ZoneOffset.UTC);
+        return ServiceTime.utc(Instant.now(clock));
     }
 
     /** storeId · storeName: 공동 기금 거래에서 예약에 묶인 것만(수수료 · 수수료 차액을 낸 가게, A-07). 그 밖에는 null */
