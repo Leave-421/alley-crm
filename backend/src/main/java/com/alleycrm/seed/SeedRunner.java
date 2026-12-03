@@ -10,12 +10,12 @@ import java.util.stream.Collectors;
 import javax.sql.DataSource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.boot.ApplicationArguments;
-import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.SpringApplication;
-import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.boot.context.event.ApplicationStartedEvent;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.annotation.Profile;
+import org.springframework.context.event.EventListener;
 import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
 
@@ -47,7 +47,7 @@ import org.springframework.stereotype.Component;
 @Component
 @Profile("seed")
 @EnableConfigurationProperties(SeedProperties.class)
-class SeedRunner implements ApplicationRunner {
+class SeedRunner {
 
     private static final Logger log = LoggerFactory.getLogger(SeedRunner.class);
 
@@ -66,11 +66,11 @@ class SeedRunner implements ApplicationRunner {
         this.context = context;
     }
 
-    @Override
-    public void run(ApplicationArguments args) {
+    @EventListener(ApplicationStartedEvent.class)
+    void run() {
         seed();
         if (properties.closeAfterRun()) {
-            // 시드만 하고 끝나는 실행이라 웹 컨텍스트를 닫는다. 실패하면 예외로 앱이 뜨지 않고 0이 아닌 코드로 끝난다.
+            // Flyway 적용 뒤, 일반 Runner를 호출하기 전에 닫아 시드 전용 실행에서 예약 전환 등이 돌지 않게 한다.
             SpringApplication.exit(context);
         }
     }
