@@ -74,13 +74,13 @@ public class CouponLimitRepository {
     }
 
     /**
-     * {@link #findVisibleStore}의 잠그는 읽기(가게 행 공유 잠금). 다운로드 트랜잭션 맨 앞에서 불러, 커밋까지 가게의 가입 · 영업
+     * {@link #findVisibleStore}의 잠그는 읽기(가게 행 잠금. 배포 DB TiDB는 FOR SHARE를 지원하지 않아 FOR UPDATE를 쓴다). 다운로드 트랜잭션 맨 앞에서 불러, 커밋까지 가게의 가입 · 영업
      * 상태가 바뀌지 않게 한다. 탈퇴 신청 · 최종 탈퇴(미사용 쿠폰 적용 취소) · 휴업은 가게 행을 바꾸므로 이 다운로드가 끝날 때까지
      * 기다리고, 그 뒤의 적용 취소가 방금 발급한 쿠폰까지 본다. 반대로 그쪽이 먼저 바꾸고 있으면 이 읽기가 커밋을 기다려 바뀐
-     * 상태를 본다. 쿠폰 저장(외래 키 확인)이 어차피 같은 가게 행에 공유 잠금을 잡으므로, 잠금 종류는 같고 잡는 시점만 앞당긴다.
+     * 상태를 본다. 배타 잠금이라 같은 가게 다운로드끼리도 한 줄로 서지만, 예약 신청도 가게 행을 먼저 잠그므로 잠금 순서는 같다.
      */
     public Optional<TargetStore> findVisibleStoreForShare(long storeId) {
-        return jdbc.query(VISIBLE_STORE + " FOR SHARE", TARGET_STORE, storeId).stream().findFirst();
+        return jdbc.query(VISIBLE_STORE + " FOR UPDATE", TARGET_STORE, storeId).stream().findFirst();
     }
 
     /**
@@ -98,7 +98,7 @@ public class CouponLimitRepository {
      */
     public List<PastDownload> findPastDownloadsLocked(long customerId, long couponPolicyId, Instant since) {
         LocalDateTime sinceUtc = utc(since);
-        return jdbc.query(PAST_DOWNLOADS + " FOR SHARE", PAST_DOWNLOAD, customerId, couponPolicyId, sinceUtc, sinceUtc);
+        return jdbc.query(PAST_DOWNLOADS + " FOR UPDATE", PAST_DOWNLOAD, customerId, couponPolicyId, sinceUtc, sinceUtc);
     }
 
     /** DB의 DATETIME 칸은 UTC 시각 그대로다(JdbcTemplate은 시간대를 바꾸지 않는다). */
