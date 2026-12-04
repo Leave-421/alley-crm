@@ -27,7 +27,7 @@ const UNCONFIRMED_RESERVATION = {
 };
 
 /** 서버 실패 코드 → 화면 문구(CONTRACTS_API 「POST /reservations」) */
-function submitErrorMessage(error) {
+function submitErrorMessage(error, isCourse) {
   switch (error instanceof ApiError ? error.code : null) {
     case 'slot_unavailable':
       return '그 시간은 방금 다 찼거나 예약을 받을 수 없게 됐어요. 다른 시간을 골라 주세요.';
@@ -38,8 +38,11 @@ function submitErrorMessage(error) {
     case 'not_found':
       return '가게나 기준 예약을 찾을 수 없어요.';
     case 'conflict':
-      // 다음 코스: 기준 예약 취소 · 거절, 같은 날 기준 시각과 같거나 이름, 같은 가게 / 쓸 수 없는 쿠폰(D12 · 3.5)
-      return '이 예약은 신청할 수 없어요. 기준 가게 예약이 취소됐거나, 같은 날 기준 예약보다 이른 시간이거나, 쿠폰을 쓸 수 없어요.';
+      // 같은 가게 · 같은 시각에 이미 내 예약이 있음(중복 신청 막기, 12-01)은 일반 · 다음 코스 모두에 있다.
+      // 다음 코스는 거기에 기준 예약 취소 · 거절, 같은 날 기준 시각과 같거나 이름, 같은 가게(D12 · 3.5)가 더해진다. 서버가 어느 쪽인지는 알려 주지 않는다.
+      return isCourse
+        ? '이 예약은 신청할 수 없어요. 같은 가게 · 같은 시간에 이미 예약이 있거나, 기준 가게 예약이 취소됐거나, 같은 날 기준 예약보다 이른 시간이거나, 쿠폰을 쓸 수 없어요.'
+        : '같은 가게 · 같은 시간에 이미 예약이 있어요. 다른 시간을 고르거나 내 예약에서 확인해 주세요. 쿠폰을 골랐다면 쓸 수 없는 쿠폰일 수도 있어요.';
     case 'invalid':
       return '입력한 내용을 확인해 주세요.';
     default:
@@ -480,7 +483,7 @@ export function ReserveFlow({ store, alley, course = null, initialStartAt = null
 
           {submitFailure && (
             <div className={styles.error} role="alert">
-              {submitFailure.notice?.message ?? submitErrorMessage(submitFailure.error)}
+              {submitFailure.notice?.message ?? submitErrorMessage(submitFailure.error, Boolean(course))}
               {submitFailure.notice && (
                 <Link to={submitFailure.notice.to} className={styles.errorLink}>
                   내 예약 보기
