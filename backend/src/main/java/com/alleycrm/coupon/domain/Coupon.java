@@ -104,6 +104,21 @@ public class Coupon {
     }
 
     /**
+     * 취소된 예약에서 되돌리지 않는 쿠폰을 기존 정책대로 둔다(E32, 계약 8-2 ⑥): '예약에 적용됨'이면 '적용 취소'로 바꾸고 연결은 유지한다.
+     * 이미 '적용 취소'면 그대로다. 늦은 방문 복원({@code restoreForLateVisit})이 이 연결을 쓴다.
+     */
+    public void keepCanceledApplication(long reservationId) {
+        if (this.reservationId == null || this.reservationId != reservationId) {
+            throw new IllegalStateException("이 예약에 이어진 쿠폰이 아니다: coupon " + id + ", reservation " + reservationId);
+        }
+        if (status == CouponStatus.APPLIED) {
+            this.status = CouponStatus.APPLY_CANCELED;
+        } else if (status != CouponStatus.APPLY_CANCELED) {
+            throw new IllegalStateException("예약에 적용됐거나 적용 취소된 쿠폰만 다룬다: " + status);
+        }
+    }
+
+    /**
      * 다운로드(FR-CPN-03 · 05 · 10). 만료 시각 = 다운로드 시각 + 행사의 쿠폰 기간 × 24시간.
      * 추천 출처(기준 가게 · 노출)는 남기지 않는다(E23 #361).
      */

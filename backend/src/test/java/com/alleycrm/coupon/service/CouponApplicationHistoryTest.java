@@ -328,6 +328,88 @@ class CouponApplicationHistoryTest {
         }
     }
 
+    @Test
+    void 기한이_지난_쿠폰은_취소_리스너_전의_적용됨이어도_적용_취소로_두고_연결과_이력을_유지한다() {
+        Instant expiresAt = Instant.parse("2026-11-27T05:00:00Z");
+        long expired = canceledWithCoupon(expiresAt, "customer_canceled", "applied"); // 상태 변경 이벤트 전에 불린 경우
+        long valid = canceledWithCoupon(expiresAt, "customer_canceled", "applied");
+
+        assertThat(at(expiresAt).releaseForReuse(expired).outcome()).isEqualTo(Outcome.EXPIRED);
+        assertThat(at(expiresAt.minus(1, ChronoUnit.MICROS)).releaseForReuse(valid).outcome()).isEqualTo(Outcome.RELEASED);
+
+        long kept = couponOf(expired);
+        assertThat(statusOf(kept)).isEqualTo("apply_canceled");
+        assertThat(applications.historyOf(kept)).singleElement().satisfies(a -> {
+            assertThat(a.isReleased()).isFalse();
+            assertThat(a.getReleaseReason()).isNull();
+        });
+        assertThat(couponOf(valid)).isNull();
+    }
+
+    // ---- 다시 쓰면 안 되는 쿠폰(기존 정책, 잘못 불려도 되돌리지 않음) ----
+
+    @Test
+    void 일반_미방문_자동_취소는_해제를_불러도_연결을_유지해_늦은_방문_복원을_지킨다() {
+        long coupon = storeCoupon(NOW_UTC.minusDays(1), "downloaded", null);
+        long reservation = reservationRow("confirmed", NOW_UTC);
+        applyService.checkForRequest(customer, coupon, store, NOW);
+        applyService.applyToReservation(customer, coupon, reservation);
+        jdbc.update("UPDATE reservation SET status = 'canceled', cancel_reason = 'auto_canceled', canceled_at = ? WHERE id = ?",
+                NOW_UTC, reservation);
+        // 상태 변경 이벤트(적용 취소) 전에 불려도 적용 취소로 둔다
+        assertThat(applications.releaseForReuse(reservation).outcome()).isEqualTo(Outcome.KEPT_FOR_LATE_VISIT);
+        assertThat(statusOf(coupon)).isEqualTo("apply_canceled");
+        assertThat(applications.releaseForReuse(reservation).outcome()).isEqualTo(Outcome.KEPT_FOR_LATE_VISIT);
+        assertThat(linkOf(coupon)).isEqualTo(reservation);
+        assertThat(applications.historyOf(coupon)).singleElement().satisfies(a -> assertThat(a.isReleased()).isFalse());
+
+        // 자동 취소와 늦은 방문은 실제로는 다른 트랜잭션이다: 늦은 방문의 일괄 복원이 이미 읽어 둔 엔티티를 고치지 않으므로 비운다
+        entityManager.flush();
+        entityManager.clear();
+        reservationStates.lateVisit(store, reservation, 30_000);
+
+        assertThat(statusOf(coupon)).isEqualTo("applied");
+        assertThat(linkOf(coupon)).isEqualTo(reservation);
+        assertThat(jdbc.queryForObject("SELECT discount_applied FROM coupon WHERE id = ?", Integer.class, coupon)).isEqualTo(3000);
+    }
+
+    @Test
+    void 휴업_중_자동_취소는_가게_측_취소라_해제_대상이고_휴업_가게도_막지_않는다() {
+        jdbc.update("UPDATE store SET business_status = 'paused', business_status_changed_at = ? WHERE id = ?",
+                NOW_UTC.minusDays(2), store);
+        long reservation = canceledWithCoupon(NOW.plus(3, ChronoUnit.DAYS), "store_rejected", "apply_canceled");
+        long coupon = couponOf(reservation);
+
+        assertThat(applications.releaseForReuse(reservation).outcome()).isEqualTo(Outcome.RELEASED);
+
+        assertThat(statusOf(coupon)).isEqualTo("downloaded");
+        assertThat(linkOf(coupon)).isNull();
+    }
+
+    @Test
+    void 운영_중단이나_최종_탈퇴한_가게의_가게_쿠폰은_되돌리지_않고_상인회_쿠폰은_되돌린다() {
+        long closedCase = canceledWithCoupon(NOW.plus(3, ChronoUnit.DAYS), "customer_canceled", "apply_canceled");
+        long withdrawnCase = canceledWithCoupon(NOW.plus(3, ChronoUnit.DAYS), "store_rejected", "applied");
+        long event = associationEvent("2026-12-05 00:00:00");
+        long associationReservation = reservationRow("canceled", NOW_UTC.minusDays(1));
+        jdbc.update("UPDATE reservation SET cancel_reason = 'customer_canceled' WHERE id = ?", associationReservation);
+        long associationCoupon = associationCoupon(event, "apply_canceled", associationReservation, "2026-12-05 00:00:00");
+
+        jdbc.update("UPDATE store SET business_status = 'closed' WHERE id = ?", store);
+        assertThat(applications.releaseForReuse(closedCase).outcome()).isEqualTo(Outcome.STORE_NOT_OPERATING);
+        assertThat(applications.releaseForReuse(associationReservation).outcome()).isEqualTo(Outcome.RELEASED);
+        jdbc.update("UPDATE store SET business_status = 'open', join_status = 'withdrawn' WHERE id = ?", store);
+        assertThat(applications.releaseForReuse(withdrawnCase).outcome()).isEqualTo(Outcome.STORE_NOT_OPERATING);
+
+        for (long r : new long[] {closedCase, withdrawnCase}) {
+            long c = couponOf(r);
+            assertThat(statusOf(c)).isEqualTo("apply_canceled");
+            assertThat(applications.historyOf(c)).singleElement().satisfies(a -> assertThat(a.isReleased()).isFalse());
+        }
+        assertThat(statusOf(associationCoupon)).isEqualTo("downloaded");
+        assertThat(linkOf(associationCoupon)).isNull();
+    }
+
     // ---- 기금 반환 보정 순서 ----
 
     @Test
@@ -436,11 +518,17 @@ class CouponApplicationHistoryTest {
 
     /** 취소된 예약과 그 예약에서 적용 취소된 가게 쿠폰(이력 있음). 예약 id를 돌려준다. */
     private long canceledWithCoupon(Instant expiresAt) {
+        return canceledWithCoupon(expiresAt, null, "apply_canceled");
+    }
+
+    /** 그 사유로 취소된 예약과 그 예약에 이어진 가게 쿠폰(그 상태, 이력 있음). 예약 id를 돌려준다. */
+    private long canceledWithCoupon(Instant expiresAt, String cancelReason, String couponStatus) {
         long reservation = reservationRow("canceled", NOW_UTC.minusDays(1));
+        jdbc.update("UPDATE reservation SET cancel_reason = ? WHERE id = ?", cancelReason, reservation);
         LocalDateTime exp = LocalDateTime.ofInstant(expiresAt, ZoneOffset.UTC);
         long coupon = insert("INSERT INTO coupon (customer_id, coupon_policy_id, target_store_id, downloaded_at, expires_at, "
                 + "status, reservation_id) VALUES (" + customer + ", " + policy + ", " + store + ", '" + exp.minusDays(7)
-                + "', '" + exp + "', 'apply_canceled', " + reservation + ")");
+                + "', '" + exp + "', '" + couponStatus + "', " + reservation + ")");
         jdbc.update("INSERT INTO coupon_application (coupon_id, reservation_id, applied_at) VALUES (?, ?, ?)",
                 coupon, reservation, NOW_UTC.minusDays(1));
         return reservation;

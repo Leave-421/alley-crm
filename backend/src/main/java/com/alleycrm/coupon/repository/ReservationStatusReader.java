@@ -29,13 +29,17 @@ public class ReservationStatusReader {
     }
 
     /**
-     * 예약 행을 잠그고(`FOR UPDATE`) 상태를 읽는다(E32 쿠폰 연결 해제, 잠금 순서 예약 → 쿠폰). 예약은 쓰지 않는다.
+     * 예약 행을 잠그고(`FOR UPDATE`) 상태 · 취소 사유를 읽는다(E32 쿠폰 연결 해제, 잠금 순서 예약 → 쿠폰). 예약은 쓰지 않는다.
      * 취소 흐름(D)이 이미 같은 트랜잭션에서 잠갔으면 다시 기다리지 않는다.
      */
-    public Optional<String> lockStatus(long reservationId) {
-        List<String> rows = jdbc.queryForList(
-                "SELECT status FROM reservation WHERE id = ? FOR UPDATE", String.class, reservationId);
+    public Optional<LockedReservation> lockStatus(long reservationId) {
+        List<LockedReservation> rows = jdbc.query("SELECT status, cancel_reason FROM reservation WHERE id = ? FOR UPDATE",
+                (rs, i) -> new LockedReservation(rs.getString("status"), rs.getString("cancel_reason")), reservationId);
         return rows.stream().findFirst();
+    }
+
+    /** 잠근 예약의 상태(`reservation.status`)와 취소 사유(`cancel_reason`, 취소가 아니면 null). */
+    public record LockedReservation(String status, String cancelReason) {
     }
 
     /** 예약 신청 시각(UTC). 쿠폰 적용 시각의 근거다(적용은 신청과 같은 트랜잭션, CONTRACTS_API 3.4 「처음 적용」). */

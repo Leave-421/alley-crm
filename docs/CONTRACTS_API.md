@@ -2286,12 +2286,17 @@ DB가 막지 않는 것(유형별 필수 칸, 확정 뒤 변경 금지, 중단�
 - **해제**: `CouponApplicationService.releaseForReuse(reservationId)` (`Propagation.MANDATORY`, 부르는 쪽 트랜잭션 안에서만)
   1. 예약 행을 잠그고(`FOR UPDATE`) `canceled`인지 확인한다. 아니면 `IllegalStateException`(전체 롤백).
   2. 이 예약에 `applied` · `apply_canceled`로 이어진 쿠폰을 잠근다. 없으면(쿠폰 없음 · 이미 풀림 · 다른 예약에 다시 적용됨 · `used`) 아무것도 바꾸지 않고 `NOT_LINKED`. 그래서 같은 취소를 다시 불러도 새 예약의 연결을 풀지 않는다.
-  3. 지금 시각(서버 시계)이 `expiresAt`보다 앞이 아니면 연결 · 상태를 그대로 두고 `EXPIRED`(기존 정책: 적용 취소, 연결 유지).
+  3. 되돌리지 않는 경우: 쿠폰을 `apply_canceled`로 두고(`applied`였으면 바꾼다) 연결 · 이력은 그대로 둔다(해제 시각 없음).
+     - 예약의 `cancelReason`이 `auto_canceled`(일반 미방문) → `KEPT_FOR_LATE_VISIT`. 늦은 방문 처리가 이 연결을 쓴다. 휴업 · 운영 중단 중 자동 취소는 `store_rejected`로 남아 여기에 걸리지 않는다.
+     - 가게 쿠폰의 대상 가게가 운영 중단(`businessStatus = closed`) · 최종 탈퇴(`withdrawn`) → `STORE_NOT_OPERATING`(그 가게의 미사용 쿠폰은 적용 취소, 3.6). 휴업(`paused`)은 막지 않는다. 상인회 쿠폰은 이 확인을 하지 않는다.
+     - 지금 시각(서버 시계)이 `expiresAt`보다 앞이 아니면 → `EXPIRED`.
   4. 상인회 쿠폰인데 행사 예산을 이미 돌려줬고 `budget_counted_amount`가 남아 있으면 `IllegalStateException`: 기금 반환 보정(`FundBudgetService.returnCountedOnCancel`)이 `coupon.reservation_id`로 쿠폰을 찾으므로 보정을 먼저 해야 한다.
   5. 이력을 보존하고(없던 연결이면 이 시점에 신청 시각으로 만든다) `released_at` · `release_reason = restored`를 남긴 뒤, 쿠폰을 `downloaded` · `reservation_id = NULL`로 되돌린다 → `RELEASED`. 발급 · `downloadedAt` · `expiresAt` · 30일 제한은 그대로다.
+  - 정합성: 이력의 `released_at` · `release_reason`은 연결을 실제로 푼 경우(`RELEASED`)에만 있다. 해제된 이력의 쿠폰은 그 예약에 이어져 있지 않다.
+  - 어떤 취소를 복원할지(사유 · 재사용 가능 여부)는 부르는 쪽(E28)이 정한다. 3번은 잘못 불려도 기존 정책상 다시 쓰면 안 되는 쿠폰을 되돌리지 않기 위한 마지막 확인이다.
 - 잠금 순서: 예약 → 쿠폰 → (상인회 행사) → 이력. 이력 행은 쿠폰 잠금 안에서만 읽고 쓰며, 쓰기 전 확인은 잠금 읽기로 한다.
 - 호출 위치(D30 · E28과 맞출 것): 취소 공통 순서(예약 잠금 → 쿠폰 · 행사 잠금 → 취소 → 상태 변경 이벤트 → `returnCountedOnCancel`)가 끝난 **뒤** 같은 트랜잭션. 상태 변경 이벤트 리스너 안에서 먼저 부르면 기금 반환 보정이 쿠폰을 놓친다(4번이 막는다).
-- 늦은 방문 처리 대상(`auto_canceled`)은 해제하지 않는다. 연결이 풀리면 3.6 「늦은 방문 처리」가 쿠폰을 되돌릴 수 없다.
+- 늦은 방문 처리 대상(일반 미방문 `auto_canceled`)은 부르지 않는다. 불려도 3번이 연결을 유지한다(연결이 풀리면 3.6 「늦은 방문 처리」가 쿠폰을 되돌릴 수 없다).
 
 #### 정책에 따라 정한 것 (3.5)
 
