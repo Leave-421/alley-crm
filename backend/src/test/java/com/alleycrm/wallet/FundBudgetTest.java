@@ -164,8 +164,8 @@ class FundBudgetTest {
         budgets.releaseDue(); // 50,000 − 5,000(최대 할인액으로 셈) = 45,000 반환 → 95,000
 
         jdbc.update("UPDATE coupon SET discount_applied = 2000 WHERE id = ?", c); // 방문: 실제 2,000 깎음
-        assertThat(inTx(() -> budgets.syncCountedDiscount(r))).isEqualTo(3000);
-        assertThat(inTx(() -> budgets.syncCountedDiscount(r))).isZero();
+        assertThat(inTx(() -> budgets.syncCountedDiscount(r, WalletService.FUND_SHORT))).isEqualTo(3000);
+        assertThat(inTx(() -> budgets.syncCountedDiscount(r, WalletService.FUND_SHORT))).isZero();
 
         assertThat(wallets.balance(fund)).isEqualTo(98_000);
         assertThat(counted(c)).isEqualTo(2000);
@@ -182,7 +182,7 @@ class FundBudgetTest {
         budgets.releaseDue(); // 하나도 안 씀 → 50,000 반환 → 100,000
 
         jdbc.update("UPDATE coupon SET status = 'applied', discount_applied = 4000 WHERE id = ?", c); // 늦은 방문 복원
-        assertThat(inTx(() -> budgets.syncCountedDiscount(r))).isEqualTo(-4000);
+        assertThat(inTx(() -> budgets.syncCountedDiscount(r, WalletService.FUND_SHORT))).isEqualTo(-4000);
 
         assertThat(wallets.balance(fund)).isEqualTo(96_000);
     }
@@ -195,7 +195,7 @@ class FundBudgetTest {
         long r = reservation();
         coupon(member(), event, "applied", 2000, r);
 
-        assertThat(inTx(() -> budgets.syncCountedDiscount(r))).isZero();
+        assertThat(inTx(() -> budgets.syncCountedDiscount(r, WalletService.FUND_SHORT))).isZero();
         assertThat(wallets.balance(fund)).isEqualTo(50_000);
     }
 
@@ -215,7 +215,7 @@ class FundBudgetTest {
             jdbc.update("UPDATE coupon SET status = 'applied', discount_applied = 4000 WHERE id = ?", c);
             locked.countDown();
             sleep(800);
-            budgets.syncCountedDiscount(r); // 아직 반환 전 → 기금 그대로
+            budgets.syncCountedDiscount(r, WalletService.FUND_SHORT); // 아직 반환 전 → 기금 그대로
         }));
         assertThat(locked.await(5, TimeUnit.SECONDS)).isTrue();
         CompletableFuture<Integer> release = CompletableFuture.supplyAsync(budgets::releaseDue);

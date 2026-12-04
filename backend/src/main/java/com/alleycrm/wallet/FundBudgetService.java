@@ -207,13 +207,13 @@ public class FundBudgetService {
      *   <li>반환 때 세지 않은 쿠폰(늦은 방문으로 복원) → 실제 할인액만큼 기금에서 다시 잡는다</li>
      *   <li>반환 때 센 금액과 실제 할인액이 다르면(기록 전이라 최대 할인액으로 셌던 쿠폰의 방문) 차이만큼 돌려주거나 다시 잡는다</li>
      * </ul>
-     * 기금이 모자라면 {@code insufficient_balance} → 처리 전체가 되돌아간다. 센 금액을 실제 할인액으로 바꿔 두므로
+     * 기금이 모자라면 {@code insufficient_balance}(문구는 {@code shortMessage}, D31) → 처리 전체가 되돌아간다. 센 금액을 실제 할인액으로 바꿔 두므로
      * 두 번 불러도 한 번만 반영된다.
      *
      * @return 기금 증감(돌려줬으면 +, 다시 잡았으면 −, 없으면 0)
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public long syncCountedDiscount(long reservationId) {
+    public long syncCountedDiscount(long reservationId, String shortMessage) {
         List<Map<String, Object>> rows = jdbc.queryForList("""
                 SELECT c.id, c.discount_applied, c.budget_counted_amount, e.id AS event_id, e.region_id, e.budget_released_at
                 FROM coupon c JOIN association_coupon_event e ON e.id = c.association_event_id
@@ -228,7 +228,7 @@ public class FundBudgetService {
         long counted = longOrZero(c, "budget_counted_amount");
         long delta = counted - actual;
         if (delta != 0) {
-            postBudgetDelta(num(c, "region_id"), delta, reservationId, num(c, "event_id"), WalletService.FUND_SHORT_LATE_VISIT);
+            postBudgetDelta(num(c, "region_id"), delta, reservationId, num(c, "event_id"), shortMessage);
         }
         jdbc.update("UPDATE coupon SET budget_counted_amount = ? WHERE id = ?", actual, num(c, "id"));
         return delta;

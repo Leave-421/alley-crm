@@ -9,6 +9,7 @@ import com.alleycrm.reservation.request.StoreSlotReader;
 import com.alleycrm.reservation.request.StoreSnapshot;
 import com.alleycrm.settlement.SettlementLock;
 import com.alleycrm.wallet.FundBudgetService;
+import com.alleycrm.wallet.WalletService;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -182,7 +183,7 @@ public class ReservationStateService {
         r.visit(visitAmount, now);
         publish(r, ReservationStatus.CONFIRMED, false);
         publishVisitProcessed(r, visitAmount, now, now);
-        fundBudgets.syncCountedDiscount(r.getId());
+        fundBudgets.syncCountedDiscount(r.getId(), WalletService.FUND_SHORT);
         return r;
     }
 
@@ -211,7 +212,7 @@ public class ReservationStateService {
         publish(r, ReservationStatus.CANCELED, false);
         publishVisitProcessed(r, visitAmount, now, r.getStartAt());
         // 쿠폰 복원 · 할인 기록(E, 같은 트랜잭션 리스너) 뒤: 이미 반환된 상인회 행사 예산이면 실제 할인액만큼 다시 잡는다
-        fundBudgets.syncCountedDiscount(r.getId());
+        fundBudgets.syncCountedDiscount(r.getId(), WalletService.FUND_SHORT_LATE_VISIT);
         return r;
     }
 
