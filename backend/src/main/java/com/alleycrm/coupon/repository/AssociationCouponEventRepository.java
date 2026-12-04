@@ -3,7 +3,6 @@ package com.alleycrm.coupon.repository;
 import com.alleycrm.coupon.domain.AssociationCouponEvent;
 import java.time.Instant;
 import java.util.List;
-import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -14,8 +13,8 @@ public interface AssociationCouponEventRepository extends JpaRepository<Associat
     /** 그 권역 행사 전부, 최근에 만든 순. */
     List<AssociationCouponEvent> findByRegionIdOrderByIdDesc(Long regionId);
 
-    /** 권역 조건을 함께 건다. 다른 권역 행사는 찾지 못한다(IDOR). */
-    Optional<AssociationCouponEvent> findByIdAndRegionId(Long id, Long regionId);
+    /** 중단 UPDATE가 0행일 때 없는 행사·다른 권역(404)과 권역 내 중단 불가(409)를 구분한다. */
+    boolean existsByIdAndRegionId(Long id, Long regionId);
 
     /**
      * 상인회 쿠폰 한 장 받기: 중단 안 됨 · 받을 수 있는 기간 안 · 남은 수가 있을 때만 받은 수를 1 올린다(CONTRACTS_API 3.8
@@ -27,9 +26,11 @@ public interface AssociationCouponEventRepository extends JpaRepository<Associat
             + "AND e.issueStartAt <= :now AND e.issueEndAt > :now")
     int issueOne(@Param("id") Long id, @Param("now") Instant now);
 
-    /** 진행 중일 때만 중단한다. 바뀐 행 수가 0이면 이미 중단됐거나 그 권역 행사가 아니다. */
+    /** 3.8의 중단 조건을 행사 행의 현재 값으로 검사해 한 번만 중단한다. */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("UPDATE AssociationCouponEvent e SET e.stoppedAt = :now "
-            + "WHERE e.id = :id AND e.regionId = :regionId AND e.stoppedAt IS NULL")
-    int stopIfActive(@Param("id") Long id, @Param("regionId") Long regionId, @Param("now") Instant now);
+            + "WHERE e.id = :id AND e.regionId = :regionId "
+            + "AND e.stoppedAt IS NULL AND e.budgetReleasedAt IS NULL "
+            + "AND e.issueEndAt > :now AND e.validEndAt > :now")
+    int stopIfStoppable(@Param("id") Long id, @Param("regionId") Long regionId, @Param("now") Instant now);
 }

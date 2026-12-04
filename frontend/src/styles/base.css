@@ -97,3 +97,71 @@ textarea {
     scrollbar-color: color-mix(in srgb, var(--color-brand-700) 35%, transparent) transparent;
   }
 }
+
+/* 눌림 반응: 공통 Button(motion) 밖의 일반 버튼도 누를 때 살짝 들어가게.
+   transform이 아니라 scale 속성을 써서 버튼 위치를 잡는 transform(translate 등)을 덮지 않는다.
+   :where()로 우선순위를 0으로 두어 화면별 transition 선언을 덮지 않는다. */
+@media (prefers-reduced-motion: no-preference) {
+  :where(button:not(:disabled, [data-motion-button])) {
+    transition: scale 120ms ease-out;
+  }
+  :where(button:not(:disabled, [data-motion-button]):active) {
+    scale: 0.96;
+  }
+}
+
+/* 안내 · 오류 문구는 툭 나타나지 않고 살짝 내려앉게, 고른 칩 · 시간 칸은 톡 튀게 (화면 곳곳 공통) */
+@media (prefers-reduced-motion: no-preference) {
+  :where([role='status'], [role='alert']) {
+    animation: ui-settle 260ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  :where([aria-pressed='true'], [aria-selected='true']) {
+    animation: ui-pop 280ms cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+}
+
+@keyframes ui-settle {
+  from {
+    opacity: 0;
+    translate: 0 -6px;
+  }
+}
+
+@keyframes ui-pop {
+  40% {
+    scale: 1.06;
+  }
+}
+
+/* 화면 안 정보가 새로 그려질 때(불러오기 끝 · 날짜 · 탭 · 필터 바뀜) 점멸 없이 스며들게.
+   CSS 애니메이션은 요소가 새로 붙을 때만 돌아서, 같은 요소의 다시 그리기에는 반복되지 않는다.
+   :where()로 우선순위를 0으로 두어 화면별 animation 선언이 있으면 그쪽이 이긴다. */
+@media (prefers-reduced-motion: no-preference) {
+  :where(.app-content :is(section, article, dl, table, form, ul, ol), .ui-swap) {
+    animation: ui-fade-in 300ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  }
+  :where(.app-content :is(ul, ol):not([data-motion]) > li, .app-content tbody > tr) {
+    animation: ui-rise-in 340ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  }
+  :where(.app-content :is(ul, ol):not([data-motion]) > li:nth-child(2), .app-content tbody > tr:nth-child(2)) { animation-delay: 40ms; }
+  :where(.app-content :is(ul, ol):not([data-motion]) > li:nth-child(3), .app-content tbody > tr:nth-child(3)) { animation-delay: 80ms; }
+  :where(.app-content :is(ul, ol):not([data-motion]) > li:nth-child(4), .app-content tbody > tr:nth-child(4)) { animation-delay: 120ms; }
+  :where(.app-content :is(ul, ol):not([data-motion]) > li:nth-child(5), .app-content tbody > tr:nth-child(5)) { animation-delay: 160ms; }
+  :where(.app-content :is(ul, ol):not([data-motion]) > li:nth-child(n + 6), .app-content tbody > tr:nth-child(n + 6)) { animation-delay: 200ms; }
+  :where(.app-content [data-motion]) {
+    animation: none;
+  }
+}
+
+@keyframes ui-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes ui-rise-in {
+  from {
+    opacity: 0;
+    translate: 0 8px;
+  }
+}

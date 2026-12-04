@@ -1,4 +1,6 @@
+import { motion } from 'motion/react';
 import { RESERVATION_STATUS_LABELS } from '@/api/ownerReservations.js';
+import AnimatedNumber from '@/components/Motion/AnimatedNumber.jsx';
 import { formatTime } from './reservationFormat.js';
 import styles from './DayTimeline.module.css';
 
@@ -52,17 +54,27 @@ export default function DayTimeline({ items, nowMs, isToday }) {
 
       {/* 상태별 건수: 큰 숫자 칸(칸 바탕 · 점 모양이 아래 시간 축의 점과 같다) */}
       <ul className={styles.counts} aria-label="상태별 예약 수">
-        {STATUSES.map((status) => (
-          <li key={status} className={styles[`tile_${status}`]}>
+        {STATUSES.map((status, i) => (
+          <motion.li
+            key={status}
+            className={styles[`tile_${status}`]}
+            initial={{ opacity: 0, y: 14 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{
+              duration: 0.45,
+              delay: i * 0.06,
+              ease: [0.22, 1, 0.36, 1],
+            }}
+          >
             <span className={styles.tileLabel}>
               <span className={`${styles.dot} ${styles[status]}`} aria-hidden="true" />
               {RESERVATION_STATUS_LABELS[status]}
             </span>
             <strong className={styles.tileCount}>
-              {counts[status]}
+              <AnimatedNumber value={counts[status]} />
               <small>건</small>
             </strong>
-          </li>
+          </motion.li>
         ))}
       </ul>
 
@@ -73,10 +85,29 @@ export default function DayTimeline({ items, nowMs, isToday }) {
             <span>{String(Math.floor(m / 60)).padStart(2, '0')}시</span>
           </span>
         ))}
-        {now != null && now >= start && now <= end && <span className={styles.now} style={{ left: at(now) }} aria-label={`지금 ${formatTime(nowMs)}`} />}
+        {now != null && now >= start && now <= end && (
+          <motion.span
+            className={styles.now}
+            style={{ left: at(now), originY: 0 }}
+            initial={{ scaleY: 0 }}
+            animate={{ scaleY: 1 }}
+            transition={{ duration: 0.5, delay: 0.2, ease: 'easeOut' }}
+            aria-label={`지금 ${formatTime(nowMs)}`}
+          />
+        )}
         {dots.map(({ item, minutes, lane }) => (
-          <a
+          <motion.a
             key={item.id}
+            initial={{ scale: 0, opacity: 0 }}
+            animate={{ scale: 1, opacity: 1 }}
+            whileHover={{ scale: 1.3 }}
+            whileFocus={{ scale: 1.3 }}
+            transition={{
+              type: 'spring',
+              stiffness: 420,
+              damping: 22,
+              delay: 0.25 + ((minutes - start) / (end - start)) * 0.5,
+            }}
             href={`#reservation-${item.id}`}
             className={`${styles.dot} ${styles.pin} ${styles[item.status]}`}
             style={{ left: at(minutes), top: `${18 + lane * 14}px` }}

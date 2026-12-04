@@ -21,7 +21,7 @@ export default function CustomerCardPage() {
   const key = `${customerId}#${reloadCount}`;
   const [result, setResult] = useState({ key: null, status: 'ready', data: null, error: null });
   const [saved, setSaved] = useState({ key: null, data: null }); // 메모를 저장한 뒤 서버가 돌려준 고객 카드
-  const state = result.key === key ? result : { status: 'loading', data: null, error: null };
+  const state = result.key === key || (result.status === 'ready' && String(result.key).split('#')[0] === key.split('#')[0]) ? result : { status: 'loading', data: null, error: null };
   const data = saved.key === key ? saved.data : state.data;
 
   useEffect(() => {

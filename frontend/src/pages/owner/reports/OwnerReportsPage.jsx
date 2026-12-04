@@ -28,7 +28,7 @@ export default function OwnerReportsPage() {
   const [result, setResult] = useState({ key: null, status: 'ready', items: [], total: 0, error: null });
   const [extra, setExtra] = useState([]);
   const [notice, setNotice] = useState(null);
-  const state = result.key === reloadCount ? result : { status: 'loading', items: [], total: 0, error: null };
+  const state = result.key === reloadCount || (result.key != null && result.status === 'ready') ? result : { status: 'loading', items: [], total: 0, error: null };
 
   useEffect(() => {
     let active = true;

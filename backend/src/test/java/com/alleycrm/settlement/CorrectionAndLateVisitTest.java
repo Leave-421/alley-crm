@@ -494,6 +494,77 @@ class CorrectionAndLateVisitTest {
         assertThat(count("SELECT COUNT(*) FROM wallet_tx WHERE type LIKE 'fee_difference%'")).isZero();
     }
 
+    @Test
+    void FR_STL_09_7_다른_권역_상인회는_대리_처리할_수_없다_404() throws Exception {
+        long r = referral("confirmed", null);
+        visit(r, 30000).andExpect(status().isOk());
+        long reportId = acceptedReport(r);
+        jdbc.update("UPDATE visit_report SET accepted_amount = 40000 WHERE id = ?", reportId);
+        long other = insert("INSERT INTO region (name) VALUES ('다른 권역')");
+        jdbc.update("INSERT INTO account (login_id, password_hash, role, region_id) VALUES ('assoc2', 'x', 'association', ?)", other);
+        clock.setTo(DEC_3);
+
+        mvc.perform(post("/api/v1/association/visit-reports/" + reportId + "/action").with(TestCsrf.csrf(mvc)).with(user("assoc2")))
+                .andExpect(status().isNotFound());
+        assertThat(count("SELECT COUNT(*) FROM visit_amount_correction")).isZero();
+        assertThat(count("SELECT COUNT(*) FROM wallet_tx WHERE type LIKE 'fee_difference%'")).isZero();
+    }
+
+    @Test
+    void FR_STL_09_10_사장님은_정정_늦은_방문_대리_처리를_할_수_없다_403() throws Exception {
+        long r = referral("canceled", "auto_canceled");
+        report(r, "not_processed", "valid");
+        long reportId = jdbc.queryForObject("SELECT id FROM visit_report WHERE reservation_id = ?", Long.class, r);
+        jdbc.update("UPDATE visit_report SET accepted_amount = 30000 WHERE id = ?", reportId);
+        clock.setTo(DEC_3);
+
+        mvc.perform(post("/api/v1/association/visit-reports/" + reportId + "/action").with(TestCsrf.csrf(mvc)).with(user("ownerB")))
+                .andExpect(status().isForbidden());
+        assertThat(jdbc.queryForObject("SELECT status FROM reservation WHERE id = ?", String.class, r)).isEqualTo("canceled");
+    }
+
+    @Test
+    void FR_STL_09_9_소개가_아닌_예약의_늦은_방문_처리는_방문으로만_바뀌고_수수료가_없다() throws Exception {
+        long r = reservation(null, null, "canceled", "auto_canceled");
+        report(r, "not_processed", "valid");
+        clock.setTo(DEC_3);
+
+        lateVisit(r, 30000).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("done"));
+        assertThat(jdbc.queryForObject("SELECT status FROM reservation WHERE id = ?", String.class, r)).isEqualTo("visited");
+        assertThat(count("SELECT COUNT(*) FROM referral_fee")).isZero();
+        assertThat(count("SELECT COUNT(*) FROM wallet_tx")).isZero();
+    }
+
+    @Test
+    void FR_STL_09_8_같은_대리_처리를_동시에_두_번_보내도_정정과_차액_거래는_한_번() throws Exception {
+        long r = referral("confirmed", null);
+        visit(r, 30000).andExpect(status().isOk());
+        long reportId = acceptedReport(r);
+        jdbc.update("UPDATE visit_report SET accepted_amount = 40000 WHERE id = ?", reportId);
+        clock.setTo(DEC_3);
+
+        java.util.concurrent.CountDownLatch go = new java.util.concurrent.CountDownLatch(1);
+        java.util.function.Supplier<Integer> call = () -> {
+            try {
+                go.await();
+                return mvc.perform(post("/api/v1/association/visit-reports/" + reportId + "/action").with(TestCsrf.csrf(mvc))
+                        .with(user("assoc"))).andReturn().getResponse().getStatus();
+            } catch (Exception e) {
+                throw new IllegalStateException(e);
+            }
+        };
+        var a = java.util.concurrent.CompletableFuture.supplyAsync(call);
+        var b = java.util.concurrent.CompletableFuture.supplyAsync(call);
+        go.countDown();
+        List<Integer> codes = List.of(a.get(10, java.util.concurrent.TimeUnit.SECONDS), b.get(10, java.util.concurrent.TimeUnit.SECONDS));
+
+        assertThat(codes).contains(200);
+        assertThat(codes.stream().filter(c -> c >= 500).count()).isZero();
+        assertThat(count("SELECT COUNT(*) FROM visit_amount_correction")).isEqualTo(1);
+        assertThat(count("SELECT COUNT(*) FROM wallet_tx WHERE type IN ('fee_difference_charged', 'fee_difference_deposited')")).isEqualTo(2);
+        assertThat(balance("store", storeB)).isEqualTo(-1600);
+    }
+
     /** 방문 처리(API와 같은 서비스 경로, 커밋까지) */
     private void recordVisit(long r, int amount) {
         try {

@@ -36,6 +36,13 @@ class AssociationSettlementTest {
     @Autowired
     AppClock clock;
 
+    @Autowired
+    com.alleycrm.visitreport.VisitReportService reports;
+    @Autowired
+    SettlementService settlements;
+    @Autowired
+    org.springframework.transaction.PlatformTransactionManager txManager;
+
     long region;
     long other;
     long storeA;
@@ -170,6 +177,85 @@ class AssociationSettlementTest {
                 .andExpect(status().isConflict());
         mvc.perform(get("/api/v1/association/settlements/2026-11").with(user("ownerB")))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void FR_STL_05_13_신고가_먼저_권역을_잠가_저장하면_기다린_정산_확정은_미처리_신고로_거절() throws Exception {
+        long account = insert("INSERT INTO account (login_id, password_hash, role) VALUES ('m1', 'x', 'customer')");
+        long member = insert("INSERT INTO customer (type, account_id) VALUES ('member', " + account + ")");
+        long r = visitedNovember(member);
+        com.alleycrm.account.AccountPrincipal me = new com.alleycrm.account.AccountPrincipal(account, "m1", "customer", null, null);
+
+        // 신고 쪽: 실제 접수 경로(권역 잠금 → 예약 잠금 → 저장)를 탄 뒤 커밋 전에 잠시 버틴다
+        java.util.concurrent.CountDownLatch saved = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.CompletableFuture<Void> report = java.util.concurrent.CompletableFuture.runAsync(() ->
+                new org.springframework.transaction.support.TransactionTemplate(txManager).executeWithoutResult(t -> {
+                    reports.create(me, r, "amount");
+                    saved.countDown();
+                    sleep(800);
+                }));
+        assertThat(saved.await(5, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+
+        // 확정: 권역 잠금을 기다렸다가, 커밋된 신고를 다시 읽고 거절해야 한다
+        mvc.perform(post("/api/v1/association/settlements/2026-11/confirm").with(TestCsrf.csrf(mvc)).with(user("assoc1")))
+                .andExpect(status().isConflict());
+        report.get(5, java.util.concurrent.TimeUnit.SECONDS);
+
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM visit_report WHERE reservation_id = ?", Integer.class, r)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM settlement WHERE region_id = ? AND month = '2026-11' AND status = 'confirmed'",
+                Integer.class, region)).isZero();
+    }
+
+    @Test
+    void FR_STL_05_13_정산_확정이_먼저_권역을_잠가_확정하면_기다린_신고는_확정된_달로_거절() throws Exception {
+        long account = insert("INSERT INTO account (login_id, password_hash, role) VALUES ('m1', 'x', 'customer')");
+        long member = insert("INSERT INTO customer (type, account_id) VALUES ('member', " + account + ")");
+        long r = visitedNovember(member);
+
+        // 확정 쪽: 실제 확정 경로(권역 잠금 → 미처리 신고 다시 조회 → 확정)를 탄 뒤 커밋 전에 잠시 버틴다
+        org.springframework.transaction.support.TransactionTemplate readCommitted = new org.springframework.transaction.support.TransactionTemplate(txManager);
+        readCommitted.setIsolationLevel(org.springframework.transaction.TransactionDefinition.ISOLATION_READ_COMMITTED);
+        java.util.concurrent.CountDownLatch confirmed = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.CompletableFuture<Void> confirm = java.util.concurrent.CompletableFuture.runAsync(() ->
+                readCommitted.executeWithoutResult(t -> {
+                    settlements.confirm(region, "2026-11");
+                    confirmed.countDown();
+                    sleep(800);
+                }));
+        assertThat(confirmed.await(5, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+
+        // 신고: 권역 잠금을 기다렸다가, 커밋된 확정을 보고 거절해야 한다
+        mvc.perform(post("/api/v1/reservations/" + r + "/visit-reports").with(TestCsrf.csrf(mvc)).with(customer(account))
+                        .contentType(org.springframework.http.MediaType.APPLICATION_JSON).content("{\"type\": \"amount\"}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.message").value("그 달 정산이 확정돼 신고를 받을 수 없습니다."));
+        confirm.get(5, java.util.concurrent.TimeUnit.SECONDS);
+
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM visit_report WHERE reservation_id = ?", Integer.class, r)).isZero();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM settlement WHERE region_id = ? AND month = '2026-11' AND status = 'confirmed'",
+                Integer.class, region)).isEqualTo(1);
+    }
+
+    /** 회원의 11월 방문 예약(가게 B, 방문 금액 30,000) */
+    private long visitedNovember(long member) {
+        return insert("INSERT INTO reservation (reservation_no, store_id, customer_id, start_at, party_size, status, requested_at, visited_at,"
+                + " visit_amount, settlement_month) VALUES ('" + java.util.UUID.randomUUID().toString().substring(0, 8) + "', " + storeB + ", "
+                + member + ", '2026-11-20 09:00:00', 2, 'visited', '2026-11-19 00:00:00', '2026-11-20 10:00:00', 30000, '2026-11')");
+    }
+
+    private static org.springframework.test.web.servlet.request.RequestPostProcessor customer(long account) {
+        return org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication(
+                new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(
+                        new com.alleycrm.account.AccountPrincipal(account, "m1", "customer", null, null), null,
+                        java.util.List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_customer"))));
+    }
+
+    private static void sleep(long ms) {
+        try {
+            Thread.sleep(ms);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     private long store(long r, String name) {

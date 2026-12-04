@@ -43,7 +43,10 @@ export default function TodayCourses() {
   const wide = useWide();
   const trackRef = useRef(null);
   const [courses, setCourses] = useState(null); // 응답 | null(숨김)
+  const targetRef = useRef(null); // 단추로 넘기는 목적지 카드(스크롤이 닿을 때까지)
+  const targetTimer = useRef(null);
   const [current, setCurrent] = useState(0); // 지금 보는 코스(카드 순서)
+  useEffect(() => () => clearTimeout(targetTimer.current), []);
   const [paused, setPaused] = useState(false); // 자동 넘김 멈춤(마우스를 올렸거나 안에 포커스)
 
   useEffect(() => {
@@ -106,6 +109,11 @@ export default function TodayCourses() {
     slides.forEach((slide, index) => {
       if (Math.abs(slide.offsetLeft - track.scrollLeft) < Math.abs(slides[nearest].offsetLeft - track.scrollLeft)) nearest = index;
     });
+    // 단추로 넘기는 중이면 지나가는 카드를 '지금'으로 잡지 않는다(중간 카드 · 단추가 깜빡이던 원인). 목적지에 닿으면 풀어 준다
+    if (targetRef.current != null) {
+      if (nearest === targetRef.current) targetRef.current = null;
+      return;
+    }
     if (nearest !== current) setCurrent(nearest);
   }
 
@@ -115,6 +123,15 @@ export default function TodayCourses() {
     const slide = track?.children[index];
     if (!slide) return;
     const smooth = !window.matchMedia(REDUCED_MOTION_QUERY).matches;
+    if (index !== current) {
+      targetRef.current = index;
+      clearTimeout(targetTimer.current);
+      // 도중에 손으로 밀어 다른 카드에 멈췄으면, 시간이 지난 뒤 지금 위치로 다시 맞춘다
+      targetTimer.current = setTimeout(() => {
+        targetRef.current = null;
+        handleScroll();
+      }, 1200);
+    }
     track.scrollTo({ left: slide.offsetLeft, behavior: smooth ? 'smooth' : 'auto' });
     setCurrent(index);
   }

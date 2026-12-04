@@ -9,6 +9,8 @@ import { RESERVATION_RELOAD_TYPES, STREAM_STATUS, useOwnerNotificationStream } f
 import { addDays, formatDayLabel, formatTime, isDateKey, toDateKey } from './reservationFormat.js';
 import styles from './OwnerReservations.module.css';
 import Chevron from '@/components/Chevron/Chevron.jsx';
+import { AnimatePresence, MotionConfig, motion } from 'motion/react';
+import AnimatedNumber from '@/components/Motion/AnimatedNumber.jsx';
 
 /** 실시간 알림 종류별 안내(C15 RESERVATION_RELOAD_TYPES). D28(#460)부터 새 예약 · 변경은 바로 확정된 뒤 알림이 온다 */
 const REALTIME_NOTICES = {
@@ -66,7 +68,12 @@ export default function OwnerReservationsPage() {
   // 응답은 어느 요청(날짜 + 다시 불러오기 횟수)의 결과인지와 같이 둔다. 지금 요청의 결과가 아니면 불러오는 중이다.
   const requestKey = dateKey ? `${dateKey}#${reloadCount}` : null;
   const [result, setResult] = useState({ key: null, status: 'ready', items: [], referralFeeRate: null, error: null });
-  const state = result.key === requestKey ? result : { status: 'loading', items: [], referralFeeRate: null, error: null };
+  // 새 응답이 오기 전에는 직전 결과를 그대로 둔다(화면이 비었다 다시 차는 깜빡임 방지)
+  const stale = result.key !== requestKey;
+  const state = !stale || (result.key && result.status === 'ready') ? result : { status: 'loading', items: [], referralFeeRate: null, error: null };
+  const shownDateKey = result.key ? result.key.split('#')[0] : dateKey;
+  // 날짜를 넘기는 중에만 앞 날짜 카드를 흐리게 · 누를 수 없게. 같은 날 다시 불러오기(실시간 알림)는 입력 중인 카드를 건드리지 않는다
+  const dateChanging = stale && shownDateKey !== dateKey;
 
   useEffect(() => {
     if (!requestKey) return undefined;
@@ -147,6 +154,7 @@ export default function OwnerReservationsPage() {
   const remaining = items.filter((item) => item.status === 'confirmed').length;
 
   return (
+    <MotionConfig reducedMotion="user">
     <main className={styles.page}>
       <header className={styles.dayHead}>
         <div className={styles.dayNav}>
@@ -199,11 +207,15 @@ export default function OwnerReservationsPage() {
         <dl className={styles.kpis}>
           <div className={styles.kpi}>
             <dt>방문 완료</dt>
-            <dd>{visited}건</dd>
+            <dd>
+              <AnimatedNumber value={visited} />건
+            </dd>
           </div>
           <div className={styles.kpi}>
             <dt>남은 예약</dt>
-            <dd>{remaining}건</dd>
+            <dd>
+              <AnimatedNumber value={remaining} />건
+            </dd>
           </div>
         </dl>
       )}
@@ -226,14 +238,34 @@ export default function OwnerReservationsPage() {
         (items.length === 0 ? (
           <p className={styles.message}>이 날은 예약이 없어요.</p>
         ) : (
-          <ol className={styles.list} aria-label={`${formatDayLabel(dateKey)} 예약`}>
-            {items.map((item) => (
-              <li key={item.id} id={`reservation-${item.id}`} className={styles.anchorItem}>
-                <ReservationCard reservation={item} referralFeeRate={state.referralFeeRate} nowMs={nowMs} onDecided={handleDecided} onOutdated={handleOutdated} />
-              </li>
-            ))}
+          <ol
+            key={shownDateKey}
+            className={styles.list}
+            data-motion
+            aria-label={`${formatDayLabel(dateKey)} 예약`}
+            aria-busy={dateChanging}
+            inert={dateChanging}
+            style={{ position: 'relative', opacity: dateChanging ? 0.55 : 1, transition: 'opacity 150ms' }}
+          >
+            <AnimatePresence initial={true} mode="popLayout">
+              {items.map((item, i) => (
+                <motion.li
+                  key={item.id}
+                  id={`reservation-${item.id}`}
+                  className={styles.anchorItem}
+                  layout
+                  initial={{ opacity: 0, y: 18 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, scale: 0.97 }}
+                  transition={{ duration: 0.4, delay: Math.min(i, 8) * 0.05, ease: [0.22, 1, 0.36, 1] }}
+                >
+                  <ReservationCard reservation={item} referralFeeRate={state.referralFeeRate} nowMs={nowMs} onDecided={handleDecided} onOutdated={handleOutdated} />
+                </motion.li>
+              ))}
+            </AnimatePresence>
           </ol>
         ))}
     </main>
+    </MotionConfig>
   );
 }

@@ -10,6 +10,7 @@ import com.alleycrm.TestcontainersConfiguration;
 import com.alleycrm.account.AccountService;
 import com.alleycrm.common.TestCsrf;
 import com.alleycrm.common.time.AppClock;
+import com.alleycrm.coupon.service.AssociationCouponEventService;
 import com.alleycrm.coupon.service.CouponApplyService;
 import com.alleycrm.coupon.service.CouponStatusService;
 import com.alleycrm.reservation.ReservationResponse.AppliedCoupon;
@@ -77,6 +78,9 @@ class AssociationCouponApplyApiTest {
 
     @Autowired
     CouponApplyService applyService;
+
+    @Autowired
+    AssociationCouponEventService eventService;
 
     long region;
     long storeB;
@@ -160,6 +164,17 @@ class AssociationCouponApplyApiTest {
         assertThat(used.status()).isEqualTo("used");
         assertThat(used.usedAt()).isEqualTo(usedAt);
         assertThat(used.discountAmount()).isEqualTo(5000);
+    }
+
+    @Test
+    void 중단_전_받은_상인회_쿠폰은_기한_내_예약에_적용된다() throws Exception {
+        assertThat(eventService.stop(region, associationEvent).stoppable()).isFalse();
+
+        usable(storeB).andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[*].couponId").value(Matchers.hasItem(id(associationCoupon))));
+        request(body(storeB, associationCoupon)).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.coupon.couponId").value(id(associationCoupon)))
+                .andExpect(jsonPath("$.coupon.status").value("applied"));
     }
 
     @Test

@@ -86,7 +86,7 @@ function WalletSection({ onNotice }) {
   const [reloadCount, setReloadCount] = useState(0);
   const [result, setResult] = useState({ key: null, status: 'ready', wallet: null, transactions: [], total: 0, error: null });
   const [extra, setExtra] = useState([]); // '더 보기'로 붙인 다음 페이지들
-  const state = result.key === reloadCount ? result : { status: 'loading', wallet: null, transactions: [], total: 0, error: null };
+  const state = result.key === reloadCount || (result.key != null && result.status === 'ready') ? result : { status: 'loading', wallet: null, transactions: [], total: 0, error: null };
 
   useEffect(() => {
     let active = true;
@@ -171,7 +171,7 @@ function WalletSection({ onNotice }) {
 /** 그 달 소개 수수료 합계 · 쿠폰 비용 · 공동 기금 적립(FR-STL-02 · 03 · 05). 수수료율은 설정값(NFR-04). */
 function MonthlyFees({ month, isThisMonth, onMove, onThisMonth }) {
   const [result, setResult] = useState({ key: null, status: 'ready', data: null, error: null });
-  const state = result.key === month ? result : { status: 'loading', data: null, error: null };
+  const state = result.key === month || (result.status === 'ready' && String(result.key).split('#')[0] === String(month).split('#')[0]) ? result : { status: 'loading', data: null, error: null };
 
   useEffect(() => {
     let active = true;

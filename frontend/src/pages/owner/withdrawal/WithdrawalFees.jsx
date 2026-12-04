@@ -16,7 +16,7 @@ export default function WithdrawalFees({ storeId = null, showAll = false }) {
   const [reloadCount, setReloadCount] = useState(0);
   const key = `${storeId ?? 'mine'}#${reloadCount}`;
   const [result, setResult] = useState({ key: null, status: 'ready', openReservationCount: 0, items: [], error: null });
-  const state = result.key === key ? result : { status: 'loading', openReservationCount: 0, items: [], error: null };
+  const state = result.key === key || (result.status === 'ready' && String(result.key).split('#')[0] === key.split('#')[0]) ? result : { status: 'loading', openReservationCount: 0, items: [], error: null };
 
   useEffect(() => {
     let active = true;

@@ -19,7 +19,7 @@ const SEGMENT_COLORS = ['var(--color-brand-700)', 'var(--color-berry-500)', 'var
 export default function SegmentsPage() {
   const [reloadCount, setReloadCount] = useState(0);
   const [result, setResult] = useState({ key: null, status: 'ready', data: null, error: null });
-  const state = result.key === reloadCount ? result : { status: 'loading', data: null, error: null };
+  const state = result.key === reloadCount || (result.key != null && result.status === 'ready') ? result : { status: 'loading', data: null, error: null };
 
   useEffect(() => {
     let active = true;

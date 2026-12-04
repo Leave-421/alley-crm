@@ -10,6 +10,8 @@ import { getMyWallet } from '@/api/settlement.js';
 import ReserveDone from './ReserveDone.jsx';
 import { formatDateKey, formatSlotTime, serviceDateKey, upcomingDays } from './reserveTime.js';
 import styles from './ReservePage.module.css';
+import SmoothHeight from '@/components/Motion/SmoothHeight.jsx';
+import { motion } from 'motion/react';
 
 const DATE_CHOICES = 7; // 목업: '날짜 · 7일 안에서 선택'
 const PARTY_FALLBACK_MAX = 8; // 가게가 한 팀 최대 인원을 정하지 않았을 때(maxPartySize null) 인원 칸의 상한(목업 값)
@@ -167,7 +169,10 @@ export function ReserveFlow({ store, alley, course = null, initialStartAt = null
     return <ReserveDone store={store} alley={alley} reservation={result} isMember={isMember} isCourse={Boolean(course)} />;
   }
 
-  const current = availability?.key === `${dateKey}#${reloadCount}` ? availability : null;
+  // 날짜를 바꿔도 새 시간이 올 때까지 앞 날짜 시간을 흐리게 두고(누를 수 없게), 오면 새 칸으로 스며들게 바꾼다
+  const fresh = availability?.key === `${dateKey}#${reloadCount}`;
+  const current = fresh ? availability : availability && !availability.error ? availability : null;
+  const staleSlots = Boolean(current) && !fresh;
   const slotsData = current?.data ?? null;
   const allSlots = slotsData?.slots ?? [];
   const closedCount = allSlots.filter((slot) => !slot.available).length;
@@ -265,6 +270,7 @@ export function ReserveFlow({ store, alley, course = null, initialStartAt = null
             <h2 id="reserve-time" className={styles.label}>
               시간
             </h2>
+            <SmoothHeight>
             {!current && <p className={styles.notice}>예약 가능한 시간을 불러오는 중이에요…</p>}
             {current?.error && (
               <p className={styles.notice} role="alert">
@@ -277,7 +283,7 @@ export function ReserveFlow({ store, alley, course = null, initialStartAt = null
             {slotsData && !slotsData.acceptingReservations && <p className={styles.notice}>지금은 이 가게가 예약을 받지 않아요.</p>}
             {slotsData?.acceptingReservations && slotsData.slots.length === 0 && <p className={styles.notice}>이 날은 쉬는 날이에요.</p>}
             {slotsData?.slots.length > 0 && (
-              <div className={styles.slots}>
+              <div key={current.key} className={`${styles.slots} ui-swap`} inert={staleSlots} aria-busy={staleSlots} style={{ opacity: staleSlots ? 0.45 : 1, transition: 'opacity 160ms' }}>
                 {shownSlots.map((slot) => {
                   const on = slot.startAt === slotStartAt;
                   const classes = [styles.slot, on && styles.slotOn, !slot.available && styles.slotOff].filter(Boolean).join(' ');
@@ -302,6 +308,7 @@ export function ReserveFlow({ store, alley, course = null, initialStartAt = null
                 {showClosed ? '마감된 시간 접기' : `마감된 시간 ${closedCount}개 보기`}
               </button>
             )}
+            </SmoothHeight>
           </section>
 
           <section className={`${styles.card} ${styles.partyRow}`} aria-labelledby="reserve-party">
@@ -310,7 +317,10 @@ export function ReserveFlow({ store, alley, course = null, initialStartAt = null
                 인원{slotsData?.maxPartySize ? ` · 한 팀 최대 ${slotsData.maxPartySize}명` : ''}
               </h2>
               <div className={`${styles.partyCount} ${styles.num}`} aria-live="polite">
-                {party}명
+                <motion.span key={party} style={{ display: 'inline-block' }} initial={{ y: -8, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ type: 'spring', stiffness: 500, damping: 26 }}>
+                  {party}
+                </motion.span>
+                명
               </div>
             </div>
             <div className={styles.partyButtons}>

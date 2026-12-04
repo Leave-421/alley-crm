@@ -125,6 +125,11 @@ public class AssociationCouponEvent {
         return isActive() && !now.isBefore(issueStartAt) && now.isBefore(issueEndAt) && remainingQuantity() > 0;
     }
 
+    /** 중단 가능 여부. 발급 시작 시각과 남은 수량은 중단 조건에 포함되지 않는다(3.8). */
+    public boolean isStoppable(Instant now) {
+        return isActive() && budgetReleasedAt == null && now.isBefore(issueEndAt) && now.isBefore(validEndAt);
+    }
+
     /**
      * 이 행사의 쿠폰을 그 가게 예약에 그 시각(신청 시각)에 쓸 수 있는지(3.8 · 3.10): 쓸 수 있는 기간이 시작됐고, 가게가
      * 쓸 수 있는 가게다. 쿠폰 상태 · 만료는 {@link Coupon#isUsableAt}이 본다.

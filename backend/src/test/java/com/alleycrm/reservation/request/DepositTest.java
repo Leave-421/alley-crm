@@ -69,7 +69,7 @@ class DepositTest {
     @AfterEach
     void clean() {
         clock.reset();
-        for (String t : new String[] {"wallet_tx", "wallet", "share_consent", "reservation", "customer", "account", "store", "region"}) {
+        for (String t : new String[] {"notification", "coupon", "coupon_policy", "wallet_tx", "wallet", "share_consent", "reservation", "customer", "account", "store", "region"}) {
             jdbc.update("DELETE FROM " + t);
         }
     }
@@ -132,6 +132,36 @@ class DepositTest {
         assertThat(count("SELECT COUNT(*) FROM wallet_tx WHERE type = 'deposit_refunded'")).isEqualTo(1);
         // 방문 없이 취소 → 귀속 월 = 예약 시작 달(12-01)
         assertThat(monthOf(r)).isEqualTo("2026-11");
+    }
+
+    @Test
+    void FR_RSV_03_2_사장님_취소_한_번에_환불_쿠폰_적용_취소_손님_알림이_한_번씩_다시_보내면_409에_아무것도_늘지_않는다() throws Exception {
+        charge("member1", 50000).andExpect(status().isOk());
+        long r = id(memberRequest(2).andExpect(status().isCreated()));
+        long customer = jdbc.queryForObject("SELECT customer_id FROM reservation WHERE id = ?", Long.class, r);
+        long policy = insert("INSERT INTO coupon_policy (store_id, benefit_type, discount_amount, total_quantity, issued_count, confirmed_at)"
+                + " VALUES (" + storeId + ", 'fixed_discount', 3000, 10, 1, NOW(6))");
+        long coupon = insert("INSERT INTO coupon (customer_id, coupon_policy_id, target_store_id, downloaded_at, expires_at, status, reservation_id)"
+                + " VALUES (" + customer + ", " + policy + ", " + storeId + ", NOW(6), NOW(6) + INTERVAL 30 DAY, 'applied', " + r + ")");
+
+        for (int i = 0; i < 2; i++) {
+            mvc.perform(post("/api/v1/owner/reservations/" + r + "/cancel").with(TestCsrf.csrf(mvc)).with(user("owner1"))
+                    .contentType(MediaType.APPLICATION_JSON).content("{\"reason\": \"재료 소진\"}"))
+                    .andExpect(i == 0 ? status().isOk() : status().isConflict());
+        }
+
+        assertThat(balanceOf("member1")).isEqualTo(50000);
+        assertThat(count("SELECT COUNT(*) FROM wallet_tx WHERE type = 'deposit_refunded' AND reservation_id = " + r)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT status FROM coupon WHERE id = ?", String.class, coupon)).isEqualTo("apply_canceled");
+        // 손님 알림은 커밋 뒤 비동기(12-03)라 잠시 기다린다
+        long account = jdbc.queryForObject("SELECT account_id FROM customer WHERE id = ?", Long.class, customer);
+        String sql = "SELECT COUNT(*) FROM notification WHERE type = 'reservation_canceled' AND recipient_type = 'account' AND recipient_id = " + account;
+        long until = System.currentTimeMillis() + 5000;
+        while (count(sql) == 0 && System.currentTimeMillis() < until) {
+            Thread.sleep(100);
+        }
+        Thread.sleep(500); // 늦게 오는 중복이 없는지 조금 더 본다
+        assertThat(count(sql)).isEqualTo(1);
     }
 
     @Test

@@ -52,7 +52,7 @@ export default function VisitReportsPage() {
   const [extra, setExtra] = useState([]);
   const [notice, setNotice] = useState(null);
   const [counts, setCounts] = useState(null); // { received, owner_check_requested, action_pending, done } | null(못 받음)
-  const state = result.key === requestKey ? result : { status: 'loading', items: [], total: 0, error: null };
+  const state = result.key === requestKey || (result.status === 'ready' && String(result.key).split('#')[0] === String(requestKey).split('#')[0]) ? result : { status: 'loading', items: [], total: 0, error: null };
 
   useEffect(() => {
     let active = true;
