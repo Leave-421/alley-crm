@@ -29,6 +29,7 @@ class SeedLoader {
     private final JdbcTemplate jdbc;
     private final SeedTableCleaner cleaner;
     private final RegionStoreSeeder regionStores;
+    private final DemoMenuSeeder demoMenus;
     private final DemoAccountSeeder demoAccounts;
     private final PublicStatSeeder publicStats;
     private final DemoReservationSeeder demoReservations;
@@ -37,12 +38,14 @@ class SeedLoader {
     private final DemoUpcomingSeeder demoUpcoming;
     private final Clock clock;
 
-    SeedLoader(JdbcTemplate jdbc, SeedTableCleaner cleaner, RegionStoreSeeder regionStores, DemoAccountSeeder demoAccounts,
+    SeedLoader(JdbcTemplate jdbc, SeedTableCleaner cleaner, RegionStoreSeeder regionStores, DemoMenuSeeder demoMenus,
+            DemoAccountSeeder demoAccounts,
             PublicStatSeeder publicStats, DemoReservationSeeder demoReservations, DemoCourseSeeder demoCourses,
             DemoCouponSeeder demoCoupons, DemoUpcomingSeeder demoUpcoming, Clock clock) {
         this.jdbc = jdbc;
         this.cleaner = cleaner;
         this.regionStores = regionStores;
+        this.demoMenus = demoMenus;
         this.demoAccounts = demoAccounts;
         this.publicStats = publicStats;
         this.demoReservations = demoReservations;
@@ -52,26 +55,29 @@ class SeedLoader {
         this.clock = clock;
     }
 
-    record Result(List<String> clearedTables, RegionStoreSeeder.Result regionStores, List<String> demoAccounts,
+    record Result(List<String> clearedTables, RegionStoreSeeder.Result regionStores, int menuStores, List<String> demoAccounts,
             int publicStats, DemoReservationSeeder.Result demoReservations, DemoCourseSeeder.Result demoCourses,
             DemoCouponSeeder.Result demoCoupons, DemoPeriod period, DemoUpcomingSeeder.Result demoUpcoming) {
     }
 
     @Transactional
     public Result resetAndLoad(SeedRegionData regionStoreData) {
+        SeedMenuData menuData = SeedMenuDataLoader.load(regionStoreData);
         acquireLock();
         try {
             Instant now = clock.instant();
             DemoPeriod period = DemoPeriod.at(now);
             List<String> cleared = cleaner.deleteAll();
             RegionStoreSeeder.Result stores = regionStores.insert(regionStoreData);
+            demoMenus.populate(menuData, stores.storeIdsByCode());
             List<String> accounts = demoAccounts.insert(stores);
             int stats = publicStats.insert(PublicStatFile.load());
             DemoReservationSeeder.Result reservations = demoReservations.insert(regionStoreData, stores, period);
             DemoCourseSeeder.Result courses = demoCourses.insert(regionStoreData, stores, reservations);
             DemoCouponSeeder.Result coupons = demoCoupons.insert(regionStoreData, stores, reservations, courses);
             DemoUpcomingSeeder.Result upcoming = demoUpcoming.insert(regionStoreData, stores, reservations, now);
-            return new Result(cleared, stores, accounts, stats, reservations, courses, coupons, period, upcoming);
+            return new Result(cleared, stores, menuData.stores().size(), accounts, stats, reservations, courses,
+                    coupons, period, upcoming);
         } finally {
             releaseLock();
         }

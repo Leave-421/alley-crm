@@ -1,0 +1,108 @@
+{
+  "stores": [
+    {
+      "storeCode": "S01",
+      "items": [
+        {"name": "아이스 아메리카노", "price": 4000, "imageKey": "americano-v1.webp"},
+        {"name": "카페라테", "price": 4500, "imageKey": "caffe-latte-v1.webp"},
+        {"name": "미니 버터 쿠키 시식", "price": 0, "imageKey": null}
+      ]
+    },
+    {
+      "storeCode": "S02",
+      "items": [
+        {"name": "연필 3자루 세트", "price": 3000, "imageKey": null},
+        {"name": "격자 노트", "price": 3500, "imageKey": null},
+        {"name": "수채 색연필 12색", "price": 8900, "imageKey": null}
+      ]
+    },
+    {
+      "storeCode": "S03",
+      "items": [
+        {"name": "제육볶음 백반", "price": 10000, "imageKey": "spicy-pork-set-v1.webp"},
+        {"name": "된장찌개 백반", "price": 9000, "imageKey": "soybean-stew-set-v1.webp"},
+        {"name": "오늘의 국", "price": null, "imageKey": null}
+      ]
+    },
+    {
+      "storeCode": "S04",
+      "items": [
+        {"name": "독립출판 산문집", "price": null, "imageKey": null},
+        {"name": "포켓 시집", "price": 11000, "imageKey": null},
+        {"name": "종이 책갈피 세트", "price": 2500, "imageKey": null}
+      ]
+    },
+    {
+      "storeCode": "S05",
+      "items": [
+        {"name": "오늘의 핸드드립", "price": 5500, "imageKey": null},
+        {"name": "콜드브루", "price": 5000, "imageKey": null},
+        {"name": "하우스 블렌드 원두 200g", "price": 16000, "imageKey": null}
+      ]
+    },
+    {
+      "storeCode": "S06",
+      "items": [
+        {"name": "멸치 잔치국수", "price": 7000, "imageKey": null},
+        {"name": "비빔국수", "price": 8000, "imageKey": null},
+        {"name": "찐만두 5개", "price": 4500, "imageKey": null}
+      ]
+    },
+    {
+      "storeCode": "S08",
+      "items": [
+        {"name": "바스크 치즈케이크", "price": 6500, "imageKey": "basque-cheesecake-v1.webp"},
+        {"name": "딸기 타르트", "price": null, "imageKey": "strawberry-tart-v1.webp"},
+        {"name": "버터 마들렌", "price": 2800, "imageKey": null}
+      ]
+    },
+    {
+      "storeCode": "S09",
+      "items": [
+        {"name": "마르게리타 피자", "price": 16000, "imageKey": null},
+        {"name": "버섯 크림 피자", "price": 19000, "imageKey": null},
+        {"name": "루콜라 샐러드", "price": 7500, "imageKey": null}
+      ]
+    },
+    {
+      "storeCode": "S10",
+      "items": [
+        {"name": "일러스트 엽서 세트", "price": 6000, "imageKey": null},
+        {"name": "무지 패브릭 파우치", "price": 9500, "imageKey": null},
+        {"name": "선물 포장", "price": 2000, "imageKey": null}
+      ]
+    },
+    {
+      "storeCode": "S11",
+      "items": [
+        {"name": "어묵탕", "price": 14000, "imageKey": null},
+        {"name": "두부김치", "price": 13000, "imageKey": null},
+        {"name": "생맥주 500 mL", "price": 5000, "imageKey": null}
+      ]
+    },
+    {
+      "storeCode": "S12",
+      "items": [
+        {"name": "숯불 돼지구이 1인분", "price": 16000, "imageKey": null},
+        {"name": "숯불 닭목살 1인분", "price": 14000, "imageKey": null},
+        {"name": "된장술밥", "price": 8000, "imageKey": null}
+      ]
+    },
+    {
+      "storeCode": "S13",
+      "items": [
+        {"name": "물레 체험 1인", "price": null, "imageKey": "pottery-wheel-class-v1.webp"},
+        {"name": "흙접시 만들기 1인", "price": 32000, "imageKey": "handbuilt-clay-plate-v1.webp"},
+        {"name": "소형 도자기 컵", "price": 15000, "imageKey": null}
+      ]
+    },
+    {
+      "storeCode": "S15",
+      "items": [
+        {"name": "미니 자수 체험 1인", "price": 25000, "imageKey": null},
+        {"name": "자수 키트", "price": 14500, "imageKey": null},
+        {"name": "자수 소품 수선", "price": null, "imageKey": null}
+      ]
+    }
+  ]
+}
