@@ -27,6 +27,15 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(propagation = Propagation.REQUIRED)
 public class WalletService {
 
+    /** 공동 기금이 모자랄 때 기본 문구(D31). 손님 예약금 부족 문구와 나눈다 */
+    public static final String FUND_SHORT = "상인회 기금이 부족합니다.";
+    /** 금액 정정(수수료 차액 반환 · 상인회 쿠폰 할인 증가분 다시 잡기)에서 기금이 모자랄 때 */
+    public static final String FUND_SHORT_CORRECTION = "상인회 기금이 부족하여 금액 정정을 진행할 수 없습니다.";
+    /** 늦은 방문 처리로 복원된 상인회 쿠폰 예산을 다시 잡을 때 기금이 모자랄 때 */
+    public static final String FUND_SHORT_LATE_VISIT = "상인회 기금이 부족하여 늦은 방문 처리를 진행할 수 없습니다.";
+    /** 상인회 쿠폰 행사 예산을 잡을 때 기금이 모자랄 때 */
+    public static final String FUND_SHORT_EVENT = "상인회 기금이 부족하여 쿠폰 행사를 만들 수 없습니다.";
+
     private final JdbcTemplate jdbc;
     private final Clock clock;
 
@@ -57,6 +66,14 @@ public class WalletService {
     }
 
     public long postTx(WalletOwner owner, String txType, long amount, Long reservationId, Long associationEventId) {
+        return postTx(owner, txType, amount, reservationId, associationEventId, null);
+    }
+
+    /**
+     * {@link #postTx}와 같고, 잔액이 모자랄 때의 오류 문구를 호출한 작업에 맞게 준다(D31). 코드는 그대로 {@code insufficient_balance}(409).
+     * 문구를 안 주면 공동 기금은 {@link #FUND_SHORT}, 손님은 예약금 충전 안내(ErrorCode 기본 문구)다.
+     */
+    public long postTx(WalletOwner owner, String txType, long amount, Long reservationId, Long associationEventId, String shortMessage) {
         if (amount == 0) {
             throw new IllegalArgumentException("0원 거래는 남기지 않는다");
         }
@@ -66,6 +83,12 @@ public class WalletService {
                 WHERE id = ? AND (? OR balance + ? >= 0)
                 """, amount, walletId, owner.mayGoNegative(), amount);
         if (changed == 0) {
+            if (shortMessage != null) {
+                throw new ApiException(ErrorCode.INSUFFICIENT_BALANCE, shortMessage);
+            }
+            if (WalletOwner.FUND.equals(owner.type())) {
+                throw new ApiException(ErrorCode.INSUFFICIENT_BALANCE, FUND_SHORT);
+            }
             throw new ApiException(ErrorCode.INSUFFICIENT_BALANCE);
         }
         KeyHolder key = new GeneratedKeyHolder();

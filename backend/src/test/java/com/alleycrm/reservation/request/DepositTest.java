@@ -116,7 +116,8 @@ class DepositTest {
 
         memberRequest(3)
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.error.code").value("insufficient_balance"));
+                .andExpect(jsonPath("$.error.code").value("insufficient_balance"))
+                .andExpect(jsonPath("$.error.message").value("가상 잔액이 예약금보다 적습니다. 충전 후 다시 시도해 주세요.")); // 손님 문구 유지(D31)
 
         assertThat(balanceOf("member1")).isEqualTo(20000);
         assertThat(count("SELECT COUNT(*) FROM reservation")).isZero();

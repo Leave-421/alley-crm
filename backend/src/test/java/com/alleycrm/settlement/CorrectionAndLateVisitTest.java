@@ -147,10 +147,16 @@ class CorrectionAndLateVisitTest {
         report(r, "amount", "valid");
         jdbc.update("UPDATE wallet SET balance = 100 WHERE owner_type = 'fund' AND owner_id = ?", region);
 
-        correct(r, 20000).andExpect(status().isConflict()).andExpect(jsonPath("$.error.code").value("insufficient_balance"));
+        int txBefore = count("SELECT COUNT(*) FROM wallet_tx");
+        correct(r, 20000).andExpect(status().isConflict()).andExpect(jsonPath("$.error.code").value("insufficient_balance"))
+                .andExpect(jsonPath("$.error.message").value("상인회 기금이 부족하여 금액 정정을 진행할 수 없습니다.")); // D31: 손님 예약금 문구가 아니다
 
         assertThat(count("SELECT COUNT(*) FROM visit_amount_correction")).isZero();
         assertThat(balance("store", storeB)).isEqualTo(-1200);
+        assertThat(balance("fund", region)).isEqualTo(100);
+        assertThat(count("SELECT COUNT(*) FROM wallet_tx")).isEqualTo(txBefore);
+        assertThat(jdbc.queryForObject("SELECT visit_amount FROM reservation WHERE id = ?", Integer.class, r)).isEqualTo(30000);
+        assertThat(jdbc.queryForObject("SELECT status FROM visit_report WHERE reservation_id = ?", String.class, r)).isEqualTo("action_pending");
     }
 
     @Test
@@ -286,7 +292,8 @@ class CorrectionAndLateVisitTest {
         jdbc.update("INSERT INTO wallet (owner_type, owner_id, balance) VALUES ('fund', ?, 1000)", region);
         report(r, "not_processed", "valid");
 
-        lateVisit(r, 30000).andExpect(status().isConflict()).andExpect(jsonPath("$.error.code").value("insufficient_balance"));
+        lateVisit(r, 30000).andExpect(status().isConflict()).andExpect(jsonPath("$.error.code").value("insufficient_balance"))
+                .andExpect(jsonPath("$.error.message").value("상인회 기금이 부족하여 늦은 방문 처리를 진행할 수 없습니다."));
 
         assertThat(jdbc.queryForObject("SELECT status FROM reservation WHERE id = ?", String.class, r)).isEqualTo("canceled");
         assertThat(jdbc.queryForObject("SELECT status FROM coupon WHERE id = ?", String.class, coupon)).isEqualTo("apply_canceled");
@@ -341,7 +348,11 @@ class CorrectionAndLateVisitTest {
         jdbc.update("UPDATE wallet SET balance = 500 WHERE owner_type = 'fund' AND owner_id = ?", region);
 
         // 30,000으로 정정 → 할인 3,000. 기금에서 1,000을 다시 잡아야 하는데 500뿐
-        correct(r, 30000).andExpect(status().isConflict()).andExpect(jsonPath("$.error.code").value("insufficient_balance"));
+        int txBefore = count("SELECT COUNT(*) FROM wallet_tx");
+        correct(r, 30000).andExpect(status().isConflict()).andExpect(jsonPath("$.error.code").value("insufficient_balance"))
+                .andExpect(jsonPath("$.error.message").value("상인회 기금이 부족하여 금액 정정을 진행할 수 없습니다.")); // D31
+        assertThat(count("SELECT COUNT(*) FROM wallet_tx")).isEqualTo(txBefore);
+        assertThat(jdbc.queryForObject("SELECT visit_amount FROM reservation WHERE id = ?", Integer.class, r)).isEqualTo(2000);
         assertThat(jdbc.queryForObject("SELECT discount_applied FROM coupon WHERE id = ?", Integer.class, coupon)).isEqualTo(2000);
         assertThat(jdbc.queryForObject("SELECT budget_counted_amount FROM coupon WHERE id = ?", Integer.class, coupon)).isEqualTo(2000);
         assertThat(count("SELECT COUNT(*) FROM visit_amount_correction")).isZero();
