@@ -70,6 +70,8 @@ class AssociationSettlementTest {
     @AfterEach
     void clean() {
         clock.reset();
+        jdbc.update("DELETE FROM notification");
+        jdbc.update("DELETE FROM wallet_tx");
         for (String t : new String[] {"visit_report", "referral_fee", "settlement", "reservation", "customer", "account", "store", "region"}) {
             jdbc.update("DELETE FROM " + t);
         }
@@ -234,6 +236,31 @@ class AssociationSettlementTest {
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM visit_report WHERE reservation_id = ?", Integer.class, r)).isZero();
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM settlement WHERE region_id = ? AND month = '2026-11' AND status = 'confirmed'",
                 Integer.class, region)).isEqualTo(1);
+    }
+
+    @Test
+    void FR_STL_05_10_11월_정산_확정_전이고_미처리_신고가_있어도_12월_예약_방문_처리는_막히지_않는다() throws Exception {
+        // 11월: 끝나지 않은 신고가 있어 확정할 수 없는 상태
+        long novemberVisit = visitedNovember(customer);
+        jdbc.update("INSERT INTO visit_report (reservation_id, customer_id, type, status, created_at) VALUES (?, ?, 'amount', 'received', NOW(6))",
+                novemberVisit, customer);
+        // 12월 7일 10:00(Asia/Seoul) 시작한 B 가게 확정 예약
+        long december = insert("INSERT INTO reservation (reservation_no, store_id, customer_id, start_at, party_size, status, requested_at, confirmed_at)"
+                + " VALUES ('" + java.util.UUID.randomUUID().toString().substring(0, 8) + "', " + storeB + ", " + customer
+                + ", '2026-12-07 01:00:00', 2, 'confirmed', '2026-12-01 00:00:00', '2026-12-01 00:00:00')");
+
+        mvc.perform(post("/api/v1/owner/reservations/" + december + "/visit").with(TestCsrf.csrf(mvc)).with(user("ownerB"))
+                        .contentType(org.springframework.http.MediaType.APPLICATION_JSON).content("{\"visitAmount\": 20000}"))
+                .andExpect(status().isOk());
+
+        java.util.Map<String, Object> row = jdbc.queryForMap("SELECT status, visit_amount, settlement_month FROM reservation WHERE id = ?", december);
+        assertThat(row.get("status")).isEqualTo("visited");
+        assertThat(((Number) row.get("visit_amount")).intValue()).isEqualTo(20000);
+        assertThat(row.get("settlement_month")).isEqualTo("2026-12");
+        // 11월은 여전히 확정 전이고 신고도 그대로
+        mvc.perform(post("/api/v1/association/settlements/2026-11/confirm").with(TestCsrf.csrf(mvc)).with(user("assoc1")))
+                .andExpect(status().isConflict());
+        assertThat(jdbc.queryForObject("SELECT status FROM visit_report WHERE reservation_id = ?", String.class, novemberVisit)).isEqualTo("received");
     }
 
     /** 회원의 11월 방문 예약(가게 B, 방문 금액 30,000) */
