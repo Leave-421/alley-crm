@@ -133,12 +133,30 @@ export default function AssociationCouponsPage() {
   );
 }
 
+const SHORT_DATE = new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', month: 'long', day: 'numeric' });
+
+/**
+ * 행사 상태 배지(B33 #495, 3.8 E29). 반환 완료(budgetReleasedAt)가 가장 앞이고, 그다음 수동 중단 · 받는 중 · 받기 전 · 받기 마감(수량 소진) ·
+ * 쓰는 기간 끝(반환 대기) · 받는 기간 끝. 중단 가능 여부는 이 배지가 아니라 서버의 stoppable로만 정한다.
+ */
 function statusOf(event) {
+  const now = Date.now();
+  if (event.budgetReleasedAt) return { tone: 'visited', label: '반환 완료' };
   if (event.stoppedAt) return { tone: 'canceled', label: '중단' };
   if (event.issuable) return { tone: 'confirmed', label: '받는 중' };
-  if (event.remainingQuantity <= 0) return { tone: 'neutral', label: '받기 마감' };
-  if (Date.parse(event.issueStartAt) > Date.now()) return { tone: 'requested', label: '받기 전' };
+  if (Date.parse(event.issueStartAt) > now) return { tone: 'requested', label: '받기 전' };
+  if (event.remainingQuantity <= 0 && now < Date.parse(event.issueEndAt)) return { tone: 'neutral', label: '받기 마감(수량 소진)' };
+  if (now >= Date.parse(event.validEndAt)) return { tone: 'neutral', label: '쓰는 기간 끝 · 반환 대기' };
   return { tone: 'neutral', label: '받는 기간 끝' };
+}
+
+/** 예산 안내 한 줄. 반환 완료 뒤에는 remainingBudget을 현재 잔액 · 반환액처럼 보이지 않는다(3.8, 최초 반환액 필드는 없음) */
+function budgetHint(event) {
+  if (event.budgetReleasedAt) {
+    return `쓰는 기간이 끝나 쓰지 않은 예산을 공동 기금으로 돌려줬어요(${SHORT_DATE.format(new Date(event.budgetReleasedAt))}). 잡은 예산과 쓴 예산은 기록으로 남아요.`;
+  }
+  if (event.stoppedAt) return '중단해서 새로 받기만 멈췄어요. 받은 쿠폰은 쓰는 기간까지 쓸 수 있고, 쓰지 않은 예산은 쓰는 기간이 끝나면 공동 기금으로 돌아가요.';
+  return '쓰지 않은 예산은 쓰는 기간이 끝나면 공동 기금으로 돌아가요.';
 }
 
 function describeBenefit(event) {
@@ -147,7 +165,10 @@ function describeBenefit(event) {
     : `${event.discountPercent}% 할인(한 장 최대 ${formatWon(event.maxDiscountAmount)})`;
 }
 
-/** 행사 한 개: 혜택 · 가게 · 기간, 발급 수 / 수량, 잡은 · 쓴 · 남은 예산, 중단(FR-CPN-12 · 13) */
+/**
+ * 행사 한 개: 혜택 · 가게 · 기간, 발급 수 / 수량, 잡은 · 쓴 · 남은 예산, 중단(FR-CPN-12 · 13).
+ * 중단 버튼은 stoppable: true일 때만(B33). 중단이 409(받는 기간 끝 · 쓰는 기간 끝 · 이미 중단 · 반환 완료)면 최신 목록을 다시 읽는다.
+ */
 function EventCard({ event, stores, onStopped, onOutdated }) {
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -159,13 +180,14 @@ function EventCard({ event, stores, onStopped, onOutdated }) {
       : event.storeIds.map((storeId) => stores.find((store) => store.id === storeId)?.name ?? `가게 ${storeId}`).join(' · ');
 
   async function stop() {
+    if (busy) return; // 연타 중복 요청 방지
     setBusy(true);
     setError(null);
     try {
       onStopped(await stopAssociationCouponEvent(event.id));
     } catch (caught) {
       if (caught instanceof ApiError && (caught.code === 'conflict' || caught.code === 'not_found')) {
-        onOutdated(`'${event.title}' 행사는 이미 중단됐거나 바뀌었어요. 목록을 다시 불러왔어요.`);
+        onOutdated(`'${event.title}' 행사는 받는 기간이 끝났거나 이미 중단 · 예산 반환돼 중단할 수 없어요. 최신 상태로 다시 불러왔어요.`);
         return;
       }
       setError(caught instanceof ApiError ? caught.message : '중단하지 못했어요.');
@@ -205,22 +227,20 @@ function EventCard({ event, stores, onStopped, onOutdated }) {
         <div>
           <dt>예산</dt>
           <dd>
-            남은 {formatWon(event.remainingBudget)} · 쓴 {formatWon(event.usedBudget)} · 잡은 {formatWon(event.reservedBudget)}
+            {event.budgetReleasedAt
+              ? `잡은 ${formatWon(event.reservedBudget)} · 쓴 ${formatWon(event.usedBudget)} · 반환 완료`
+              : `남은 ${formatWon(event.remainingBudget)} · 쓴 ${formatWon(event.usedBudget)} · 잡은 ${formatWon(event.reservedBudget)}`}
           </dd>
         </div>
       </dl>
-      {event.budgetReleasedAt ? (
-        <p className={styles.hint}>쓰지 않은 예산은 공동 기금으로 돌아갔어요.</p>
-      ) : (
-        <p className={styles.hint}>쓰지 않은 예산은 쓰는 기간이 끝나면 공동 기금으로 돌아가요.</p>
-      )}
+      <p className={styles.hint}>{budgetHint(event)}</p>
 
       {error && (
         <p className={styles.error} role="alert">
           {error}
         </p>
       )}
-      {!event.stoppedAt &&
+      {event.stoppable === true &&
         (confirming ? (
           <div className={styles.confirmBox}>
             <p className={styles.warning}>중단하면 다시 켤 수 없어요. 새로 받기만 멈추고, 이미 받은 쿠폰은 유효기간까지 쓸 수 있어요. 예산은 쓰는 기간이 끝날 때 돌아가요.</p>

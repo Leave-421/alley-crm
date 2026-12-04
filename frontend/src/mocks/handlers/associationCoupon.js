@@ -51,8 +51,52 @@ let events = [
     confirmedAt: new Date(Date.now() - 86_400_000).toISOString(),
     stoppedAt: null,
   },
+  // B33(#495) 상태별 확인용: 쓰는 기간이 끝나 예산 반환까지 끝난 행사(반환 완료 → 중단 버튼 없음)
+  {
+    id: '3',
+    title: '10월 골목 가을 할인',
+    benefitType: 'fixed_discount',
+    discountAmount: 1000,
+    discountPercent: null,
+    maxDiscountAmount: null,
+    eligibleStoreScope: 'all',
+    storeIds: [],
+    totalQuantity: 10,
+    issuedCount: 6,
+    issueStartAt: '2026-10-01T00:00:00Z',
+    issueEndAt: '2026-10-15T15:00:00Z',
+    validStartAt: '2026-10-01T00:00:00Z',
+    validEndAt: '2026-10-31T15:00:00Z',
+    reservedBudget: 10000,
+    usedBudget: 4000,
+    budgetReleasedAt: '2026-11-01T00:05:00Z',
+    confirmedAt: '2026-09-30T03:00:00Z',
+    stoppedAt: null,
+  },
+  // 받는 기간 안이지만 수량이 다 나간 행사(받기 마감이어도 중단은 할 수 있다, stoppable true)
+  {
+    id: '4',
+    title: '12월 첫 주 선착순',
+    benefitType: 'fixed_discount',
+    discountAmount: 3000,
+    discountPercent: null,
+    maxDiscountAmount: null,
+    eligibleStoreScope: 'selected',
+    storeIds: ['1', '2'],
+    totalQuantity: 5,
+    issuedCount: 5,
+    issueStartAt: new Date(Date.now() - 2 * 86_400_000).toISOString(),
+    issueEndAt: new Date(Date.now() + 3 * 86_400_000).toISOString(),
+    validStartAt: new Date(Date.now() - 2 * 86_400_000).toISOString(),
+    validEndAt: new Date(Date.now() + 10 * 86_400_000).toISOString(),
+    reservedBudget: 15000,
+    usedBudget: 6000,
+    budgetReleasedAt: null,
+    confirmedAt: new Date(Date.now() - 3 * 86_400_000).toISOString(),
+    stoppedAt: null,
+  },
 ];
-let nextId = 3;
+let nextId = 5;
 
 // 회원이 받은 상인회 쿠폰(3.9). 한 사람당 행사마다 1장
 const claimed = []; // { accountId, coupon }
@@ -134,7 +178,12 @@ function toResponse(event) {
   const remainingQuantity = event.totalQuantity - event.issuedCount;
   const issuable =
     event.stoppedAt === null && Date.parse(event.issueStartAt) <= now && now < Date.parse(event.issueEndAt) && remainingQuantity >= 1;
-  return { ...event, remainingQuantity, remainingBudget: event.reservedBudget - event.usedBudget, issuable };
+  return { ...event, remainingQuantity, remainingBudget: event.reservedBudget - event.usedBudget, issuable, stoppable: isStoppable(event, now) };
+}
+
+/** 3.8 stoppable(E29): 발급 종료 전 · 사용 종료 전이고 수동 중단 · 반환 완료 이력이 없을 때. 받기 전 · 수량 소진도 중단할 수 있다 */
+function isStoppable(event, now = Date.now()) {
+  return event.stoppedAt === null && event.budgetReleasedAt === null && now < Date.parse(event.issueEndAt) && now < Date.parse(event.validEndAt);
 }
 
 function rejectNonAssociation() {
@@ -213,13 +262,14 @@ export const associationCouponHandlers = [
     return HttpResponse.json(toResponse(event), { status: 201 });
   }),
 
-  // POST /api/v1/association/coupon-events/{eventId}/stop — 새로 받기만 멈춘다. 예산은 지금 돌려주지 않는다
+  // POST /api/v1/association/coupon-events/{eventId}/stop — 새로 받기만 멈춘다. 예산은 지금 돌려주지 않는다.
+  // stoppable과 같은 조건(E29): 받는 기간 끝 · 쓰는 기간 끝 · 이미 중단 · 반환 완료면 409 conflict
   http.post('/api/v1/association/coupon-events/:eventId/stop', (info) => {
     const blocked = rejectInvalidCsrf(info) ?? rejectNonAssociation();
     if (blocked) return blocked;
     const found = events.find((event) => event.id === info.params.eventId);
     if (!found) return errorResponse(404, 'not_found', '행사를 찾을 수 없어요.');
-    if (found.stoppedAt !== null) return errorResponse(409, 'conflict', '이미 중단한 행사예요.');
+    if (!isStoppable(found)) return errorResponse(409, 'conflict', '이미 끝났거나 중단 · 예산 반환된 행사라 중단할 수 없어요.');
     const stopped = { ...found, stoppedAt: new Date().toISOString() };
     events = events.map((event) => (event.id === found.id ? stopped : event));
     return HttpResponse.json(toResponse(stopped));
