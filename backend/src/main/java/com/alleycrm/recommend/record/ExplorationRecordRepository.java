@@ -13,7 +13,7 @@ import org.springframework.stereotype.Repository;
 /**
  * 탐색 기록 · 정식 코스 제안 표(D19). 노출 · 제안은 유일 제약으로 중복을 거른다:
  * {@code ON DUPLICATE KEY UPDATE id = id}로 이미 있으면 아무것도 바꾸지 않고, 잠그는 읽기로 그 행을 다시 읽는다.
- * 잠그는 읽기라 동시에 다른 트랜잭션이 먼저 넣은 행도 보인다. 시각은 UTC 값이다.
+ * 잠그는 읽기라 동시에 다른 트랜잭션이 먼저 넣은 행도 보인다(배포 DB TiDB는 FOR SHARE를 지원하지 않아 FOR UPDATE). 시각은 UTC 값이다.
  */
 @Repository
 class ExplorationRecordRepository {
@@ -78,7 +78,7 @@ class ExplorationRecordRepository {
         return jdbc.queryForObject("""
                 SELECT id FROM recommendation_exposure
                 WHERE visitor_id = ? AND display_id = ? AND recommended_store_id = ?
-                FOR SHARE
+                FOR UPDATE
                 """, Long.class, visitorId, displayId.toString(), item.storeId());
     }
 
@@ -109,7 +109,7 @@ class ExplorationRecordRepository {
         return jdbc.queryForObject("""
                 SELECT id, recommended_store_id, first_shown_at FROM course_proposal
                 WHERE base_reservation_id = ? AND recommended_store_id = ?
-                FOR SHARE
+                FOR UPDATE
                 """,
                 (rs, n) -> new RecordedProposal(
                         rs.getLong("recommended_store_id"),
