@@ -106,7 +106,8 @@ class ChangeRequestTest {
         jdbc.update("UPDATE wallet SET balance = 5000 WHERE owner_id = ?", member);
         long r = reservation(2);
         change(r, "2026-11-29T10:00:00Z", 3).andExpect(status().isConflict())
-                .andExpect(jsonPath("$.error.code").value("insufficient_balance"));
+                .andExpect(jsonPath("$.error.code").value("insufficient_balance"))
+                .andExpect(jsonPath("$.error.message").value("가상 잔액이 예약금보다 적습니다. 충전 후 다시 시도해 주세요.")); // 손님 문구 유지(D31)
 
         Map<String, Object> row = row(r);
         assertThat(row.get("status")).isEqualTo("confirmed");

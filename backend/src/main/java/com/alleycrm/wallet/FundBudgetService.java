@@ -114,8 +114,8 @@ public class FundBudgetService {
         long budget = num(e, "total_quantity") * perCoupon(e);
         jdbc.update("UPDATE association_coupon_event SET reserved_budget = ? WHERE id = ?", budget, eventId);
         if (budget > 0) {
-            wallets.post(WalletOwner.fund(num(e, "region_id")), WalletTxType.FUND_BUDGET_RESERVED,
-                    -budget, null, eventId);
+            wallets.postTx(WalletOwner.fund(num(e, "region_id")), WalletTxType.FUND_BUDGET_RESERVED,
+                    -budget, null, eventId, WalletService.FUND_SHORT_EVENT);
         }
         return budget;
     }
@@ -228,7 +228,7 @@ public class FundBudgetService {
         long counted = longOrZero(c, "budget_counted_amount");
         long delta = counted - actual;
         if (delta != 0) {
-            postBudgetDelta(num(c, "region_id"), delta, reservationId, num(c, "event_id"));
+            postBudgetDelta(num(c, "region_id"), delta, reservationId, num(c, "event_id"), WalletService.FUND_SHORT_LATE_VISIT);
         }
         jdbc.update("UPDATE coupon SET budget_counted_amount = ? WHERE id = ?", actual, num(c, "id"));
         return delta;
@@ -288,17 +288,17 @@ public class FundBudgetService {
         long delta = (counted == null ? 0 : counted) - (long) discountAfter;
         Long txId = null;
         if (delta != 0) {
-            txId = postBudgetDelta(event.regionId(), delta, reservationId, event.eventId());
+            txId = postBudgetDelta(event.regionId(), delta, reservationId, event.eventId(), WalletService.FUND_SHORT_CORRECTION);
         }
         jdbc.update("UPDATE coupon SET budget_counted_amount = ? WHERE id = ?", discountAfter, couponId);
         return txId;
     }
 
     /** 기금 예산 증감 기록: +면 돌려줌(released), −면 다시 잡음(reserved). 거래 id를 돌려준다 */
-    private long postBudgetDelta(long regionId, long delta, long reservationId, long eventId) {
+    private long postBudgetDelta(long regionId, long delta, long reservationId, long eventId, String shortMessage) {
         return wallets.postTx(WalletOwner.fund(regionId),
                 delta > 0 ? WalletTxType.FUND_BUDGET_RELEASED : WalletTxType.FUND_BUDGET_RESERVED,
-                delta, reservationId, eventId);
+                delta, reservationId, eventId, shortMessage);
     }
 
     /** 한 장 최대 할인액: 정액은 할인 금액, 정률은 최대 할인액(상인회 쿠폰은 필수) */
