@@ -173,9 +173,11 @@ function MonthlySettlement({ month, isThisMonth, now, onMove, onConfirmed }) {
           {data.stores.length === 0 ? (
             <p className={styles.hint}>이 달에는 소개 수수료가 없어요.</p>
           ) : (
+            <>
+            {/* 설명은 표 밖에 둔다. 표 안 caption은 가로 스크롤 상자 폭을 따라가 좁은 화면에서 잘렸다 */}
+            <p id="fund-store-table-desc" className={styles.muted}>가게별 소개 건(정산 귀속 월 기준). 평균 방문 금액은 쿠폰 할인 후 금액이에요.</p>
             <div className={styles.tableWrap}>
-              <table className={styles.table}>
-                <caption className={styles.muted}>가게별 소개 건(정산 귀속 월 기준). 평균 방문 금액은 쿠폰 할인 후 금액이에요.</caption>
+              <table className={styles.table} aria-describedby="fund-store-table-desc">
                 <thead>
                   <tr>
                     <th scope="col">가게</th>
@@ -198,6 +200,7 @@ function MonthlySettlement({ month, isThisMonth, now, onMove, onConfirmed }) {
                 </tbody>
               </table>
             </div>
+            </>
           )}
 
           <p className={styles.hint}>

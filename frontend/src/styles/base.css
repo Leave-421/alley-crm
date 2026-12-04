@@ -19,6 +19,9 @@ body {
   /* 바탕은 한 색(질감 · 그라데이션 없음). 카드가 그림자로 떠 보인다 */
   background: var(--color-bg);
   -webkit-font-smoothing: antialiased;
+  /* 한글 단어 중간에서 줄이 끊기지 않게. 띄어쓰기 없이 긴 글자(주소 · 번호)는 칸 안에서 끊는다 */
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
 
 h1,
