@@ -6,7 +6,6 @@ import com.alleycrm.common.time.ServiceTime;
 import com.alleycrm.reservation.request.SlotRules;
 import com.alleycrm.reservation.request.StoreSlotReader;
 import com.alleycrm.reservation.request.StoreSnapshot;
-import com.alleycrm.store.StoreJoinStatus;
 import com.alleycrm.wallet.WalletOwner;
 import com.alleycrm.wallet.WalletService;
 import com.alleycrm.wallet.WalletTxType;
@@ -99,9 +98,8 @@ class ReservationChangeService {
         LocalDate today = LocalDate.ofInstant(now, ServiceTime.ZONE);
         LocalDate day = LocalDate.ofInstant(start, ServiceTime.ZONE);
         boolean taken = slots.taken(store.id(), start) - (start.equals(r.getStartAt()) ? 1 : 0) >= store.capacityPerSlot();
-        // 탈퇴 신청 중이면 새 시각 · 인원으로 바꾸는 변경도 받지 않는다(기존 예약은 그대로, D25)
-        if (!"open".equals(store.businessStatus()) || !store.reservationEnabled() || !start.isAfter(now)
-                || StoreJoinStatus.WITHDRAW_REQUESTED.equals(store.joinStatus())
+        // 영업 상태 · 예약 받기 · 탈퇴 신청(D25)은 슬롯 조회 · 신규 예약과 같은 판단(D30)
+        if (!slots.acceptsOn(store, day) || !start.isAfter(now)
                 || day.isAfter(today.plusDays(store.bookingWindowDays()))
                 || !SlotRules.isSlotStart(store, start) || taken) {
             throw new ApiException(ErrorCode.SLOT_UNAVAILABLE);
