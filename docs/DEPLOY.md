@@ -43,7 +43,7 @@
 ## 프론트 (Vercel)
 
 - 루트 디렉터리 `frontend`, 빌드 `npm run build`, 출력 `dist`
-- `frontend/vercel.json`에 `/api/:path*` → 백엔드 rewrite와 SPA fallback(`/(.*)` → `/index.html`)이 있다. 백엔드 주소가 정해지면 `BACKEND_HOST`를 실제 호스트로 바꾼다.
+- `frontend/vercel.json`에 `/api/:path*` → 백엔드 rewrite와 SPA fallback(`/(.*)` → `/index.html`)이 있다. 백엔드 주소는 `alley-crm-api.onrender.com`이다(바뀌면 여기를 고친다).
 
 ## TiDB에 스키마 넣기
 
