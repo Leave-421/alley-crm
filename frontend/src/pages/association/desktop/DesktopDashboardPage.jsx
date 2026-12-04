@@ -12,6 +12,7 @@ import dash from '@/pages/association/dashboard/Dashboard.module.css';
 import shared from '@/pages/association/coupons/AssociationCoupons.module.css';
 import { formatWon } from '@/pages/owner/settlement/settlementFormat.js';
 import styles from './DesktopDashboardPage.module.css';
+import ArrowLink from '@/components/ArrowLink/ArrowLink.jsx';
 
 const BELOW_MINIMUM = '5명 미만';
 
@@ -53,9 +54,9 @@ export default function DesktopDashboardPage() {
           <p className={shared.lead}>상인회 주요 지표를 넓은 화면 한 장에 모았어요. 5명 미만 묶음은 숫자를 숨겨요.</p>
         </div>
         <nav className={styles.nav} aria-label="데스크톱 대시보드 바로가기">
-          <Link to="/association/flow">방문 흐름 자세히 ›</Link>
-          <Link to="/association/settlement">공동 기금 · 월 정산 ›</Link>
-          <Link to="/association">대시보드(앱 화면) ›</Link>
+          <ArrowLink to="/association/flow">방문 흐름 자세히</ArrowLink>
+          <ArrowLink to="/association/settlement">공동 기금 · 월 정산</ArrowLink>
+          <ArrowLink to="/association">대시보드(앱 화면)</ArrowLink>
         </nav>
       </header>
 
@@ -193,7 +194,7 @@ function FlowPanel({ stores, flows }) {
       kind="grid"
       title={`${stores.length}곳 연계 방문 흐름`}
       sub="선 굵기 · 숫자 = 확인된 연계 방문 수(두 방향 합)"
-      link={<Link to="/association/flow">방문 흐름 자세히 ›</Link>}
+      link={<ArrowLink to="/association/flow">방문 흐름 자세히</ArrowLink>}
     >
       <FlowMap stores={stores} links={flows.links ?? []} label={`${stores.length}개 가게 확인된 연계 방문 지도`} focus={focus} onFocus={setFocus} />
       <p className={styles.note}>
@@ -236,7 +237,7 @@ function PerformanceTable({ performance }) {
       kind="rank"
       title="가게 성과 · 손님 주고받기"
       sub="전체 기간 · 예약 많은 순. 가운데 선에서 왼쪽은 다른 가게로 보낸 손님, 오른쪽은 받은 손님이에요. 상대 가게는 보이지 않아요."
-      link={<Link to="/association/stores">가게 성과 비교 자세히 ›</Link>}
+      link={<ArrowLink to="/association/stores">가게 성과 비교 자세히</ArrowLink>}
     >
       <div className={styles.tableWrap}>
         <table className={styles.table}>

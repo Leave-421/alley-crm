@@ -14,6 +14,7 @@ import Button from '@/components/Button/Button.jsx';
 import { addMonths, formatDateTime, formatMonth, formatSignedWon, formatWon, toMonthKey } from '@/pages/owner/settlement/settlementFormat.js';
 import styles from '@/pages/owner/settlement/Settlement.module.css';
 import Chevron from '@/components/Chevron/Chevron.jsx';
+import ArrowLink from '@/components/ArrowLink/ArrowLink.jsx';
 
 const PAGE_SIZE = 20;
 
@@ -55,6 +56,11 @@ export default function FundSettlementPage() {
         <h1 className={styles.title}>공동 기금 · 정산</h1>
         <p className={styles.lead}>소개 수수료가 모인 공동 기금과 달마다의 정산을 확인하고 확정해요. 실제 돈은 오가지 않아요.</p>
       </header>
+      <nav className={styles.links} aria-label="정산 바로가기">
+        <ArrowLink to="/association/settlement/fund">공동 기금 적립 내역</ArrowLink>
+        <ArrowLink to="/association/settlement/coupons">상인회 쿠폰 관리</ArrowLink>
+        <ArrowLink to="/association/settlement/reports">신고 처리</ArrowLink>
+      </nav>
 
       {notice && (
         <p className={styles.notice} role="status">
@@ -86,12 +92,6 @@ export default function FundSettlementPage() {
           <FundSection reloadKey={fundReload} />
         </div>
       </div>
-
-      <nav className={styles.links} aria-label="정산 바로가기">
-        <Link to="/association/settlement/fund">공동 기금 적립 내역 ›</Link>
-        <Link to="/association/settlement/coupons">상인회 쿠폰 관리 ›</Link>
-        <Link to="/association/settlement/reports">신고 처리 ›</Link>
-      </nav>
     </main>
   );
 }

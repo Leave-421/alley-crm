@@ -10,7 +10,7 @@ import CustomerTabs from './CustomerTabs.jsx';
 
 const BELOW_MINIMUM = '5명 미만';
 const REASONS = Object.keys(CANCEL_RATE_REASON_LABELS);
-const REASON_COLORS = ['#9a3a4e', '#7c8a3a', '#d0708c']; // 상인회 대시보드 취소 사유와 같은 색(버건디 · 올리브 · 장미), 사유 순서 고정
+const REASON_COLORS = ['#5a2150', '#7c8a3a', '#9b7bd0']; // 상인회 대시보드 취소 사유와 같은 색(버건디 · 올리브 · 장미), 사유 순서 고정
 const WEEKDAY = new Intl.DateTimeFormat('ko-KR', { timeZone: 'UTC', weekday: 'short' });
 
 /** 0.2 → '20%', null → '—' */

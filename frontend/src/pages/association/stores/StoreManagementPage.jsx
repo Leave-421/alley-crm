@@ -6,6 +6,7 @@ import Button from '@/components/Button/Button.jsx';
 import ParticipatingStores from './ParticipatingStores.jsx';
 import StoreJoinRequests from './StoreJoinRequests.jsx';
 import styles from './StoreManagement.module.css';
+import ArrowLink from '@/components/ArrowLink/ArrowLink.jsx';
 
 const SHARING_SUMMARY = [
   { item: '이름 · 연락처 · 방문한 가게 목록', rule: '필수 공유(끌 수 없음)' },
@@ -67,6 +68,9 @@ export default function StoreManagementPage() {
         <h1 className={styles.title}>가게 관리</h1>
         <p className={styles.lead}>가입 신청을 처리하고, 참여 가게의 지도 위치 · 주소를 관리해요.</p>
       </header>
+      <nav aria-label="가게 관리 바로가기">
+        <ArrowLink to="/association/stores/manage/withdrawals">미정산 확인 후 탈퇴 처리</ArrowLink>
+      </nav>
 
       {notice && (
         <p className={styles.notice} role="status">
@@ -102,12 +106,8 @@ export default function StoreManagementPage() {
             </div>
           ))}
         </dl>
-        <Link to="/association/stores/manage/share">공유 항목 설정 ›</Link>
+        <ArrowLink to="/association/stores/manage/share">공유 항목 설정</ArrowLink>
       </section>
-
-      <nav aria-label="가게 관리 바로가기">
-        <Link to="/association/stores/manage/withdrawals">미정산 확인 후 탈퇴 처리 ›</Link>
-      </nav>
     </main>
   );
 }

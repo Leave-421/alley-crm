@@ -5,6 +5,7 @@ import { getSharePolicy, SHARE_ITEMS, updateSharePolicyItem } from '@/api/shareP
 import Badge from '@/components/Badge/Badge.jsx';
 import Button from '@/components/Button/Button.jsx';
 import styles from '@/pages/association/coupons/AssociationCoupons.module.css';
+import ArrowLink from '@/components/ArrowLink/ArrowLink.jsx';
 
 /**
  * A-08 정보 공유 설정(B21). 기준: 07-screens A-08, FR-CUS-01 · 05 · 06, 결정 11-24 (5), CONTRACTS_API.md C11.
@@ -56,6 +57,9 @@ export default function SharePolicyPage() {
         <h1 className={styles.title}>정보 공유 설정</h1>
         <p className={styles.lead}>우리 골목 가게끼리 나누는 손님 정보 항목을 정해요. 공유 정보는 다음 방문 추천과 집계 계산에만 써요.</p>
       </header>
+      <nav aria-label="정보 공유 설정 바로가기">
+        <ArrowLink to="/association/stores/manage">가게 관리</ArrowLink>
+      </nav>
 
       <p className={styles.warning}>
         손님은 공유에 동의하지 않으면 예약할 수 없어요. 가게(사장님)는 이 설정을 바꿀 수 없고, 바꾼 값은 그 뒤 예약부터 적용돼요(이미 받은 동의 기록은 그대로).
@@ -103,10 +107,6 @@ export default function SharePolicyPage() {
           ))}
         </ul>
       )}
-
-      <nav aria-label="정보 공유 설정 바로가기">
-        <Link to="/association/stores/manage">가게 관리 ›</Link>
-      </nav>
     </main>
   );
 }

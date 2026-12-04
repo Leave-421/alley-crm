@@ -11,6 +11,7 @@ import styles from './OwnerReservations.module.css';
 import Chevron from '@/components/Chevron/Chevron.jsx';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import AnimatedNumber from '@/components/Motion/AnimatedNumber.jsx';
+import ArrowLink from '@/components/ArrowLink/ArrowLink.jsx';
 
 /** 실시간 알림 종류별 안내(C15 RESERVATION_RELOAD_TYPES). D28(#460)부터 새 예약 · 변경은 바로 확정된 뒤 알림이 온다 */
 const REALTIME_NOTICES = {
@@ -192,9 +193,9 @@ export default function OwnerReservationsPage() {
 
       {/* O-01 → O-03 '예약 운영 설정'(B10) · O-12 '가게 정보'(B24)(07-screens O-01 이동) */}
       <nav className={styles.links} aria-label="예약 관리 바로가기">
-        <Link to="/owner/settings">예약 운영 설정 ›</Link>
-        <Link to="/owner/store">가게 정보 ›</Link>
-        <Link to="/owner/reports">신고 확인 ›</Link>
+        <ArrowLink to="/owner/settings">예약 운영 설정</ArrowLink>
+        <ArrowLink to="/owner/store">가게 정보</ArrowLink>
+        <ArrowLink to="/owner/reports">신고 확인</ArrowLink>
       </nav>
 
       {notice && (

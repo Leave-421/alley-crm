@@ -7,6 +7,7 @@ import Button from '@/components/Button/Button.jsx';
 import TextField from '@/components/TextField/TextField.jsx';
 import { alleyLabel, categoryLabel, formatHours, formatMapPoint } from '@/pages/association/stores/storeFormat.js';
 import styles from '@/pages/owner/settings/ReservationSettings.module.css';
+import ArrowLink from '@/components/ArrowLink/ArrowLink.jsx';
 
 const WEEKDAYS = Object.keys(WEEKDAY_LABELS);
 
@@ -65,11 +66,11 @@ export default function StoreInfoPage() {
       )}
       {state.status === 'ready' && (
         <>
+          <nav className={styles.hint} aria-label="가게 · 예약 설정 바로가기">
+            <ArrowLink to="/owner/settings">예약 운영 설정</ArrowLink>
+          </nav>
           <HoursForm key={`${state.store.openTime}-${state.store.closeTime}-${state.store.closedDays.join()}`} store={state.store} onSaved={handleSaved} />
           <LocationView store={state.store} />
-          <nav className={styles.hint} aria-label="가게 · 예약 설정 바로가기">
-            <Link to="/owner/settings">예약 운영 설정 ›</Link>
-          </nav>
         </>
       )}
     </main>
