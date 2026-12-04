@@ -35,7 +35,7 @@
 
 .optionOn {
   border-color: #4a2347;
-  background: #ebe3e7;
+  background: #eae4f2;
 }
 
 .radio {
@@ -59,7 +59,7 @@
 .sent {
   padding: 20px;
   border-radius: 24px;
-  background: #f2dce5;
+  background: #e6dcf4;
 }
 
 .sentIcon {
@@ -70,7 +70,7 @@
   height: 48px;
   border-radius: 50%;
   background: rgba(255, 255, 255, 0.7);
-  color: #523344;
+  color: #7f3568;
   font-size: 20px;
   font-weight: 800;
 }
@@ -84,7 +84,7 @@
 
 .sentSub {
   margin-top: 4px;
-  color: #523344;
+  color: #7f3568;
   font-size: 14px;
   line-height: 22px;
 }

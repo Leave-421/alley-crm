@@ -130,7 +130,7 @@
 }
 
 .row:hover {
-  background: rgba(138, 46, 64, 0.05);
+  background: rgba(127, 53, 104, 0.05);
 }
 
 .who {
@@ -190,7 +190,7 @@
 
 .avatar_new {
   background: var(--color-pink-100);
-  color: var(--color-brand-700);
+  color: var(--color-heading);
 }
 
 .avatar_regular {
@@ -253,7 +253,7 @@
 }
 
 .recoYes {
-  color: var(--color-brand-700);
+  color: var(--color-heading);
   font-weight: var(--weight-bold);
 }
 

@@ -18,7 +18,7 @@
 
 .muted {
   flex: none;
-  color: #574050;
+  color: #5c4a7a;
 }
 
 .srOnly {
@@ -66,30 +66,30 @@
   flex: none;
   padding: 0 10px;
   border-radius: 999px;
-  background: #ebe3e7;
-  color: #523344;
+  background: #eae4f2;
+  color: #7f3568;
   font-size: 12px;
   line-height: 24px;
   font-weight: 800;
 }
 
 .badgeMuted {
-  background: #f3edf1;
-  color: #8a6a7c;
+  background: #f1edf7;
+  color: #5c4a7a;
 }
 
 .badgeRec {
-  background: #f5e2dc;
-  color: #8e3b30;
+  background: #ece1f2;
+  color: #561616;
 }
 
 .badgeCoupon {
-  background: #fbe2e5;
-  color: #7a3a58;
+  background: #ebe0f4;
+  color: #5a2d78;
 }
 
 .badgeDelay {
-  background: #eee0ec;
+  background: #ece4f6;
   color: #4a2347;
 }
 
@@ -97,8 +97,8 @@
   margin: 4px 0 0;
   padding: 10px 12px;
   border-radius: 14px;
-  background: #f2dce5;
-  color: #523344;
+  background: #e6dcf4;
+  color: #7f3568;
   font-size: 13px;
   line-height: 19px;
   font-weight: 600;
@@ -114,7 +114,7 @@
   justify-content: space-between;
   gap: 12px;
   padding: 13px 0;
-  border-bottom: 1px solid #e4d9df;
+  border-bottom: 1px solid #e2dbed;
   font-size: 14px;
 }
 
@@ -143,7 +143,7 @@
   align-items: flex-start;
   gap: 12px;
   padding: 12px 0;
-  border-bottom: 1px solid #e4d9df;
+  border-bottom: 1px solid #e2dbed;
   font-size: 14px;
   line-height: 20px;
 }
@@ -153,7 +153,7 @@
 }
 
 .stepSeparate {
-  border-top: 1px dashed #d0bec8;
+  border-top: 1px dashed #cbbfe0;
 }
 
 .stepDot {
@@ -162,7 +162,7 @@
   place-items: center;
   width: 22px;
   height: 22px;
-  border: 1.5px solid #d0bec8;
+  border: 1.5px solid #cbbfe0;
   border-radius: 50%;
   color: #fff;
   font-size: 12px;
@@ -170,14 +170,14 @@
 }
 
 .stepDone {
-  border-color: #523344;
-  background: #523344;
+  border-color: #7f3568;
+  background: #7f3568;
 }
 
 .stepCanceled {
   margin: 0;
   padding: 14px 18px;
-  color: #574050;
+  color: #5c4a7a;
   font-size: 14px;
   line-height: 20px;
 }
@@ -186,8 +186,8 @@
   margin-top: 12px;
   padding: 12px 14px;
   border-radius: 16px;
-  background: #e6dae1;
-  color: #523344;
+  background: #e3dbee;
+  color: #7f3568;
   font-size: 13px;
   line-height: 20px;
   font-weight: 600;

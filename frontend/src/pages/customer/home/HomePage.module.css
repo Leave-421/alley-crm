@@ -40,8 +40,8 @@
   min-height: 24px;
   padding: 0 10px;
   border-radius: var(--radius-badge);
-  background: #f2dce5;
-  color: #7a3a58;
+  background: #e6dcf4;
+  color: #5a2d78;
   font-size: var(--text-sm);
   font-weight: var(--weight-bold);
   line-height: 16px;
@@ -70,7 +70,7 @@
   aspect-ratio: 1024 / 506;
   overflow: hidden;
   border-radius: 18px;
-  background: #e1d4db;
+  background: #ddd3ec;
 }
 
 .mapImage {
@@ -128,7 +128,7 @@
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #9c4a6b;
+  background: #7f3568;
 }
 
 .caption {
@@ -165,7 +165,7 @@
   align-items: center;
   gap: var(--space-3);
   min-height: 60px;
-  border-bottom: 1px solid #e4d9df;
+  border-bottom: 1px solid #e2dbed;
   color: var(--color-text);
   text-decoration: none;
 }
@@ -182,7 +182,7 @@
 
 .chevron {
   flex: none;
-  color: #8e6f80;
+  color: #5c4a7a;
 }
 
 /* 넓은 화면: 동네 그림 카드를 크게, 바로 가기는 오른쪽 열 */
@@ -246,7 +246,7 @@
 /* ── 글씨 단계 · 색 정돈 ── */
 /* 화면 제목(가장 크게, 버건디) > 구역 · 카드 제목(굵게, 먹색) > 본문. 배지는 정보(회색) · 혜택(분홍) 두 가지 */
 .greeting {
-  color: var(--color-brand-700);
+  color: var(--color-heading);
   font-family: var(--font-display);
   font-size: 25px;
   font-weight: var(--weight-heavy);
@@ -273,7 +273,7 @@
 
 .badge {
   background: var(--color-pink-100);
-  color: var(--color-brand-700);
+  color: var(--color-heading);
 }
 
 .rowLabel {

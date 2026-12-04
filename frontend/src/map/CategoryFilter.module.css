@@ -29,7 +29,7 @@
   padding: 18px 16px 20px;
   border-radius: 28px 28px 0 0;
   background: #fff;
-  box-shadow: 0 -8px 24px rgba(19, 10, 13, 0.18);
+  box-shadow: 0 -8px 24px rgba(20, 10, 31, 0.18);
   animation: sheet-in 0.32s cubic-bezier(0.32, 0.72, 0, 1); /* 가게 시트와 같은 곡선으로 아래에서 올라온다 */
 }
 
@@ -68,9 +68,9 @@
   padding: 0 12px;
   border: 0;
   border-radius: 14px;
-  background: #fbf7f9;
-  box-shadow: inset 0 0 0 1px #d3c1cb;
-  color: #3f242a;
+  background: #faf7fd;
+  box-shadow: inset 0 0 0 1px #cec2e3;
+  color: #2f1240;
   font: inherit;
   font-size: 13px;
   font-weight: 700;
@@ -78,7 +78,7 @@
 }
 
 .optionOn {
-  background: linear-gradient(180deg, #5e3b4e, #3f242a);
+  background: #2f1240;
   box-shadow: none;
   color: #fbf5fa;
 }
@@ -94,7 +94,7 @@
   margin-top: 14px;
   border: 0;
   border-radius: 16px;
-  background: linear-gradient(180deg, #5e3b4e 0%, #3f242a 100%);
+  background: #2f1240;
   color: #fbf5fa;
   font: inherit;
   font-size: 14px;

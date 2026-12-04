@@ -208,7 +208,7 @@
 
 .txOut {
   background: var(--color-pink-50);
-  color: var(--color-brand-700);
+  color: var(--color-heading);
 }
 
 .txIn {
@@ -259,10 +259,6 @@
   gap: var(--space-3);
   font-size: var(--text-md);
   font-weight: var(--weight-bold);
-}
-
-.links a {
-  color: var(--color-heading);
 }
 
 /* 상인회 공동 기금 · 정산(A-04)도 이 파일의 틀을 같이 쓴다 */

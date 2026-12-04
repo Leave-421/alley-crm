@@ -36,7 +36,7 @@
   margin: var(--space-1) 0 var(--space-4);
   padding: 4px;
   border-radius: 16px;
-  background: #f3eef1;
+  background: #f2eef8;
 }
 
 .tab {
@@ -53,7 +53,7 @@
 
 .tabOn {
   background: #fff;
-  box-shadow: 0 2px 8px rgba(150, 120, 137, 0.14);
+  box-shadow: 0 2px 8px rgba(110, 95, 150, 0.14);
   color: var(--color-ink-900);
 }
 
@@ -92,8 +92,8 @@
   min-height: 24px;
   padding: 0 10px;
   border-radius: var(--radius-badge);
-  background: #f2dce5;
-  color: #7a3a58;
+  background: #e6dcf4;
+  color: #5a2d78;
   font-size: var(--text-sm);
   font-weight: var(--weight-bold);
   white-space: nowrap;
@@ -104,7 +104,7 @@
   width: 0;
   height: 18px;
   margin-left: 32px;
-  border-left: 2px dashed #c9a9c5;
+  border-left: 2px dashed #bba4dc;
 }
 
 .row {
@@ -147,7 +147,7 @@
   min-height: 24px;
   padding: 0 10px;
   border-radius: var(--radius-badge);
-  background: #eee0ec;
+  background: #ece4f6;
   color: var(--color-ink-700);
   font-size: var(--text-sm);
   font-weight: var(--weight-bold);
@@ -159,15 +159,15 @@
 }
 
 .statusCanceled {
-  background: #f3edf1;
-  color: #8a6a7c;
+  background: #f1edf7;
+  color: #5c4a7a;
 }
 
 .note {
   margin: 8px 0 0;
   padding: 10px 14px;
   border-radius: 14px;
-  background: #e6dae1;
+  background: #e3dbee;
   color: var(--color-ink-600);
   font-size: var(--text-md);
   font-weight: var(--weight-semibold);
@@ -194,7 +194,7 @@
   padding: 10px 14px;
   border-radius: 14px;
   background: rgba(255, 255, 255, 0.62);
-  box-shadow: inset 0 0 0 1px rgba(63, 36, 42, 0.1);
+  box-shadow: inset 0 0 0 1px rgba(47, 18, 64, 0.1);
   font-size: var(--text-md);
 }
 
@@ -227,7 +227,7 @@
   border: 0;
   border-radius: 12px;
   background: rgba(255, 255, 255, 0.62);
-  box-shadow: inset 0 0 0 1px rgba(63, 36, 42, 0.16);
+  box-shadow: inset 0 0 0 1px rgba(47, 18, 64, 0.16);
   color: var(--color-ink-800);
   font-size: var(--text-md);
   font-weight: var(--weight-bold);
@@ -250,7 +250,7 @@
   margin-top: 8px;
   padding: 10px 12px;
   border-radius: 14px;
-  background: #e6dae1;
+  background: #e3dbee;
 }
 
 .confirmText {
@@ -300,7 +300,7 @@
 .next {
   margin-top: 12px;
   padding-top: 12px;
-  border-top: 1px solid #e4d9df;
+  border-top: 1px solid #e2dbed;
 }
 
 .nextHead {
@@ -323,13 +323,13 @@
   padding: 10px 12px;
   border-radius: 14px;
   background: rgba(255, 255, 255, 0.62);
-  box-shadow: inset 0 0 0 1px rgba(63, 36, 42, 0.1);
+  box-shadow: inset 0 0 0 1px rgba(47, 18, 64, 0.1);
 }
 
 /* 추천 유형별 그룹 제목(통합 순위 숫자 대신, 11-29 정책 2) */
 .nextGroup {
   margin: 8px 0 6px;
-  color: #574050;
+  color: #5c4a7a;
   font-size: var(--text-sm);
   font-weight: var(--weight-heavy);
 }
@@ -375,7 +375,7 @@
   border: 0;
   border-radius: 12px;
   background: rgba(255, 255, 255, 0.62);
-  box-shadow: inset 0 0 0 1px rgba(63, 36, 42, 0.12);
+  box-shadow: inset 0 0 0 1px rgba(47, 18, 64, 0.12);
   color: var(--color-ink-800);
   font-size: var(--text-md);
   font-weight: var(--weight-bold);
@@ -391,7 +391,7 @@
 
 /* 알림에서 연 예약(?focus=) */
 .focused {
-  box-shadow: 0 0 0 2px #9c4a6b, var(--shadow-card);
+  box-shadow: 0 0 0 2px #7f3568, var(--shadow-card);
 }
 
 /* 코스 사이: 점선 + 다음 가게까지 도보 · 길찾기(목업 GuestTrips 칩) */
@@ -412,9 +412,9 @@
   min-height: 32px;
   padding: 0 12px;
   border-radius: 999px;
-  background: #fbf7f9;
-  box-shadow: inset 0 0 0 1px #d3c1cb;
-  color: #3f242a;
+  background: #faf7fd;
+  box-shadow: inset 0 0 0 1px #cec2e3;
+  color: #2f1240;
   font-size: var(--text-sm);
   font-weight: 700;
   text-decoration: none;
@@ -494,7 +494,7 @@
 
 .tabOn {
   background: var(--gradient-primary);
-  box-shadow: 4px 6px 12px rgba(107, 30, 46, 0.32);
+  box-shadow: 4px 6px 12px rgba(80, 45, 110, 0.32);
   color: var(--color-on-brand);
 }
 
@@ -505,17 +505,17 @@
 
 .actionButton,
 .showNext {
-  border: 1.5px solid #a0606e;
+  border: 1.5px solid #9a7cc0;
   background: var(--color-surface);
   box-shadow: var(--shadow-raised);
-  color: #5e1a28;
+  color: #3b1238;
 }
 
 .actionButton:disabled {
   border-color: transparent;
   background: var(--color-gray-100);
   box-shadow: var(--shadow-pressed);
-  color: #9a8791;
+  color: #9b91b3;
   opacity: 1;
 }
 
