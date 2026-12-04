@@ -200,3 +200,16 @@
 .facts dd {
   margin: 0;
 }
+
+/* 휴업 기간 · 공지(B32 초안): 버튼 두 개 나란히, 확인 단계 */
+.actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+  gap: var(--space-2);
+}
+
+.confirmBox {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
