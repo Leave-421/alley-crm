@@ -1,4 +1,5 @@
 import { Link, matchPath, Outlet, useLocation, useMatches } from 'react-router';
+import { AnimatePresence, motion } from 'motion/react';
 import Logo from '@/components/Logo/Logo.jsx';
 import BottomTabs from '@/layouts/BottomTabs.jsx';
 import Sidebar from '@/layouts/Sidebar.jsx';
@@ -39,11 +40,21 @@ export default function AppLayout({ menu }) {
               >
                 <TabIcon name="bell" size={22} />
                 {/* 안 읽은 알림 수(#292). 숫자는 화면용, 개수는 aria-label로도 읽어 준다 */}
-                {hasUnread && (
-                  <span className={styles.badge} aria-hidden="true">
-                    {unread > 99 ? '99+' : unread}
-                  </span>
-                )}
+                <AnimatePresence>
+                  {hasUnread && (
+                    <motion.span
+                      key={unread}
+                      className={styles.badge}
+                      aria-hidden="true"
+                      initial={{ scale: 0.4, opacity: 0 }}
+                      animate={{ scale: 1, opacity: 1 }}
+                      exit={{ scale: 0.4, opacity: 0 }}
+                      transition={{ type: 'spring', stiffness: 520, damping: 18 }}
+                    >
+                      {unread > 99 ? '99+' : unread}
+                    </motion.span>
+                  )}
+                </AnimatePresence>
               </Link>
             )}
             <Link to="/demo" className={styles.iconButton} aria-label="프로필 · 역할 전환(시연 도구)">
@@ -51,8 +62,8 @@ export default function AppLayout({ menu }) {
             </Link>
           </div>
         </header>
-        <div className={styles.content}>
-          <Outlet />
+        <div className={`${styles.content} app-content`}>
+          <PageTransition />
         </div>
       </div>
       {/* 사이드바가 있는 영역은 넓은 화면에서 하단 탭을 숨긴다(CSS) */}
@@ -60,6 +71,19 @@ export default function AppLayout({ menu }) {
         <BottomTabs tabs={menu.tabs} />
       </div>
     </div>
+  );
+}
+
+/**
+ * 화면을 옮길 때 새 화면이 살짝 올라오며 스며든다.
+ * 나가는 화면 애니메이션은 두지 않는다: 나가는 동안에도 그 화면이 새 주소(쿼리)를 읽어 엉뚱한 문구가 잠깐 보이기 때문.
+ */
+function PageTransition() {
+  const { pathname } = useLocation();
+  return (
+    <motion.div key={pathname} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}>
+      <Outlet />
+    </motion.div>
   );
 }
 

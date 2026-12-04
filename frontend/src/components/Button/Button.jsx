@@ -1,3 +1,4 @@
+import { motion } from 'motion/react';
 import styles from './Button.module.css';
 
 const VARIANTS = ['primary', 'secondary', 'danger'];
@@ -10,5 +11,16 @@ export default function Button({ variant = 'primary', type = 'button', block = f
   const classes = [styles.button, styles[VARIANTS.includes(variant) ? variant : 'primary']];
   if (block) classes.push(styles.block);
   if (className) classes.push(className);
-  return <button type={type} className={classes.join(' ')} {...props} />;
+  const interactive = !props.disabled;
+  return (
+    <motion.button
+      type={type}
+      className={classes.join(' ')}
+      data-motion-button
+      whileHover={interactive ? { y: -1 } : undefined}
+      whileTap={interactive ? { scale: 0.96, y: 0 } : undefined}
+      transition={{ type: 'spring', stiffness: 500, damping: 28 }}
+      {...props}
+    />
+  );
 }

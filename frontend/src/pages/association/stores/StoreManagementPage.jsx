@@ -25,7 +25,7 @@ export default function StoreManagementPage() {
   const [result, setResult] = useState({ key: null, status: 'ready', stores: [], joins: [], totalJoins: 0, error: null });
   const [notice, setNotice] = useState(null);
   const requestKey = regionId ? `${regionId}#${reloadCount}` : null;
-  const state = result.key === requestKey ? result : { status: 'loading', stores: [], joins: [], totalJoins: 0, error: null };
+  const state = result.key === requestKey || (result.status === 'ready' && String(result.key).split('#')[0] === String(requestKey).split('#')[0]) ? result : { status: 'loading', stores: [], joins: [], totalJoins: 0, error: null };
 
   useEffect(() => {
     if (!requestKey) return undefined;

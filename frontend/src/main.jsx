@@ -1,5 +1,6 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import { MotionConfig } from 'motion/react';
 import App from '@/app/App.jsx';
 import { ensureCsrfToken } from '@/api/client.js';
 import '@/styles/tokens.css';
@@ -15,7 +16,9 @@ async function enableMocking() {
 function render() {
   createRoot(document.getElementById('root')).render(
     <StrictMode>
-      <App />
+      <MotionConfig reducedMotion="user">
+        <App />
+      </MotionConfig>
     </StrictMode>,
   );
 }

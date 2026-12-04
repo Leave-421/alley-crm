@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { getAvailableSlots } from '@/api/reservations.js';
 import { formatSlotTime, serviceDateKey, upcomingDays } from '@/pages/customer/reserve/reserveTime.js';
 import styles from './SheetSlotPicker.module.css';
+import SmoothHeight from '@/components/Motion/SmoothHeight.jsx';
 
 const DATE_CHOICES = 7;
 const shortDate = new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', weekday: 'short' });
@@ -36,13 +37,16 @@ export default function SheetSlotPicker({ store, priorPlan, onClearPlan, picked,
     };
   }, [store.id, dateKey, after, requestKey]);
 
-  const current = loaded?.key === requestKey ? loaded : null;
+  const fresh = loaded?.key === requestKey;
+  const current = fresh ? loaded : loaded && !loaded.error ? loaded : null;
+  const staleSlots = Boolean(current) && !fresh;
   const slots = current?.data?.slots ?? [];
   const openCount = slots.filter((slot) => slot.available).length;
   const label = dayLabel(dateKey, dateKey === days[0].key);
 
   let hint = '시간을 불러오는 중이에요…';
-  if (current?.error) hint = '예약 가능한 시간을 불러오지 못했어요.';
+  if (staleSlots) hint = '시간을 불러오는 중이에요…';
+  else if (current?.error) hint = '예약 가능한 시간을 불러오지 못했어요.';
   else if (current?.data && current.data.acceptingReservations === false) hint = '지금은 예약을 받지 않는 가게예요.';
   else if (current?.data) hint = openCount ? `${label} · 줄 그은 시간은 고를 수 없어요` : `${label}에는 고를 수 있는 시간이 없어요. 다른 날짜를 골라보세요.`;
 
@@ -86,8 +90,9 @@ export default function SheetSlotPicker({ store, priorPlan, onClearPlan, picked,
         })}
       </div>
 
+      <SmoothHeight>
       {slots.length > 0 && (
-        <div className={styles.times} role="radiogroup" aria-label="시간 선택">
+        <div key={current.key} className={`${styles.times} ui-swap`} role="radiogroup" aria-label="시간 선택" inert={staleSlots} aria-busy={staleSlots} style={{ opacity: staleSlots ? 0.45 : 1, transition: 'opacity 160ms' }}>
           {slots.map((slot) => {
             const on = slot.startAt === picked;
             const classes = [styles.time, styles.num, on && styles.timeOn, !slot.available && styles.timeOff].filter(Boolean).join(' ');
@@ -108,6 +113,7 @@ export default function SheetSlotPicker({ store, priorPlan, onClearPlan, picked,
           })}
         </div>
       )}
+      </SmoothHeight>
       <div className={styles.hint}>{hint}</div>
     </section>
   );

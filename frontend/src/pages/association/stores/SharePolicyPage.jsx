@@ -18,7 +18,7 @@ export default function SharePolicyPage() {
   const [busyItem, setBusyItem] = useState(null);
   const [notice, setNotice] = useState(null);
   const [error, setError] = useState(null);
-  const state = result.key === reloadCount ? result : { status: 'loading', items: [], error: null };
+  const state = result.key === reloadCount || (result.key != null && result.status === 'ready') ? result : { status: 'loading', items: [], error: null };
   const items = saved ?? state.items;
 
   useEffect(() => {

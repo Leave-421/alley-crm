@@ -1,4 +1,5 @@
 import { Link, matchPath, NavLink, useLocation } from 'react-router';
+import { motion } from 'motion/react';
 import TabIcon from '@/layouts/TabIcon.jsx';
 import styles from './BottomTabs.module.css';
 
@@ -14,9 +15,16 @@ export default function BottomTabs({ tabs }) {
       <ul className={styles.list}>
         {tabs.map((tab) => {
           const alsoActive = (tab.also ?? []).some((path) => matchPath({ path, end: false }, pathname));
-          const content = (
+          const content = (isActive) => (
             <>
-              <TabIcon name={tab.icon} size={20} className={styles.icon} />
+              <motion.span
+                style={{ display: 'inline-flex' }}
+                animate={isActive ? { scale: [1, 1.18, 1], y: [0, -3, 0] } : { scale: 1, y: 0 }}
+                whileTap={{ scale: 0.88 }}
+                transition={{ duration: 0.38, ease: 'easeOut' }}
+              >
+                <TabIcon name={tab.icon} size={20} className={styles.icon} />
+              </motion.span>
               <span>{tab.label}</span>
             </>
           );
@@ -25,11 +33,11 @@ export default function BottomTabs({ tabs }) {
               {alsoActive ? (
                 // NavLink는 aria-current를 자기 판정으로 덮어써서, 하위 화면에서 켤 때는 Link로 그린다
                 <Link to={tab.to} aria-current="page" className={`${styles.tab} ${styles.active}`}>
-                  {content}
+                  {content(true)}
                 </Link>
               ) : (
                 <NavLink to={tab.to} end={tab.end} className={({ isActive }) => (isActive ? `${styles.tab} ${styles.active}` : styles.tab)}>
-                  {content}
+                  {({ isActive }) => content(isActive)}
                 </NavLink>
               )}
             </li>

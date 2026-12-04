@@ -1,4 +1,5 @@
 import { Link, matchPath, NavLink, useLocation } from 'react-router';
+import { motion } from 'motion/react';
 import Logo from '@/components/Logo/Logo.jsx';
 import TabIcon from '@/layouts/TabIcon.jsx';
 import styles from './Sidebar.module.css';
@@ -69,8 +70,15 @@ export default function Sidebar({ menu, unread }) {
 function Item({ item, pathname, icon }) {
   const alsoActive = (item.also ?? []).some((path) => matchPath({ path, end: false }, pathname));
   const base = icon ? `${styles.link} ${styles.top}` : `${styles.link} ${styles.sub}`;
-  const content = (
+  const content = (isActive) => (
     <>
+      {isActive && (
+        <motion.span
+          layoutId="sidebar-active"
+          className={styles.pill}
+          transition={{ type: 'spring', stiffness: 420, damping: 34 }}
+        />
+      )}
       {icon && <TabIcon name={icon} size={16} className={styles.groupIcon} />}
       <span>{item.label}</span>
     </>
@@ -78,11 +86,11 @@ function Item({ item, pathname, icon }) {
   // NavLink는 aria-current를 자기 판정으로 덮어써서, also로 켤 때는 Link로 그린다(BottomTabs와 같은 방식)
   return alsoActive ? (
     <Link to={item.to} aria-current="page" className={`${base} ${styles.active}`}>
-      {content}
+      {content(true)}
     </Link>
   ) : (
     <NavLink to={item.to} end={item.end} className={({ isActive }) => (isActive ? `${base} ${styles.active}` : base)}>
-      {content}
+      {({ isActive }) => content(isActive)}
     </NavLink>
   );
 }

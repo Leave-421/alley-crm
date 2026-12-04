@@ -8,6 +8,7 @@ import { SESSION_STATUS, useSession } from '@/auth/session.js';
 import { useStores } from '@/map/useStores.js';
 import { formatDateKey, formatSlotTime, serviceDateKey, upcomingDays } from './reserveTime.js';
 import styles from './ReservePage.module.css';
+import SmoothHeight from '@/components/Motion/SmoothHeight.jsx';
 
 const DATE_CHOICES = 7;
 const PARTY_FALLBACK_MAX = 8;
@@ -154,7 +155,10 @@ function ChangeForm({ reservation, mode }) {
     );
   }
 
-  const current = availability?.key === `${dateKey}#${reloadCount}` ? availability : null;
+  // 날짜를 바꿔도 새 시간이 올 때까지 앞 날짜 시간을 흐리게 두고(누를 수 없게), 오면 새 칸으로 스며들게 바꾼다
+  const fresh = availability?.key === `${dateKey}#${reloadCount}`;
+  const current = fresh ? availability : availability && !availability.error ? availability : null;
+  const staleSlots = Boolean(current) && !fresh;
   const slotsData = current?.data ?? null;
   const maxParty = slotsData?.maxPartySize ?? PARTY_FALLBACK_MAX;
   const perPerson = slotsData?.depositPerPerson ?? 0;
@@ -219,11 +223,12 @@ function ChangeForm({ reservation, mode }) {
             <h2 id="change-time" className={styles.label}>
               시간 · 고르지 않으면 지금 시간 그대로
             </h2>
+            <SmoothHeight>
             {!current && <p className={styles.notice}>예약 가능한 시간을 불러오는 중이에요…</p>}
             {current?.error && <p className={styles.notice}>예약 가능한 시간을 불러오지 못했어요.</p>}
             {slotsData?.slots.length === 0 && <p className={styles.notice}>이 날은 쉬는 날이에요.</p>}
             {slotsData?.slots.length > 0 && (
-              <div className={styles.slots}>
+              <div key={current.key} className={`${styles.slots} ui-swap`} inert={staleSlots} aria-busy={staleSlots} style={{ opacity: staleSlots ? 0.45 : 1, transition: 'opacity 160ms' }}>
                 {slotsData.slots.map((slot) => {
                   const isCurrent = slot.startAt === reservation.startAt;
                   const on = slot.startAt === slotStartAt;
@@ -238,6 +243,7 @@ function ChangeForm({ reservation, mode }) {
                 })}
               </div>
             )}
+            </SmoothHeight>
           </section>
 
           <section className={`${styles.card} ${styles.partyRow}`} aria-labelledby="change-party">
