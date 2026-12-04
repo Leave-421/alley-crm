@@ -28,46 +28,50 @@
   --weight-heavy: 800;
 
   /* 기본 색 — 진한 자주 계열(글자 · 강조)과 연한 회자주 계열(바탕 · 선) */
-  --color-ink-900: #130a0d; /* 본문 글자 */
-  --color-ink-800: #3f242a; /* 하단 탭 아래쪽 · 방문 배지 */
+  --color-ink-900: #140a1f; /* 본문 글자 */
+  --color-ink-800: #2f1240; /* 하단 탭 아래쪽 · 방문 배지 */
   --color-ink-700: #4a2347; /* 기본 강조 */
-  --color-ink-600: #523344; /* 시연 표시 글자 · 하단 탭 위쪽 */
-  --color-ink-500: #574050; /* 보조 글자 */
-  --color-gray-400: #cbb8c3;
-  --color-gray-300: #dbccd5;
-  --color-gray-200: #e4d9df;
-  --color-gray-100: #ebe2e7;
-  --color-gray-50: #f3eef1;
+  --color-ink-600: #7f3568; /* 시연 표시 글자 · 하단 탭 위쪽 */
+  --color-ink-500: #5c4a7a; /* 보조 글자 */
+  --color-gray-400: #c3b6d9;
+  --color-gray-300: #d6cce6;
+  --color-gray-200: #e2dbed;
+  --color-gray-100: #e9e3f1;
+  --color-gray-50: #f2eef8;
   --color-white: #ffffff;
 
   /* 브랜드 · 주요 행동 색(버건디) */
-  --color-brand-500: #8a2e40;
-  --color-brand-600: #7a2737;
-  --color-brand-700: #6b1e2e;
-  --color-brand-800: #5e1a28;
+  --color-brand-500: #7f3568;
+  --color-brand-600: #6a2a5c;
+  --color-brand-700: #5a2150;
+  --color-brand-800: #4a1a42;
   --color-on-brand: #fbf3f6;
 
   /* 포인트 색 */
-  --color-pink-50: #eee0ec;
-  --color-pink-100: #f2dce5;
-  --color-pink-300: #c9a9c5;
-  --color-berry-500: #9c4a6b;
-  --color-plum-500: #7a3a58;
-  --color-peach-100: #f5e2dc;
-  --color-rust-600: #8e3b30;
+  --color-pink-50: #ece4f6;
+  --color-pink-100: #e6dcf4;
+  --color-pink-300: #bba4dc;
+  --color-berry-500: #7f3568;
+  /* 자색고구마(ube): 오늘의 코스 박스 바탕. 진하지 않게 연한 단계만 쓴다 */
+  --color-ube-200: #e1d6f1; /* 붉은 기가 도는 연한 보라(오키드 모브): 자주색 브랜드 · 분홍 가게 사진과 이어진다 */
+  --color-ube-300: #cbbce4;
+  --color-ube-500: #8f5e8f;
+  --color-plum-500: #5a2d78;
+  --color-peach-100: #ece1f2;
+  --color-rust-600: #561616;
 
   /* 역할별 이름 */
-  --color-bg: #ece4e7;
+  --color-bg: #f1edf8; /* 아주 연한 연보라 */
   --gradient-bg: var(--color-bg); /* 그라데이션 없이 한 색(이름은 기존 호환) */
-  --color-surface: #f8f3f5; /* 카드 바탕 */
-  --color-surface-border: #d8c9d1;
+  --color-surface: #f7f3fb; /* 카드 바탕 */
+  --color-surface-border: #d6cce6;
   --color-text: var(--color-ink-900);
   --color-text-muted: var(--color-ink-500);
-  --color-heading: var(--color-brand-700);
+  --color-heading: #3b1238;
   --color-border: var(--color-gray-300);
   --color-border-strong: var(--color-gray-400);
   --color-primary: var(--color-brand-700);
-  --gradient-primary: var(--color-brand-600); /* 그라데이션 없이 한 색 */
+  --gradient-primary: var(--color-brand-800); /* 그라데이션 없이 한 색 */
   --color-on-primary: var(--color-on-brand);
   --color-unread-dot: var(--color-berry-500);
   --color-danger-text: var(--color-rust-600);
@@ -75,7 +79,7 @@
 
   /* 하단 탭 */
   --gradient-tabbar: var(--color-ink-800); /* 그라데이션 없이 한 색 */
-  --color-tab-inactive: #e0c9d3;
+  --color-tab-inactive: #d9cbee;
   --color-tab-active: var(--color-ink-900);
   --gradient-tab-active-icon: transparent; /* 선택한 칸은 밝은 알약(BottomTabs) 안에 아이콘만 */
 
@@ -116,10 +120,10 @@
 
   /* 그림자 */
   /* 부드러운 입체감: 오른쪽 아래로 지는 어두운 그림자만(흰 그림자는 둘레가 흰 테두리처럼 보여 쓰지 않는다). 떠 있는 것(card · raised), 눌린 것(pressed) */
-  --shadow-card: 8px 10px 22px rgba(110, 70, 90, 0.26);
-  --shadow-raised: 4px 5px 11px rgba(110, 70, 90, 0.28);
-  --shadow-pressed: inset 3px 3px 8px rgba(110, 70, 90, 0.24);
-  --shadow-tabbar: 8px 12px 24px rgba(40, 20, 28, 0.36);
+  --shadow-card: 8px 10px 22px rgba(85, 60, 120, 0.26);
+  --shadow-raised: 4px 5px 11px rgba(85, 60, 120, 0.28);
+  --shadow-pressed: inset 3px 3px 8px rgba(85, 60, 120, 0.24);
+  --shadow-tabbar: 8px 12px 24px rgba(25, 10, 45, 0.36);
 
   /*
    * 레이아웃 — 모바일 우선 반응형(기획 결정 11-24 (6) · (7), B26).

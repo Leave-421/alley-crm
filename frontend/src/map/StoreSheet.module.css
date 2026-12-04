@@ -13,7 +13,7 @@
   height: 600px;
   border-radius: 28px 28px 0 0;
   background: #fff;
-  box-shadow: 0 -10px 34px rgba(63, 36, 42, 0.2);
+  box-shadow: 0 -10px 34px rgba(47, 18, 64, 0.2);
   transition-property: transform;
   transition-timing-function: cubic-bezier(0.32, 0.72, 0, 1);
   will-change: transform;
@@ -73,8 +73,8 @@
 .couponChip {
   padding: 0 8px;
   border-radius: 999px;
-  background: #fbe2e5;
-  color: #7a3a58;
+  background: #ebe0f4;
+  color: #5a2d78;
   font-size: 12px;
   line-height: 20px;
   font-weight: 800;
@@ -116,10 +116,10 @@
   gap: 6px;
   height: 36px;
   padding: 0 10px 0 9px;
-  border: 1.5px solid #e3d3dc;
+  border: 1.5px solid #ded2ee;
   border-radius: 999px;
   background: #fff;
-  color: #130a0d;
+  color: #140a1f;
   font: inherit;
   font-size: 12.5px;
   font-weight: 800;
@@ -184,7 +184,7 @@
   margin: 0 0 12px;
   overflow: hidden;
   border-radius: 18px;
-  background: #e1d4db;
+  background: #ddd3ec;
 }
 
 .photoInner {
@@ -255,10 +255,10 @@
   width: 100%;
   margin-top: 10px;
   padding: 12px;
-  border: 1.5px solid #e3d3dc;
+  border: 1.5px solid #ded2ee;
   border-radius: 20px;
   background: #fff;
-  color: #130a0d;
+  color: #140a1f;
   font: inherit;
   text-align: left;
   text-decoration: none;
@@ -297,9 +297,9 @@
   padding: 0 12px;
   border: 0;
   border-radius: 999px;
-  background: #fbf7f9;
-  box-shadow: inset 0 0 0 1px #d3c1cb;
-  color: #3f242a;
+  background: #faf7fd;
+  box-shadow: inset 0 0 0 1px #cec2e3;
+  color: #2f1240;
   font: inherit;
   font-size: 12px;
   font-weight: 700;
@@ -337,7 +337,7 @@
 
 .recNext {
   padding: 0 12px 12px;
-  border: 1.5px solid #e3d3dc;
+  border: 1.5px solid #ded2ee;
   border-top: 0;
   border-bottom-width: 0;
   background: #fff;
@@ -352,7 +352,7 @@
   min-height: 40px;
   border: 0;
   border-radius: 14px;
-  background: #523344;
+  background: #7f3568;
   color: #fff;
   font: inherit;
   font-size: 13px;
@@ -362,7 +362,7 @@
 }
 
 .recNextButton:disabled {
-  background: #f4eef1;
+  background: #f3eff8;
   color: #a8949f;
   cursor: not-allowed;
 }
@@ -374,9 +374,9 @@
   justify-content: space-between;
   min-height: 40px;
   padding: 0 14px;
-  border: 1.5px solid #e3d3dc;
-  background: #fbe2e5;
-  color: #7a3a58;
+  border: 1.5px solid #ded2ee;
+  background: #ebe0f4;
+  color: #5a2d78;
   font-size: 12.5px;
   font-weight: 800;
   text-decoration: none;
@@ -391,8 +391,8 @@
   margin-top: 8px;
   padding: 10px 12px;
   border-radius: 14px;
-  background: #f4eef1;
-  color: #574050;
+  background: #f3eff8;
+  color: #5c4a7a;
   font-size: 12.5px;
   line-height: 19px;
   font-weight: 600;
@@ -408,7 +408,7 @@
 /* 유형별 그룹 제목: '방문 데이터 기반 N곳' · '지역 인기 가게 N곳' */
 .recGroupTitle {
   margin: 14px 0 -2px;
-  color: #574050;
+  color: #5c4a7a;
   font-size: 13px;
   line-height: 18px;
   font-weight: 800;
@@ -416,11 +416,11 @@
 
 /* 목업: 같은 골목은 진한 색, 다른 골목(이동)은 분홍빛 */
 .rankSame {
-  background: #523344;
+  background: #7f3568;
 }
 
 .rankOther {
-  background: #9c4a6b;
+  background: #7f3568;
 }
 
 .recText {
@@ -439,7 +439,7 @@
 
 .recWhere {
   margin-top: -6px;
-  color: #574050;
+  color: #5c4a7a;
   font-size: 13px;
   line-height: 18px;
   font-weight: 600;
@@ -455,24 +455,24 @@
   padding: 2px 8px;
   border-radius: 999px;
   background: #f1e5eb;
-  color: #523344;
+  color: #7f3568;
   font-size: 11.5px;
   line-height: 17px;
   font-weight: 800;
 }
 
 .recBadgeLocal {
-  background: #f3edf1;
-  color: #8a6a7c;
+  background: #f1edf7;
+  color: #5c4a7a;
 }
 
 .recBadgeBenefit {
-  background: #fbe2e5;
-  color: #7a3a58;
+  background: #ebe0f4;
+  color: #5a2d78;
 }
 
 .recReason {
-  color: #574050;
+  color: #5c4a7a;
   font-size: 13px;
   line-height: 19px;
 }
@@ -493,7 +493,7 @@
 
 /* 도보 정보(FR-MAP-08): 경로 결과가 없으면 확인되지 않음 */
 .recWalk {
-  color: var(--color-text-muted, #8a6a7c);
+  color: var(--color-text-muted, #5c4a7a);
   font-size: 12px;
   font-weight: 600;
 }
@@ -516,8 +516,8 @@
   height: auto;
   border-radius: 22px;
   box-shadow:
-    0 12px 40px rgba(63, 36, 42, 0.28),
-    0 0 0 1px rgba(63, 36, 42, 0.08);
+    0 12px 40px rgba(47, 18, 64, 0.28),
+    0 0 0 1px rgba(47, 18, 64, 0.08);
   transition-property: transform, opacity;
   transition-duration: 0.32s;
   will-change: transform;
@@ -601,7 +601,7 @@
   padding: 0 14px;
   border: 0;
   background: #fff;
-  box-shadow: 0 6px 20px rgba(63, 36, 42, 0.25);
+  box-shadow: 0 6px 20px rgba(47, 18, 64, 0.25);
   color: var(--color-ink-900);
   font: inherit;
   font-size: 13px;

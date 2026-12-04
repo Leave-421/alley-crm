@@ -74,7 +74,7 @@
 
 .pickerTabOn {
   background: var(--gradient-primary);
-  box-shadow: 3px 4px 9px rgba(107, 30, 46, 0.3);
+  box-shadow: 3px 4px 9px rgba(80, 45, 110, 0.3);
   color: var(--color-on-primary);
 }
 
@@ -92,7 +92,7 @@
   border-radius: 50%;
   background: var(--color-surface);
   box-shadow: var(--shadow-raised);
-  color: var(--color-brand-700);
+  color: var(--color-heading);
   font: inherit;
   font-size: 22px;
   font-weight: var(--weight-bold);
@@ -133,11 +133,11 @@
   flex-direction: column;
   gap: var(--space-3);
   padding: var(--space-4);
-  border: 1px solid #dcc3cf;
+  border: 1px solid var(--color-ube-300);
   border-radius: 22px;
-  background: #eddbe3;
+  background: var(--color-ube-200); /* 자색고구마 */
   /* 밝은(흰) 그림자는 카드 둘레에 흰 테두리처럼 보여서 빼고, 아래로 지는 어두운 그림자만 */
-  box-shadow: 0 8px 18px rgba(110, 70, 90, 0.2);
+  box-shadow: 0 8px 18px rgba(110, 66, 108, 0.22);
   color: var(--color-ink-900);
   opacity: 0.35;
   scroll-snap-align: start;
@@ -164,7 +164,7 @@
   padding: 0 12px;
   border-radius: var(--radius-pill);
   background: var(--color-surface);
-  color: var(--color-brand-700);
+  color: var(--color-heading);
   font-family: var(--font-display);
   font-size: var(--text-md);
   font-weight: var(--weight-heavy);
@@ -192,7 +192,7 @@
 
 .badgeCoupon {
   background: var(--color-pink-100);
-  color: var(--color-brand-700);
+  color: var(--color-heading);
 }
 
 /* 가게 세 곳: 큰 사진 + 이름, 사이에 화살표 */
@@ -261,7 +261,7 @@
   place-items: center;
   border-radius: 50%;
   background: var(--color-surface);
-  color: var(--color-brand-700);
+  color: var(--color-heading);
   font-size: var(--text-sm);
   font-weight: var(--weight-heavy);
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
@@ -277,14 +277,14 @@
 }
 
 .stepMeta {
-  color: #574050;
+  color: #5c4a7a;
   font-size: var(--text-xs);
 }
 
 .arrow {
   align-self: flex-start;
   margin-top: 34px;
-  color: #8e6f80;
+  color: #5c4a7a;
   font-size: 20px;
   font-weight: var(--weight-bold);
 }
@@ -294,7 +294,7 @@
   border: 0;
   border-radius: var(--radius-button);
   background: var(--gradient-primary);
-  box-shadow: 4px 6px 12px rgba(107, 30, 46, 0.32);
+  box-shadow: 4px 6px 12px rgba(80, 45, 110, 0.32);
   color: var(--color-on-primary);
   font: inherit;
   font-size: var(--text-lg);

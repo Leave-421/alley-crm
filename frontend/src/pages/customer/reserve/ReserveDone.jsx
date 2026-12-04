@@ -11,15 +11,15 @@ import styles from './ReservePage.module.css';
 
 // 별 조각: [x 이동, y 이동, 크기, 색, 늦게 출발(ms)] — 폭죽 입구(오른쪽 위)에서 위 · 오른쪽으로 부채꼴
 const SPARKS = [
-  [-22, -40, 9, '#d0708c', 0],
-  [2, -50, 11, '#9a3a4e', 30],
+  [-22, -40, 9, '#9b7bd0', 0],
+  [2, -50, 11, '#5a2150', 30],
   [26, -44, 8, '#7c8a3a', 60],
-  [44, -26, 10, '#d0708c', 20],
-  [52, -4, 8, '#9a3a4e', 70],
+  [44, -26, 10, '#9b7bd0', 20],
+  [52, -4, 8, '#5a2150', 70],
   [46, 18, 7, '#7c8a3a', 40],
   [-38, -18, 7, '#7c8a3a', 90],
-  [16, -28, 6, '#e9b7c6', 110],
-  [34, -58, 6, '#9a3a4e', 120],
+  [16, -28, 6, '#cbbce4', 110],
+  [34, -58, 6, '#5a2150', 120],
 ];
 
 /** 완료 축하 폭죽(고깔 + 리본 · 색종이). 색은 버건디 · 올리브 · 장미 */
@@ -27,18 +27,18 @@ function PartyPopper() {
   return (
     <svg width="34" height="34" viewBox="0 0 48 48" fill="none">
       {/* 고깔: 왼쪽 아래에서 오른쪽 위로 터진다 */}
-      <path d="M6 42 15.5 17.5 30.5 32.5Z" fill="#9a3a4e" />
+      <path d="M6 42 15.5 17.5 30.5 32.5Z" fill="#5a2150" />
       <path d="M10.2 31.2 19.6 40.6M12.9 24.3 26.3 37.7" stroke="#f6dfe7" strokeWidth="2.4" strokeLinecap="round" />
       {/* 리본 */}
       <path d="M21 14c1-4 5-5 4-9" stroke="#7c8a3a" strokeWidth="2.6" strokeLinecap="round" />
-      <path d="M34 27c4-1 5 3 9 2" stroke="#d0708c" strokeWidth="2.6" strokeLinecap="round" />
-      <path d="M27 20c3-3 7-2 9-6" stroke="#9a3a4e" strokeWidth="2.6" strokeLinecap="round" />
+      <path d="M34 27c4-1 5 3 9 2" stroke="#9b7bd0" strokeWidth="2.6" strokeLinecap="round" />
+      <path d="M27 20c3-3 7-2 9-6" stroke="#5a2150" strokeWidth="2.6" strokeLinecap="round" />
       {/* 색종이 */}
-      <rect x="32" y="6" width="4" height="4" rx="1" transform="rotate(20 34 8)" fill="#d0708c" />
+      <rect x="32" y="6" width="4" height="4" rx="1" transform="rotate(20 34 8)" fill="#9b7bd0" />
       <rect x="40" y="16" width="4" height="4" rx="1" transform="rotate(-15 42 18)" fill="#7c8a3a" />
-      <circle cx="14" cy="9" r="2" fill="#d0708c" />
+      <circle cx="14" cy="9" r="2" fill="#9b7bd0" />
       <circle cx="41" cy="36" r="2" fill="#7c8a3a" />
-      <circle cx="29" cy="11" r="1.6" fill="#9a3a4e" />
+      <circle cx="29" cy="11" r="1.6" fill="#5a2150" />
     </svg>
   );
 }

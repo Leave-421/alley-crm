@@ -13,10 +13,7 @@
 
 .title {
   margin: 8px 0 0;
-  background: linear-gradient(100deg, #130a0d 0%, #523344 55%, #4a2347 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+  color: var(--color-heading);
   font-size: 24px;
   line-height: 30px;
   font-weight: 800;
@@ -25,7 +22,7 @@
 
 .lead {
   margin: 10px 0 14px;
-  color: #574050;
+  color: #5c4a7a;
   font-size: 14px;
   line-height: 22px;
 }
@@ -45,12 +42,10 @@
   padding: 20px;
   border: 1px solid rgba(74, 35, 71, 0.55);
   border-radius: 24px;
-  background:
-    radial-gradient(90% 70% at 10% 0%, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0) 55%),
-    linear-gradient(135deg, #3f242a 0%, #523344 100%);
+  background: #2f1240;
   box-shadow:
-    0 2px 4px rgba(19, 10, 13, 0.2),
-    0 14px 30px rgba(63, 36, 42, 0.3);
+    0 2px 4px rgba(20, 10, 31, 0.2),
+    0 14px 30px rgba(47, 18, 64, 0.3);
   color: #fbf3f6;
 }
 
@@ -79,12 +74,12 @@
   margin-top: 12px;
   padding: 18px;
   border-radius: 24px;
-  background: #f2dce5;
-  color: #523344;
+  background: #e6dcf4;
+  color: #7f3568;
 }
 
 .statusWarn {
-  background: #eee0ec;
+  background: #ece4f6;
   color: #4a2347;
 }
 
@@ -138,7 +133,7 @@
 .notes {
   margin: 0;
   padding-left: 18px;
-  color: #574050;
+  color: #5c4a7a;
   font-size: 14px;
   line-height: 22px;
 }

@@ -21,7 +21,7 @@
   min-height: 24px;
   padding: 0 10px;
   border-radius: var(--radius-badge);
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0)), #eee0ec;
+    background: #ece4f6;
   color: var(--color-ink-700);
   font-size: var(--text-sm);
   font-weight: var(--weight-bold);
@@ -149,7 +149,7 @@
   min-height: 56px;
   border: 0;
   border-radius: 14px;
-  background: #f2dce5;
+  background: #e6dcf4;
   color: var(--color-ink-600);
   font-size: var(--text-lg);
   cursor: pointer;
@@ -161,8 +161,8 @@
 }
 
 .slotOff {
-  background: #f3edf1;
-  color: #8a6a7c;
+  background: #f1edf7;
+  color: #5c4a7a;
   cursor: not-allowed;
 }
 
@@ -210,8 +210,8 @@
   height: 44px;
   border: 0;
   border-radius: 14px;
-  background: #f2dce5;
-  color: #7a3a58;
+  background: #e6dcf4;
+  color: #5a2d78;
   font-size: 22px;
   font-weight: var(--weight-bold);
   line-height: 1;
@@ -248,7 +248,7 @@
   min-height: 44px;
   margin-top: 2px;
   border: 0;
-  border-bottom: 1.5px solid #e4d9df;
+  border-bottom: 1.5px solid #e2dbed;
   outline: 0;
   background: transparent;
   color: var(--color-ink-900);
@@ -274,7 +274,7 @@
   border: 0;
   border-radius: var(--radius-pill);
   background: rgba(255, 255, 255, 0.62);
-  box-shadow: inset 0 0 0 1px rgba(63, 36, 42, 0.16);
+  box-shadow: inset 0 0 0 1px rgba(47, 18, 64, 0.16);
   color: var(--color-ink-800);
   font-size: var(--text-md);
   font-weight: var(--weight-bold);
@@ -315,7 +315,7 @@
   height: 24px;
   border-radius: 8px;
   background: #fff;
-  box-shadow: inset 0 0 0 1.5px #d5c5ce;
+  box-shadow: inset 0 0 0 1.5px #d0c4e5;
   color: #fff;
   font-size: 14px;
 }
@@ -357,7 +357,7 @@
   border: 0;
   border-radius: 14px;
   background: rgba(255, 255, 255, 0.62);
-  box-shadow: inset 0 0 0 1px rgba(63, 36, 42, 0.14);
+  box-shadow: inset 0 0 0 1px rgba(47, 18, 64, 0.14);
   color: var(--color-ink-900);
   font-size: var(--text-md);
   text-align: left;
@@ -373,7 +373,7 @@
   width: 18px;
   height: 18px;
   border-radius: 50%;
-  box-shadow: inset 0 0 0 1.5px #d5c5ce;
+  box-shadow: inset 0 0 0 1.5px #d0c4e5;
 }
 
 .couponOn .radio {
@@ -397,7 +397,7 @@
 .sumTotal {
   margin-top: 6px;
   padding-top: var(--space-2);
-  border-top: 1px solid #e4d9df;
+  border-top: 1px solid #e2dbed;
 }
 
 .total {
@@ -436,7 +436,7 @@
   margin-top: 14px;
   border-radius: var(--radius-button);
   background: rgba(255, 255, 255, 0.62);
-  box-shadow: inset 0 0 0 1px rgba(63, 36, 42, 0.12);
+  box-shadow: inset 0 0 0 1px rgba(47, 18, 64, 0.12);
   color: var(--color-text-muted);
   font-size: var(--text-base);
   font-weight: var(--weight-bold);
@@ -459,8 +459,8 @@
   height: 56px;
   margin-top: 12px;
   border-radius: 50%;
-  background: #f2dce5;
-  color: #7a3a58;
+  background: #e6dcf4;
+  color: #5a2d78;
   font-size: 26px;
   font-weight: var(--weight-heavy);
 }
@@ -513,14 +513,14 @@
 
 .statusBadge {
   margin-top: 14px;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0)), #f3eaf2;
+    background: #f3eaf2;
 }
 
 .info {
   margin: 2px 0 10px;
   padding: 12px 14px;
   border-radius: 16px;
-  background: #e6dae1;
+  background: #e3dbee;
   color: var(--color-ink-600);
   font-size: var(--text-md);
   font-weight: var(--weight-semibold);
@@ -545,7 +545,7 @@
 /* 추천 유형별 그룹 제목(통합 순위 숫자 대신, 11-29 정책 2) */
 .recGroupTitle {
   margin: 12px 0 8px;
-  color: #574050;
+  color: #5c4a7a;
   font-size: var(--text-md);
   font-weight: var(--weight-heavy);
 }
@@ -574,8 +574,8 @@
 }
 
 .benefitBadge {
-  background: #f2dce5;
-  color: #7a3a58;
+  background: #e6dcf4;
+  color: #5a2d78;
 }
 
 .recActions {
@@ -647,7 +647,7 @@
 /* '소개가 뭐예요?' 설명(접고 펼치기). 예약 직후에는 열어 둔다 */
 .explain {
   margin: 0 0 10px;
-  border: 1px solid rgba(138, 46, 64, 0.22);
+  border: 1px solid rgba(127, 53, 104, 0.22);
   border-radius: 16px;
   background: #fbf1f4;
 }
@@ -658,7 +658,7 @@
   justify-content: space-between;
   min-height: 44px;
   padding: 0 14px;
-  color: var(--color-brand-700);
+  color: var(--color-heading);
   font-size: var(--text-md);
   font-weight: var(--weight-heavy);
   cursor: pointer;
