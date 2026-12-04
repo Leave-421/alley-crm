@@ -307,35 +307,66 @@ class CouponStatusApiTest {
     // ---- 가게 운영 중단 · 탈퇴 ----
 
     @Test
-    void 가게가_운영_중단하면_그_가게의_미사용_쿠폰이_적용_취소_FR_CPN_07_4() {
+    void 운영_중단_적용_취소는_그_가게의_미예약_다운로드됨만_바꾼다_FR_CPN_07_4() {
         long downloaded = coupon(fixedEvent, store, NOW_UTC.minusDays(1), "downloaded", null);
+        // 방문 전 확정 예약 · 방문 뒤 사용 확인 전의 적용 쿠폰은 그대로(E28 #492, 방문 혜택 보호)
         long applied = coupon(fixedEvent, store, NOW_UTC.minusDays(1), "applied", reservation(store, "confirmed"));
+        long visitedApplied = coupon(fixedEvent, store, NOW_UTC.minusDays(1), "applied", reservation(store, "visited"));
         long used = coupon(fixedEvent, store, NOW_UTC.minusDays(3), "used", reservation(store, "visited"));
         long expired = coupon(fixedEvent, store, NOW_UTC.minusDays(9), "expired", null);
+        // 기한이 지났지만 만료 작업 전인 다운로드됨: 운영 중단으로 바꾸지 않고 만료 작업이 기간 만료로 바꾼다
+        long due = coupon(fixedEvent, store, NOW_UTC.minusDays(7), "downloaded", null);
+        long canceledByReservation = coupon(fixedEvent, store, NOW_UTC.minusDays(1), "apply_canceled",
+                reservation(store, "canceled"));
         long otherStores = coupon(event(otherStore, "'fixed_discount', 3000, NULL, NULL, NULL"), otherStore,
                 NOW_UTC.minusDays(1), "downloaded", null);
 
-        assertThat(statusService.cancelUnusedForStore(store)).isEqualTo(2);
+        assertThat(statusService.cancelUnusedForStore(store)).isEqualTo(1);
 
         assertThat(statusOf(downloaded)).isEqualTo("apply_canceled");
-        assertThat(statusOf(applied)).isEqualTo("apply_canceled");
+        assertThat(statusOf(applied)).isEqualTo("applied");
+        assertThat(statusOf(visitedApplied)).isEqualTo("applied");
         assertThat(statusOf(used)).isEqualTo("used");
         assertThat(statusOf(expired)).isEqualTo("expired");
+        assertThat(statusOf(due)).isEqualTo("downloaded");
+        assertThat(statusOf(canceledByReservation)).isEqualTo("apply_canceled");
+        assertThat(jdbc.queryForObject("SELECT reservation_id FROM coupon WHERE id = ?", Long.class, canceledByReservation))
+                .isNotNull(); // 늦은 방문 처리용 연결 유지
         assertThat(statusOf(otherStores)).isEqualTo("downloaded");
     }
 
     @Test
-    void 사장님이_휴업으로_바꾸면_그_가게의_미사용_쿠폰이_적용_취소_FR_CPN_07_4() throws Exception {
+    void 사장님이_휴업으로_바꾸면_쿠폰은_모두_그대로_FR_CPN_07_7() throws Exception {
         long downloaded = coupon(fixedEvent, store, NOW_UTC.minusDays(1), "downloaded", null);
         long applied = coupon(fixedEvent, store, NOW_UTC.minusDays(1), "applied", reservation(store, "confirmed"));
+        long visitedApplied = coupon(fixedEvent, store, NOW_UTC.minusDays(1), "applied", reservation(store, "visited"));
         long used = coupon(fixedEvent, store, NOW_UTC.minusDays(3), "used", reservation(store, "visited"));
         long otherStores = coupon(event(otherStore, "'fixed_discount', 3000, NULL, NULL, NULL"), otherStore,
                 NOW_UTC.minusDays(1), "downloaded", null);
 
         changeStatus("paused", true).andExpect(status().isOk());
 
+        assertThat(statusOf(downloaded)).isEqualTo("downloaded");
+        assertThat(statusOf(applied)).isEqualTo("applied");
+        assertThat(statusOf(visitedApplied)).isEqualTo("applied");
+        assertThat(statusOf(used)).isEqualTo("used");
+        assertThat(statusOf(otherStores)).isEqualTo("downloaded");
+    }
+
+    @Test
+    void 사장님이_운영_중단으로_바꾸면_미예약_다운로드됨만_적용_취소되고_적용됨은_그대로_FR_CPN_07_4_8() throws Exception {
+        long downloaded = coupon(fixedEvent, store, NOW_UTC.minusDays(1), "downloaded", null);
+        long applied = coupon(fixedEvent, store, NOW_UTC.minusDays(1), "applied", reservation(store, "confirmed"));
+        long visitedApplied = coupon(fixedEvent, store, NOW_UTC.minusDays(1), "applied", reservation(store, "visited"));
+        long used = coupon(fixedEvent, store, NOW_UTC.minusDays(3), "used", reservation(store, "visited"));
+        long otherStores = coupon(event(otherStore, "'fixed_discount', 3000, NULL, NULL, NULL"), otherStore,
+                NOW_UTC.minusDays(1), "downloaded", null);
+
+        changeStatus("closed", true).andExpect(status().isOk());
+
         assertThat(statusOf(downloaded)).isEqualTo("apply_canceled");
-        assertThat(statusOf(applied)).isEqualTo("apply_canceled");
+        assertThat(statusOf(applied)).isEqualTo("applied");
+        assertThat(statusOf(visitedApplied)).isEqualTo("applied");
         assertThat(statusOf(used)).isEqualTo("used");
         assertThat(statusOf(otherStores)).isEqualTo("downloaded");
     }

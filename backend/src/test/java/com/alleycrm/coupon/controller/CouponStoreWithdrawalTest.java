@@ -10,6 +10,7 @@ import com.alleycrm.TestcontainersConfiguration;
 import com.alleycrm.account.AccountService;
 import com.alleycrm.common.TestCsrf;
 import com.alleycrm.common.time.AppClock;
+import com.alleycrm.coupon.repository.CouponLimitRepository;
 import com.alleycrm.reservation.ReservationStateService;
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
@@ -66,6 +67,9 @@ class CouponStoreWithdrawalTest {
     @Autowired
     EntityManager entityManager;
 
+    @Autowired
+    CouponLimitRepository limits;
+
     long region;
     long store;
     long otherStore;
@@ -98,12 +102,17 @@ class CouponStoreWithdrawalTest {
     }
 
     @Test
-    void 탈퇴_처리하면_그_가게의_다운로드됨과_예약에_적용됨_쿠폰은_적용_취소되고_사용_완료와_다른_가게_쿠폰은_그대로_FR_CPN_07_4()
+    void 탈퇴_처리하면_그_가게의_미예약_다운로드됨만_적용_취소되고_방문한_적용됨_사용_완료_다른_가게_쿠폰은_그대로_FR_CPN_07_4_9()
             throws Exception {
         long downloaded = coupon(event, store, "downloaded", null);
-        // 최종 탈퇴는 남은 신청 · 확정 예약이 없어야 하므로(#401) 방문 처리 뒤 사용 확인 전인 적용 쿠폰
+        // 최종 탈퇴는 남은 신청 · 확정 예약이 없어야 하므로(#401) 방문 처리 뒤 사용 확인 전인 적용 쿠폰.
+        // 방문 할인 · 수수료 · 정정이 그 할인을 계속 읽으므로 그대로 둔다(F11, E28 #492)
         long applied = coupon(event, store, "applied", visited(store));
         long used = coupon(event, store, "used", visited(store));
+        // 예약 취소로 이미 적용 취소된 쿠폰(연결 유지)과 기한이 지났지만 아직 만료 처리 전인 쿠폰도 건드리지 않는다
+        long canceledByReservation = coupon(event, store, "apply_canceled", reservation(store, "canceled"));
+        long dueNotYetExpired = coupon(event, store, "downloaded", null);
+        jdbc.update("UPDATE coupon SET expires_at = ? WHERE id = ?", NOW_UTC, dueNotYetExpired);
         long otherDownloaded = coupon(otherEvent, otherStore, "downloaded", null);
         long otherApplied = coupon(otherEvent, otherStore, "applied", reservation(otherStore, "confirmed"));
         // 예약이 있는 달의 정산도 확정돼야 한다(#401)
@@ -114,10 +123,32 @@ class CouponStoreWithdrawalTest {
         withdraw().andExpect(status().isOk()).andExpect(jsonPath("$.joinStatus").value("withdrawn"));
 
         assertThat(statusOf(downloaded)).isEqualTo("apply_canceled");
-        assertThat(statusOf(applied)).isEqualTo("apply_canceled");
+        assertThat(statusOf(applied)).isEqualTo("applied");
         assertThat(statusOf(used)).isEqualTo("used");
+        assertThat(statusOf(canceledByReservation)).isEqualTo("apply_canceled");
+        assertThat(statusOf(dueNotYetExpired)).isEqualTo("downloaded"); // 만료 작업이 기간 만료로 바꾼다
         assertThat(statusOf(otherDownloaded)).isEqualTo("downloaded");
         assertThat(statusOf(otherApplied)).isEqualTo("applied");
+    }
+
+    @Test
+    void 탈퇴로_적용_취소된_쿠폰만_30일_제한에서_빠지고_예약_취소로_적용_취소된_쿠폰은_계속_센다_FR_CPN_04_10() throws Exception {
+        Member released = member();
+        long downloaded = coupon(released.customerId(), event, store, "downloaded", null);
+        Member kept = member();
+        coupon(kept.customerId(), event, store, "apply_canceled", reservation(store, "canceled"));
+        jdbc.update("INSERT INTO settlement (region_id, month, status, confirmed_at) VALUES (?, '2026-12', 'confirmed', ?)",
+                region, NOW_UTC);
+
+        requestWithdrawal().andExpect(status().isOk());
+        withdraw().andExpect(status().isOk());
+
+        assertThat(statusOf(downloaded)).isEqualTo("apply_canceled");
+        assertThat(jdbc.queryForObject("SELECT reservation_id FROM coupon WHERE id = ?", Long.class, downloaded)).isNull();
+        // 탈퇴한 가게는 손님에게 보이지 않아 상세는 404, 내 쿠폰의 재다운로드 판단은 가게 상태로 unavailable이다.
+        // 제한 계산 자체는 다운로드 · 쿠폰 상세가 쓰는 읽기로 본다
+        assertThat(countedForLimit(released.customerId())).isZero();
+        assertThat(countedForLimit(kept.customerId())).isEqualTo(1);
     }
 
     @Test
@@ -229,6 +260,11 @@ class CouponStoreWithdrawalTest {
 
     private int issuedCount(long eventId) {
         return jdbc.queryForObject("SELECT issued_count FROM coupon_policy WHERE id = ?", Integer.class, eventId);
+    }
+
+    /** 30일 발급 제한에 세는 이 회원의 그 행사 쿠폰 수(쿠폰 상세 · 다운로드가 쓰는 읽기 그대로). */
+    private int countedForLimit(long customerId) {
+        return limits.findPastDownloads(customerId, event).size();
     }
 
     private int couponCount(long customerId) {

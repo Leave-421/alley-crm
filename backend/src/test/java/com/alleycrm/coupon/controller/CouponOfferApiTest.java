@@ -7,6 +7,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.alleycrm.TestcontainersConfiguration;
+import com.alleycrm.store.StoreBusinessStatusChangedEvent;
 import jakarta.servlet.http.Cookie;
 import java.time.Clock;
 import java.time.Duration;
@@ -21,6 +22,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -58,6 +60,9 @@ class CouponOfferApiTest {
 
     @Autowired
     Clock clock;
+
+    @Autowired
+    ApplicationEventPublisher events;
 
     long region;
     long storeA;
@@ -248,7 +253,7 @@ class CouponOfferApiTest {
     }
 
     @Test
-    void 휴업_뒤_영업을_재개하면_제한이_풀린다_FR_CPN_04_5() throws Exception {
+    void 휴업_뒤_영업을_재개해도_기존_30일_제한과_쿠폰_상태는_그대로_FR_CPN_04_5_9() throws Exception {
         pastCoupon(eventB, storeB, now().minusDays(10), "downloaded");
         jdbc.update("UPDATE store SET business_status = 'paused', business_status_changed_at = ? WHERE id = ?",
                 now().minusDays(3), storeB);
@@ -257,7 +262,43 @@ class CouponOfferApiTest {
 
         jdbc.update("UPDATE store SET business_status = 'open', business_status_changed_at = ? WHERE id = ?",
                 now().minusDays(1), storeB);
+        mvc.perform(download(storeB).session(member)).andExpect(status().isConflict());
+        mvc.perform(get("/api/v1/coupon-offers/" + storeB).session(member))
+                .andExpect(jsonPath("$.downloadStatus").value("waiting"));
+        assertThat(couponCount()).isEqualTo(1);
+    }
+
+    @Test
+    void 운영_중단으로_실제_적용_취소된_쿠폰의_제한만_풀려_재개_뒤_다시_받는다_FR_CPN_04_10() throws Exception {
+        pastCoupon(eventB, storeB, now().minusDays(3), "downloaded"); // 기한 안의 미예약 쿠폰
+        // 운영 중단(C22 이벤트 → 쿠폰 쪽 적용 취소). 테스트 트랜잭션 안이라 상태 변경 대신 같은 처리를 직접 부른다
+        jdbc.update("UPDATE store SET business_status = 'closed', business_status_changed_at = ? WHERE id = ?",
+                now().minusDays(3), storeB);
+        events.publishEvent(new StoreBusinessStatusChangedEvent(storeB, "closed"));
+        mvc.perform(download(storeB).session(member)).andExpect(status().isConflict()); // 운영 중단 중에는 발급 없음
+
+        jdbc.update("UPDATE store SET business_status = 'open', business_status_changed_at = ? WHERE id = ?",
+                now().minusDays(1), storeB);
         mvc.perform(download(storeB).session(member)).andExpect(status().isCreated());
+    }
+
+    @Test
+    void 운영_중단에도_보호된_적용됨_쿠폰은_재개_뒤에도_미사용_적용_제한이_그대로_FR_CPN_04_9() throws Exception {
+        long reservation = insertReservation(storeB, "confirmed");
+        jdbc.update("""
+                INSERT INTO coupon (customer_id, coupon_policy_id, target_store_id, downloaded_at, expires_at, status,
+                                    reservation_id)
+                VALUES (?, ?, ?, ?, ?, 'applied', ?)
+                """, customerId, eventB, storeB, now().minusDays(10), now().minusDays(3), reservation);
+        jdbc.update("UPDATE store SET business_status = 'closed', business_status_changed_at = ? WHERE id = ?",
+                now().minusDays(3), storeB);
+        events.publishEvent(new StoreBusinessStatusChangedEvent(storeB, "closed"));
+
+        jdbc.update("UPDATE store SET business_status = 'open', business_status_changed_at = ? WHERE id = ?",
+                now().minusDays(1), storeB);
+        mvc.perform(get("/api/v1/coupon-offers/" + storeB).session(member))
+                .andExpect(jsonPath("$.downloadStatus").value("applied_unused"));
+        mvc.perform(download(storeB).session(member)).andExpect(status().isConflict());
     }
 
     @Test
@@ -605,6 +646,16 @@ class CouponOfferApiTest {
             request.addHeader("X-XSRF-TOKEN", token.getValue());
             return request;
         };
+    }
+
+    /** 그 가게 예약(내일 시작). */
+    private long insertReservation(long storeId, String status) {
+        jdbc.update("""
+                INSERT INTO reservation (reservation_no, store_id, customer_id, start_at, party_size, status, requested_at)
+                VALUES (?, ?, ?, ?, 2, ?, ?)
+                """, "R" + UUID.randomUUID().toString().substring(0, 12), storeId, customerId, now().plusDays(1), status,
+                now().minusDays(1));
+        return jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
     }
 
     private long insert(String sql) {
