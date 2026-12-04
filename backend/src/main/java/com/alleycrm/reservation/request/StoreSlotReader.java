@@ -32,7 +32,6 @@ public class StoreSlotReader {
         this.jdbc = jdbc;
     }
 
-    /** 신청 처리용: 가게 행을 잠근다(같은 가게 신청을 한 줄로 세움) */
     /**
      * 그 날짜에 새 예약 · 예약 변경을 받는지(D30 공통 가용성 판단). 슬롯 조회 · 신규 예약 · 변경이 모두 이것만 본다.
      * 지금은 영업 중 · 예약 받기 켜짐 · 탈퇴 신청 아님(D25)만 본다. 휴업 일정(C26 계약)이 정해지면 날짜 판단을 여기에 더한다.
@@ -42,6 +41,7 @@ public class StoreSlotReader {
                 && !StoreJoinStatus.WITHDRAW_REQUESTED.equals(store.joinStatus());
     }
 
+    /** 신청 처리용: 가게 행을 잠근다(같은 가게 신청을 한 줄로 세움) */
     public Optional<StoreSnapshot> lock(long storeId) {
         return first(jdbc.query(STORE_COLUMNS + " FOR UPDATE", (rs, i) -> map(rs), storeId));
     }

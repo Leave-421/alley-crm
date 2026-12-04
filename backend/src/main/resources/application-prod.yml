@@ -6,6 +6,10 @@ spring:
     password: ${MYSQL_PASSWORD}
     hikari:
       maximum-pool-size: ${DB_POOL_SIZE:5}   # 무료 DB는 동시 연결 수가 적다
+  jpa:
+    properties:
+      hibernate:
+        dialect: com.alleycrm.common.db.TiDBCompatibleDialect   # TiDB는 FOR UPDATE OF 별칭을 지원하지 않는다
 
 server:
   port: ${PORT:8080}   # Render · Koyeb는 PORT를 넘겨준다

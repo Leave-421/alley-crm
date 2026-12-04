@@ -209,7 +209,7 @@ class AssociationSettlementTest {
     }
 
     @Test
-    void FR_STL_05_13_정산_확정이_먼저_권역을_잠가_확정하면_기다린_신고는_확정된_달로_거절() throws Exception {
+    void FR_STL_05_13_정산_확정이_먼저_잡고_커밋_전이면_신고는_기다렸다가_확정된_달로_거절() throws Exception {
         long account = insert("INSERT INTO account (login_id, password_hash, role) VALUES ('m1', 'x', 'customer')");
         long member = insert("INSERT INTO customer (type, account_id) VALUES ('member', " + account + ")");
         long r = visitedNovember(member);
@@ -226,7 +226,8 @@ class AssociationSettlementTest {
                 }));
         assertThat(confirmed.await(5, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
 
-        // 신고: 권역 잠금을 기다렸다가, 커밋된 확정을 보고 거절해야 한다
+        // 신고: 확정 커밋을 기다렸다가 확정된 달로 거절해야 한다. 이 순서는 권역 잠금과 확정 여부 잠금 읽기(SettlementLock.isConfirmed의
+        // FOR UPDATE)가 함께 지킨다. 권역 잠금만 빼서는 실패하지 않으므로, 권역 잠금 자체는 신고 선점 테스트가 검증한다
         mvc.perform(post("/api/v1/reservations/" + r + "/visit-reports").with(TestCsrf.csrf(mvc)).with(customer(account))
                         .contentType(org.springframework.http.MediaType.APPLICATION_JSON).content("{\"type\": \"amount\"}"))
                 .andExpect(status().isConflict())
