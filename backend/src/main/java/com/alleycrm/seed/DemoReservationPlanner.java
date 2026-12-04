@@ -337,7 +337,7 @@ public final class DemoReservationPlanner {
     private static final int COURSE_ATTEMPTS = 600;
 
     /**
-     * 오늘의 코스 동선 틀: 요일 구분 · 첫 방문 시각대 · 가게 3곳(시드 코드). 칸마다 첫 가게가 다른 동선을 둔다.
+     * 오늘의 코스 동선 틀: 요일 구분 · 첫 방문 시각대 · 가게 3곳(시드 코드). 칸마다 첫 가게가 다른 동선을 3개 둔다(오늘의 코스 최대 3개가 다 차게).
      * 시각대는 추천 시간대 구간(점심 11 ~ 14 · 오후 14 ~ 17 · 저녁 17 ~ 21)과 같다.
      */
     record CourseTemplate(boolean weekend, int fromHour, int toHour, List<String> storeCodes) {
@@ -346,16 +346,22 @@ public final class DemoReservationPlanner {
     static final List<CourseTemplate> COURSES = List.of(
             new CourseTemplate(false, 11, 14, List.of("S03", "S05", "S08")),
             new CourseTemplate(false, 11, 14, List.of("S06", "S04", "S01")),
+            new CourseTemplate(false, 11, 14, List.of("S07", "S15", "S10")),
             new CourseTemplate(false, 14, 17, List.of("S01", "S08", "S10")),
             new CourseTemplate(false, 14, 17, List.of("S04", "S02", "S05")),
+            new CourseTemplate(false, 14, 17, List.of("S13", "S07", "S09")),
             new CourseTemplate(false, 17, 21, List.of("S03", "S08", "S11")),
             new CourseTemplate(false, 17, 21, List.of("S12", "S07", "S14")),
+            new CourseTemplate(false, 17, 21, List.of("S09", "S08", "S11")),
             new CourseTemplate(true, 11, 14, List.of("S06", "S05", "S08")),
             new CourseTemplate(true, 11, 14, List.of("S09", "S10", "S07")),
+            new CourseTemplate(true, 11, 14, List.of("S01", "S15", "S13")),
             new CourseTemplate(true, 14, 17, List.of("S15", "S08", "S10")),
             new CourseTemplate(true, 14, 17, List.of("S01", "S08", "S04")),
+            new CourseTemplate(true, 14, 17, List.of("S07", "S13", "S05")),
             new CourseTemplate(true, 17, 21, List.of("S12", "S08", "S11")),
-            new CourseTemplate(true, 17, 21, List.of("S09", "S07", "S14")));
+            new CourseTemplate(true, 17, 21, List.of("S09", "S07", "S14")),
+            new CourseTemplate(true, 17, 21, List.of("S03", "S07", "S11")));
 
     /** 기존 계획에 같은 날 이어 방문을 더한다. 손님 · 날짜별로 이미 있는 예약을 보고, 사이에 다른 방문이 끼지 않게 한다. */
     private final class SameDayVisits {
