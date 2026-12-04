@@ -174,7 +174,8 @@ class AssociationCouponEventApiTest {
 
         create(percent(10, 5000, 10))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.error.code").value("insufficient_balance"));
+                .andExpect(jsonPath("$.error.code").value("insufficient_balance"))
+                .andExpect(jsonPath("$.error.message").value("상인회 기금이 부족하여 쿠폰 행사를 만들 수 없습니다."));
 
         assertThat(eventCount()).isZero();
         assertThat(fundBalance()).isEqualTo(30_000);

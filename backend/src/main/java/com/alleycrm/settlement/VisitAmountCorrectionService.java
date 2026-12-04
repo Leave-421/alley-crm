@@ -149,7 +149,7 @@ public class VisitAmountCorrectionService {
             return txId;
         }
         long txId = wallets.postTx(store, WalletTxType.FEE_DIFFERENCE_REFUNDED, -difference, reservationId);
-        wallets.post(fund, WalletTxType.FEE_DIFFERENCE_WITHDRAWN, difference, reservationId);
+        wallets.postTx(fund, WalletTxType.FEE_DIFFERENCE_WITHDRAWN, difference, reservationId, null, WalletService.FUND_SHORT_CORRECTION);
         return txId;
     }
 
