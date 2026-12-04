@@ -246,6 +246,27 @@ class SeedLoaderIntegrationTest {
     }
 
     @Test
+    void 예약에_이어진_시드_쿠폰마다_적용_이력이_하나씩_신청_시각으로_있고_다시_돌려도_같다_E32() {
+        for (int run = 0; run < 2; run++) {
+            loader.resetAndLoad(data);
+
+            int linked = jdbc.queryForObject("SELECT COUNT(*) FROM coupon WHERE reservation_id IS NOT NULL", Integer.class);
+            assertThat(linked).isPositive();
+            assertThat(count("coupon_application")).isEqualTo(linked);
+            // 쿠폰 · 예약 연결이 그대로 같고, 적용 시각 = 예약 신청 시각, 해제 정보 없음
+            assertThat(jdbc.queryForObject("""
+                    SELECT COUNT(*) FROM coupon_application a
+                    JOIN coupon c ON c.id = a.coupon_id AND c.reservation_id = a.reservation_id
+                    JOIN reservation r ON r.id = a.reservation_id
+                    WHERE a.applied_at = r.requested_at AND a.released_at IS NULL AND a.release_reason IS NULL
+                    """, Integer.class)).isEqualTo(linked);
+            // C21 applied 후보(이력이 있는 고유 쿠폰 수) = 지금 집계(예약에 이어진 쿠폰 수)
+            assertThat(jdbc.queryForObject("SELECT COUNT(DISTINCT coupon_id) FROM coupon_application", Integer.class))
+                    .isEqualTo(linked);
+        }
+    }
+
+    @Test
     void 사장님_확인_요청_신고는_그_가게_사장님_알림함에도_있다_315() {
         SeedLoader.Result result = loader.resetAndLoad(data);
         // 이 테스트는 시연 계정 없이 돈다: 사장님 계정이 없으면 알림도 없다

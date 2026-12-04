@@ -88,6 +88,22 @@ public class Coupon {
     }
 
     /**
+     * 취소된 예약의 쿠폰을 같은 쿠폰 그대로 다시 쓸 수 있게 되돌린다(E32, 12-04 최종 결정): 활성 연결을 풀고 '다운로드됨'.
+     * 발급 · 기한 · 30일 제한은 바꾸지 않는다. 이 예약에 '예약에 적용됨' 또는 '적용 취소'로 이어진 쿠폰만 되돌린다.
+     * 기한 · 적용 이력 · 기금 보정 순서는 부르는 쪽(CouponApplicationService)이 행을 잠근 뒤 확인한다.
+     */
+    public void releaseForReuse(long reservationId) {
+        if (this.reservationId == null || this.reservationId != reservationId) {
+            throw new IllegalStateException("이 예약에 이어진 쿠폰이 아니다: coupon " + id + ", reservation " + reservationId);
+        }
+        if (status != CouponStatus.APPLIED && status != CouponStatus.APPLY_CANCELED) {
+            throw new IllegalStateException("예약에 적용됐거나 적용 취소된 쿠폰만 되돌린다: " + status);
+        }
+        this.status = CouponStatus.DOWNLOADED;
+        this.reservationId = null;
+    }
+
+    /**
      * 다운로드(FR-CPN-03 · 05 · 10). 만료 시각 = 다운로드 시각 + 행사의 쿠폰 기간 × 24시간.
      * 추천 출처(기준 가게 · 노출)는 남기지 않는다(E23 #361).
      */

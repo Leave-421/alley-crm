@@ -49,6 +49,7 @@ D1(#12)에서 정한 enum 값의 **유일한 목록**이다. DB에는 이 문자
 | 공공데이터 종류 `publicStat.kind` | `attractiveness` 매력도(업종 매출 비중) · `clq` 업종 동반 입지(A → B) · `day_share` 요일 비중 · `time_band_share` 시간대 비중 · `gender_share` 성별 비중 · `age_share` 연령대 비중. 모두 관측값이고, 교차값(요일 × 시간대 · 성별 × 연령대)은 저장하지 않고 추천 계산 때 곱해 추정한다(결정 11-26). 표 `public_stat` 행은 모두 외부 공개 통계(`dataSource = public`)이고 행마다 `source` · `period`(화면 출처 표시)가 있다. E2 |
 | 쿠폰 혜택 `benefitType` | `fixed_discount` 정액 할인 · `percent_discount` 정률 할인(정수 1 ~ 50%, 최대 할인액 선택, 1원 미만 버림) · `service` 서비스 제공 (11-25) |
 | 쿠폰 상태 `coupon.status` | `downloaded` 다운로드됨 · `applied` 예약에 적용됨 · `used` 사용 완료 · `expired` 기간 만료 · `apply_canceled` 적용 취소 |
+| 쿠폰 적용 이력 해제 사유 `coupon_application.release_reason` (서버 내부, 응답에 없음) | `restored` 취소된 예약의 쿠폰을 기한 안에서 다시 쓸 수 있게 되돌림. 예약 취소 사유(`cancelReason`)와 섞지 않는다 (E32 #534) |
 | 쿠폰 발급 주체 `coupon.issuerKind` | `store` 가게 쿠폰(가게 부담) · `association` 상인회 쿠폰(공동 기금 부담) (11-25 (5)) |
 | 상인회 쿠폰 쓸 수 있는 가게 `associationCouponEvent.eligibleStoreScope` | `all` 모든 참여 가게 · `selected` 상인회가 고른 가게 |
 | 상인회 쿠폰 카드 상태 `associationCouponOffer.status` | `available` 받을 수 있음 · `upcoming` 받는 기간 전 · `received` 이미 받음 · `closed` 마감(다 나감 · 중단 · 받는 기간 끝) (E19, CONTRACTS_API 3.9) |

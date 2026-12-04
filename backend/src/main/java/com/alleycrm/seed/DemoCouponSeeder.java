@@ -68,12 +68,28 @@ class DemoCouponSeeder {
                                     status, reservation_id, discount_applied, used_at, data_source)
                 VALUES (?, 'store', ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """, rows);
+        insertApplications();
 
         Map<DemoCouponPlanner.Case, Long> byCase = plan.coupons().stream()
                 .collect(Collectors.groupingBy(DemoCouponPlanner.Coupon::kind, Collectors.counting()));
         int exposureRows = java.util.stream.Stream.concat(plan.exposures().stream(), plan.blockedRevisits().stream())
                 .mapToInt(e -> e.bundle().size()).sum();
         return new Result(plan.events().size(), plan.coupons().size(), byCase, plan.blockedRevisits().size(), exposureRows);
+    }
+
+    /**
+     * 시드 쿠폰은 쿠폰 적용(CouponApplyService)을 거치지 않고 바로 넣으므로, 예약에 이어진 쿠폰마다 적용 이력(E32)을 같이 넣는다.
+     * 규칙은 마이그레이션 백필과 같다: 적용 시각 = 그 예약의 신청 시각, 해제 정보 없음. 시드 계획의 쿠폰은 예약 신청 때 적용된 것이다.
+     */
+    private void insertApplications() {
+        jdbc.update("""
+                INSERT INTO coupon_application (coupon_id, reservation_id, applied_at)
+                SELECT c.id, c.reservation_id, r.requested_at
+                FROM coupon c
+                JOIN reservation r ON r.id = c.reservation_id
+                WHERE NOT EXISTS (SELECT 1 FROM coupon_application a WHERE a.coupon_id = c.id AND a.reservation_id = c.reservation_id)
+                ORDER BY c.id
+                """);
     }
 
     private long insertEvent(DemoCouponPlanner.Event e, long storeId, long issuedCount) {
