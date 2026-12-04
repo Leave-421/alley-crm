@@ -46,7 +46,7 @@ class LegacyReservationTransitionTest {
     void clean() {
         clock.reset();
         jdbc.update("DELETE FROM notification");
-        for (String t : new String[] {"wallet_tx", "reservation", "customer", "store", "region"}) {
+        for (String t : new String[] {"coupon", "coupon_policy", "wallet_tx", "reservation", "customer", "store", "region"}) {
             jdbc.update("DELETE FROM " + t);
         }
     }
@@ -84,6 +84,22 @@ class LegacyReservationTransitionTest {
                 """, Integer.class)).isZero();
 
         assertThat(transition.run()).isEqualTo(new LegacyReservationTransition.Result(0, 0, 0));
+    }
+
+    @Test
+    void FR_RSV_02_3_자리가_없어_가게_측_취소된_옛_신청의_쿠폰은_적용_취소되고_이력은_남는다() {
+        reservation("2026-11-29 09:00:00", "requested", "2026-11-20 00:00:00", null);
+        long rejected = reservation("2026-11-29 09:00:00", "requested", "2026-11-21 00:00:00", null);
+        long policy = insert("INSERT INTO coupon_policy (store_id, benefit_type, discount_amount, total_quantity, issued_count, confirmed_at)"
+                + " VALUES (" + store + ", 'fixed_discount', 3000, 10, 1, NOW(6))");
+        long coupon = insert("INSERT INTO coupon (customer_id, coupon_policy_id, target_store_id, downloaded_at, expires_at, status, reservation_id)"
+                + " VALUES (" + guest + ", " + policy + ", " + store + ", NOW(6), NOW(6) + INTERVAL 30 DAY, 'applied', " + rejected + ")");
+
+        transition.run();
+
+        assertThat(row(rejected).get("status")).isEqualTo("canceled");
+        assertThat(row(rejected).get("requested_at")).isNotNull(); // 신청 이력은 지우지 않는다
+        assertThat(jdbc.queryForObject("SELECT status FROM coupon WHERE id = ?", String.class, coupon)).isEqualTo("apply_canceled");
     }
 
     private long reservation(String startUtc, String status, String requestedUtc, String pendingUtc) {
