@@ -42,11 +42,13 @@ public class ReservationStateService {
     private final SettlementLock settlementLocks;
     private final FundBudgetService fundBudgets;
     private final TransactionTemplate perRow;
+    private final StoreClosureHistory closures;
 
     public ReservationStateService(ReservationRepository reservations, JdbcTemplate jdbc, Clock clock,
             ApplicationEventPublisher events, StoreSlotReader slots, SettlementLock settlementLocks,
             FundBudgetService fundBudgets, CancelRefundPolicy refunds, ReservationChangeService changes,
-            PlatformTransactionManager txManager) {
+            PlatformTransactionManager txManager, StoreClosureHistory closures) {
+        this.closures = closures;
         this.perRow = new TransactionTemplate(txManager);
         this.perRow.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         this.settlementLocks = settlementLocks;
@@ -278,24 +280,11 @@ public class ReservationStateService {
             if (!ReservationStatus.CONFIRMED.equals(r.getStatus())) {
                 return false;
             }
-            String reason = storeClosedAtStart(id) ? CancelReason.STORE_REJECTED : CancelReason.AUTO_CANCELED;
+            String reason = closures.wasClosedAt(r.getStoreId(), r.getStartAt()) ? CancelReason.STORE_REJECTED : CancelReason.AUTO_CANCELED;
             // 늦은 방문으로 복원되면 그때 실제 할인액만큼 다시 잡는다(syncCountedDiscount)
             cancelAndReturnBudget(r, ReservationStatus.CONFIRMED, true, false, () -> r.cancel(reason, now));
             return true;
         });
-    }
-
-    /**
-     * 예약 시각에 가게가 휴업(paused) · 운영 중단(closed)이었는지(11-30 (2)). 영업 상태는 지금 값과 바뀐 시각만 남으므로,
-     * 지금도 닫혀 있고 예약 시각 전에 닫혔으면 그렇다고 본다(자동 취소 전에 다시 열었으면 알 수 없다).
-     */
-    private boolean storeClosedAtStart(long reservationId) {
-        Integer n = jdbc.queryForObject("""
-                SELECT COUNT(*) FROM reservation r JOIN store s ON s.id = r.store_id
-                WHERE r.id = ? AND s.business_status IN ('paused', 'closed')
-                  AND (s.business_status_changed_at IS NULL OR s.business_status_changed_at <= r.start_at)
-                """, Integer.class, reservationId);
-        return n != null && n > 0;
     }
 
     /** 손님 예약 변경(D8 · D28, FR-RSV-07). 규칙과 잠금 순서는 {@link ReservationChangeService#change} */
