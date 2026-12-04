@@ -106,7 +106,7 @@ function SegmentMix({ total, rows }) {
                 <span style={{ width: `${(row.customerCount / max) * 100}%`, background: row.color }} />
               </span>
               <span className={list.segValue}>
-                <strong>{row.customerCount.toLocaleString('ko-KR')}명</strong> <small>{share}%</small>
+                <strong>{row.customerCount.toLocaleString('ko-KR')}명</strong> <small>({share}%)</small>
               </span>
               <span className={list.segVisits}>방문 {row.visitCount.toLocaleString('ko-KR')}회</span>
             </li>

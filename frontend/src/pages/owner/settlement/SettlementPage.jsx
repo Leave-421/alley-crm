@@ -8,6 +8,7 @@ import WalletCard from './WalletCard.jsx';
 import { addMonths, formatDateTime, formatMonth, formatRate, formatSignedWon, formatWon, toMonthKey } from './settlementFormat.js';
 import styles from './Settlement.module.css';
 import Chevron from '@/components/Chevron/Chevron.jsx';
+import ArrowLink from '@/components/ArrowLink/ArrowLink.jsx';
 
 const PAGE_SIZE = 20;
 
@@ -46,6 +47,11 @@ export default function SettlementPage() {
         <h1 className={styles.title}>소개 · 정산</h1>
         <p className={styles.lead}>추천으로 온 손님의 소개 수수료와 가게 가상 잔액을 봐요. 실제 결제 · 송금은 없어요.</p>
       </header>
+      <nav className={styles.links} aria-label="소개 · 정산 바로가기">
+        <ArrowLink to="/owner">오늘 예약 보기</ArrowLink>
+        <ArrowLink to="/owner/settlement/fees">건별 수수료 내역</ArrowLink>
+        <ArrowLink to="/owner/settlement/withdrawal">가게 탈퇴 신청</ArrowLink>
+      </nav>
 
       {notice && (
         <p className={styles.notice} role="status">
@@ -71,12 +77,6 @@ export default function SettlementPage() {
           </div>
         )}
       </div>
-
-      <nav className={styles.links} aria-label="소개 · 정산 바로가기">
-        <Link to="/owner">오늘 예약 보기 ›</Link>
-        <Link to="/owner/settlement/fees">건별 수수료 내역 ›</Link>
-        <Link to="/owner/settlement/withdrawal">가게 탈퇴 신청 ›</Link>
-      </nav>
     </main>
   );
 }

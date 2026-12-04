@@ -17,6 +17,7 @@
     --layout-max-width: 1240px;
     --layout-gutter: var(--space-6);
 
+    min-height: 0; /* 본문이 짧으면 사이드바도 따라 짧아지게(화면 높이로 늘리지 않는다) */
     display: grid;
     grid-template-columns: 212px minmax(0, 1fr);
     /* 사이드바 + 본문을 한 덩어리로 화면 가운데에. 아주 넓은 화면에서도 덩어리 폭은 1600px까지 */

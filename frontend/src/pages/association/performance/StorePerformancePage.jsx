@@ -5,6 +5,8 @@ import Button from '@/components/Button/Button.jsx';
 import { formatWon } from '@/pages/owner/settlement/settlementFormat.js';
 import styles from '@/pages/association/coupons/AssociationCoupons.module.css';
 import perf from './StorePerformance.module.css';
+import { RankBlocks, RankColumns, RankScatter, RankTiers } from './RankViews.jsx';
+import ArrowLink from '@/components/ArrowLink/ArrowLink.jsx';
 
 const BELOW_MINIMUM = '5명 미만';
 const REASONS = Object.keys(CANCEL_RATE_REASON_LABELS);
@@ -27,28 +29,36 @@ const METRICS = Object.freeze([
   },
   {
     key: 'cancel',
+    view: RankColumns,
     label: '취소율',
     alert: true,
+    isRate: true,
     value: (store) => (store.reservations.belowMinimum ? null : store.reservations.cancelRate),
     text: formatRate,
     empty: (store) => (store.reservations.belowMinimum ? BELOW_MINIMUM : '끝난 예약 없음'),
   },
   {
     key: 'revisit',
+    view: RankScatter,
     label: '재방문율',
+    isRate: true,
     value: (store) => (store.revisit.belowMinimum ? null : store.revisit.rate),
     text: formatRate,
     empty: (store) => (store.revisit.belowMinimum ? BELOW_MINIMUM : '방문 없음'),
   },
   {
     key: 'acceptance',
+    view: RankTiers,
+    tiers: ['수락이 많은 가게', '수락이 보통인 가게', '수락이 적은 가게'],
     label: '코스 제안 수락률',
+    isRate: true,
     value: (store) => store.acceptance.rate,
     text: formatRate,
     empty: () => '제안 없음',
   },
   {
     key: 'received',
+    view: RankBlocks,
     label: '받은 손님',
     value: (store) => (store.referral.received.belowMinimum ? null : store.referral.received.count),
     text: (value) => count(value, '명'),
@@ -88,7 +98,7 @@ export default function StorePerformancePage() {
         <p className={styles.lead}>참여 가게의 예약 · 취소, 소개 실적, 재방문율, 코스 제안 수락률을 가게별로 봐요(전체 기간). 5명 미만 묶음은 숫자를 숨겨요.</p>
       </header>
       <nav aria-label="가게 성과 바로가기">
-        <Link to="/association/stores/manage">가게 관리 ›</Link>
+        <ArrowLink to="/association/stores/manage">가게 관리</ArrowLink>
       </nav>
 
       {state.status === 'loading' && <p role="status">가게 성과를 불러오고 있어요.</p>}
@@ -130,18 +140,24 @@ export default function StorePerformancePage() {
 }
 
 /**
- * 지표 하나를 골라 가게 15곳을 높은 순 막대로(위 3곳 강조, 값이 없거나 숨긴 가게는 끝에 흐리게).
- * 표 · 카드를 다 읽지 않아도 '어느 가게가 앞서는지'가 한눈에 보인다. 숫자는 막대 옆에 늘 같이 적는다.
+ * 지표 하나를 골라 가게 15곳을 보여 준다. 기본은 높은 순 막대(예약 수)이고, 지표마다 view가 있으면 그 시각화로 바꾼다(RankViews.jsx).
+ * 막대는 한 가지 색의 두 단계(평균 이상 진하게 · 평균 미만 옅게)이고
+ * 세로 점선(위에 알약 표시)이 가게 평균이다. 값은 막대 끝에 바로 적어 눈이 멀리 오가지 않게 한다. 값이 없거나 숨긴 가게는 끝에 흐리게.
  */
 function MetricRank({ stores }) {
   const [metricKey, setMetricKey] = useState(METRICS[0].key);
   const metric = METRICS.find((item) => item.key === metricKey);
+  const View = metric.view;
   const rows = stores
     .map((store) => ({ store, value: metric.value(store) }))
     .sort((a, b) => (b.value ?? -1) - (a.value ?? -1));
-  const max = Math.max(0.0001, ...rows.map((row) => row.value ?? 0));
+  const valued = rows.filter((row) => row.value != null);
+  const max = Math.max(0.0001, ...valued.map((row) => row.value));
+  const average = valued.length === 0 ? 0 : valued.reduce((sum, row) => sum + row.value, 0) / valued.length;
+  const averageText = metric.text(metric.isRate ? average : Math.round(average));
+  const percentOfMax = (value) => `${(value / max) * 100}%`;
   return (
-    <section className={perf.rankCard} aria-labelledby="perf-rank">
+    <section className={metric.alert ? `${perf.rankCard} ${perf.rankAlert}` : perf.rankCard} aria-labelledby="perf-rank">
       <div className={perf.rankHead}>
         <h2 id="perf-rank" className={perf.sectionTitle}>
           {metric.label} 순위
@@ -154,45 +170,57 @@ function MetricRank({ stores }) {
           ))}
         </div>
       </div>
-      <ol className={perf.rankList} aria-label={`${metric.label}(높은 순)`}>
-        {rows.map(({ store, value }, index) => (
-          <li key={store.storeId} className={perf.rankRow}>
-            <span className={perf.rankNo}>{value == null ? '' : index + 1}</span>
-            <span className={perf.rankName}>{store.storeName}</span>
-            <span className={perf.rankTrack} aria-hidden="true">
-              {value != null && (
-                <span
-                  className={[perf.rankFill, metric.alert && perf.rankFillAlert, index >= 3 && perf.rankFillMuted].filter(Boolean).join(' ')}
-                  style={{ width: `${Math.max(2, (value / max) * 100)}%` }}
-                />
-              )}
-            </span>
-            <span className={value == null ? `${perf.rankValue} ${perf.hidden}` : perf.rankValue}>{value == null ? metric.empty(store) : metric.text(value)}</span>
-          </li>
-        ))}
-      </ol>
+      {View ? (
+        <View rows={rows} metric={metric} />
+      ) : (
+        <>
+          {valued.length > 0 && (
+            <p className={perf.rankLegend}>
+              <span>
+                <i className={perf.keyOn} aria-hidden="true" />
+                평균 이상
+              </span>
+              <span>
+                <i className={perf.keyOff} aria-hidden="true" />
+                평균 미만
+              </span>
+              <span className={perf.srOnly}>가게 평균 {averageText}</span>
+            </p>
+          )}
+          <ol className={perf.rankList} aria-label={`${metric.label}(높은 순)`}>
+            {rows.map(({ store, value }, index) => (
+              <li key={store.storeId} className={perf.rankRow} title={value == null ? `${store.storeName}: ${metric.empty(store)}` : `${store.storeName}: ${metric.text(value)}`}>
+                <span className={perf.rankNo}>{value == null ? '' : index + 1}</span>
+                <span className={perf.rankName}>{store.storeName}</span>
+                <span className={perf.rankPlot}>
+                  {value == null ? (
+                    <span className={`${perf.rankValue} ${perf.hidden}`}>{metric.empty(store)}</span>
+                  ) : (
+                    <>
+                      <span className={value >= average ? perf.rankFill : `${perf.rankFill} ${perf.rankFillLow}`} style={{ width: `max(3px, ${percentOfMax(value)})` }} aria-hidden="true" />
+                      <span className={perf.rankValue} style={{ left: `calc(max(3px, ${percentOfMax(value)}) + 8px)` }}>
+                        {metric.text(value)}
+                      </span>
+                    </>
+                  )}
+                  {valued.length > 0 && (
+                    <span className={perf.rankAvg} style={{ left: percentOfMax(average) }} aria-hidden="true">
+                      {index === 0 && <b>평균 {averageText}</b>}
+                    </span>
+                  )}
+                </span>
+              </li>
+            ))}
+          </ol>
+        </>
+      )}
     </section>
   );
 }
 
 /** 넓은 화면: 가게 15곳을 한 표로(행 = 가게, 묶음 = 예약 · 취소 / 소개 실적 / 재방문 · 수락). 폰에서는 숨기고 카드로 본다 */
-/** 비율 칸 막대 길이 기준: 그 칸의 가장 높은 값을 10% 단위로 올린 값. 숨긴 칸 · 값 없는 칸은 빼고 센다 */
-const columnScale = (rates) => Math.max(0.1, Math.ceil(Math.max(0, ...rates.filter((rate) => rate != null)) * 10) / 10);
-
-/** 값 아래 가는 막대(막대는 보조, 숫자는 항상 같이 적는다) */
-function RateBar({ rate, scale }) {
-  return (
-    <span className={perf.rateBar} aria-hidden="true">
-      <span style={{ width: `${Math.min(100, (rate / scale) * 100)}%` }} />
-    </span>
-  );
-}
-
 function StoreTable({ stores }) {
   const hidden = <span className={perf.hidden}>{BELOW_MINIMUM}</span>;
-  const cancelScale = columnScale(stores.map((store) => (store.reservations.belowMinimum ? null : store.reservations.cancelRate)));
-  const revisitScale = columnScale(stores.map((store) => (store.revisit.belowMinimum ? null : store.revisit.rate)));
-  const acceptScale = columnScale(stores.map((store) => store.acceptance.rate));
   return (
     <div className={perf.tableCard}>
       <table className={perf.table} aria-label="가게별 성과(이름 순, 전체 기간)">
@@ -247,8 +275,7 @@ function StoreTable({ stores }) {
                   <td>{count(reservations.visited, '건')}</td>
                   <td>
                     {reservations.cancelRate == null ? '—' : formatRate(reservations.cancelRate)}
-                    <span className={perf.sub}>{count(reservations.canceled, '건')}</span>
-                    {reservations.cancelRate != null && <RateBar rate={reservations.cancelRate} scale={cancelScale} />}
+                    <span className={perf.sub}>({count(reservations.canceled, '건')})</span>
                   </td>
                   {REASONS.map((reason) => (
                     <td key={reason}>{reservations.cancelRateByReason ? formatRate(reservations.cancelRateByReason[reason] ?? 0) : '—'}</td>
@@ -267,9 +294,8 @@ function StoreTable({ stores }) {
                   <>
                     {formatRate(revisit.rate)}
                     <span className={perf.sub}>
-                      {revisit.revisitedCustomers}/{revisit.customers}명
+                      ({revisit.revisitedCustomers}/{revisit.customers}명)
                     </span>
-                    <RateBar rate={revisit.rate} scale={revisitScale} />
                   </>
                 )}
               </td>
@@ -280,9 +306,8 @@ function StoreTable({ stores }) {
                   <>
                     {formatRate(acceptance.rate)}
                     <span className={perf.sub}>
-                      {acceptance.acceptedProposals}/{acceptance.shownProposals}건
+                      ({acceptance.acceptedProposals}/{acceptance.shownProposals}건)
                     </span>
-                    <RateBar rate={acceptance.rate} scale={acceptScale} />
                   </>
                 )}
               </td>

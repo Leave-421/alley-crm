@@ -11,6 +11,7 @@ import styles from '@/pages/association/coupons/AssociationCoupons.module.css';
 import dash from './Dashboard.module.css';
 import Kpi, { KpiMeter, KpiPeople } from './Kpi.jsx';
 import Chevron from '@/components/Chevron/Chevron.jsx';
+import ArrowLink from '@/components/ArrowLink/ArrowLink.jsx';
 
 const BELOW_MINIMUM = '5명 미만';
 const CANCEL_REASONS = Object.entries(CANCEL_RATE_REASON_LABELS); // [키, 손님 취소 · 가게 측 취소 · 자동 취소]
@@ -75,9 +76,7 @@ export default function DashboardPage() {
           <p className={styles.lead}>우리 골목 전체의 묶음 숫자예요(전체 기간, 수수료만 월별). 5명 미만 묶음은 숫자를 숨겨요.</p>
         </div>
         {/* A-06 데스크톱 대시보드(B23) 진입 */}
-        <Link to="/association/desktop" className={dash.headerLink}>
-          넓은 화면으로 한눈에 보기 ›
-        </Link>
+        <ArrowLink to="/association/desktop">넓은 화면으로 한눈에 보기</ArrowLink>
       </header>
 
       <LoadError state={success} what="성공 지표" onRetry={() => reload('success')} />
@@ -298,7 +297,7 @@ export function TopLinks({ state, onRetry }) {
   const top = state.data?.top ?? [];
   const max = Math.max(1, ...top.map((link) => link.moves.count));
   return (
-    <Panel id="dash-top" kind="rank" area="top" title="인기 연결 TOP 3" sub="같은 날 연달아 방문한 횟수" link={<Link to="/association/flow">방문 흐름 보기 ›</Link>}>
+    <Panel id="dash-top" kind="rank" area="top" title="인기 연결 TOP 3" sub="같은 날 연달아 방문한 횟수" link={<ArrowLink to="/association/flow">방문 흐름 보기</ArrowLink>}>
       {state.status === 'error' ? (
         <div role="alert" className={dash.empty}>
           <p>인기 연결을 불러오지 못했어요. {state.error?.message}</p>
@@ -383,7 +382,7 @@ function CategoryMoves({ moves }) {
                         key={to}
                         className={level > 0.55 ? `${dash.matrixCell} ${dash.matrixCellDark}` : dash.matrixCell}
                         style={{ '--level': level }}
-                        title={`${categoryLabel(from)} → ${categoryLabel(to)}: ${formatRate(move.ratio)} · ${formatCount(move.moves)}건`}
+                        title={`${categoryLabel(from)} → ${categoryLabel(to)}: ${formatRate(move.ratio)} (${formatCount(move.moves)}건)`}
                       >
                         <strong>{formatRate(move.ratio)}</strong>
                         <small>({formatCount(move.moves)}건)</small>
@@ -406,7 +405,7 @@ function CancelReasons({ group }) {
   const counts = CANCEL_REASONS.map(([key]) => group.canceledByReason?.[key] ?? 0);
   const total = counts.reduce((sum, value) => sum + value, 0);
   return (
-    <Panel id="dash-cancel" kind="share" area="cancel" title="취소 사유별" sub="끝난 예약(방문 + 취소) 중 취소, 사유로 나눠 보기" link={<Link to="/association/stores">가게별 취소율 보기 ›</Link>}>
+    <Panel id="dash-cancel" kind="share" area="cancel" title="취소 사유별" sub="끝난 예약(방문 + 취소) 중 취소, 사유로 나눠 보기" link={<ArrowLink to="/association/stores">가게별 취소율 보기</ArrowLink>}>
       {group.belowMinimum ? (
         <p className={dash.empty}>예약한 손님이 {BELOW_MINIMUM}이라 숫자를 숨겼어요.</p>
       ) : group.cancelRate == null ? (

@@ -168,7 +168,9 @@
   .sidebar {
     z-index: 6; /* 머리말(5) 바탕에 그림자가 가려지지 않게 */
     top: calc(var(--demo-banner-height) + 10px); /* 스크롤해도 위쪽 간격 10px을 그대로 두어 배너에 붙어 잘려 보이지 않게 */
-    height: calc(100dvh - var(--demo-banner-height) - 20px);
+    /* 본문이 화면보다 짧으면 사이드바도 본문 길이까지만(메뉴가 다 보이는 최소 높이 42rem는 지킨다) */
+    height: min(calc(100dvh - var(--demo-banner-height) - 20px), calc(100% - 20px));
+    min-height: min(calc(100dvh - var(--demo-banner-height) - 20px), 42rem);
     margin: 10px 0 10px var(--sidebar-inset, 10px);
   }
 

@@ -1,0 +1,53 @@
+/* 바로가기 알약: 옅은 브랜드 바탕 + 끝의 동그란 화살표. 누르면 화살표가 살짝 앞으로 */
+.link {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 0 6px 0 16px;
+  border: 1px solid color-mix(in srgb, var(--color-brand-500) 26%, transparent);
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--color-brand-500) 7%, var(--color-surface));
+  color: var(--color-heading);
+  font-size: var(--text-md);
+  font-weight: var(--weight-bold);
+  text-decoration: none;
+  transition:
+    background var(--duration-fast),
+    border-color var(--duration-fast),
+    box-shadow var(--duration-fast);
+}
+
+.arrow {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--color-brand-500);
+  color: var(--color-on-brand);
+  font-size: 14px;
+  transition: transform var(--duration-fast);
+}
+
+.link:hover {
+  border-color: color-mix(in srgb, var(--color-brand-500) 55%, transparent);
+  background: color-mix(in srgb, var(--color-brand-500) 14%, var(--color-surface));
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--color-brand-500) 22%, transparent);
+}
+
+.link:hover .arrow {
+  transform: translateX(2px);
+}
+
+.link:active {
+  box-shadow: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .link:hover .arrow {
+    transform: none;
+  }
+}

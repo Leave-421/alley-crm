@@ -6,6 +6,7 @@ import Button from '@/components/Button/Button.jsx';
 import styles from '@/pages/association/coupons/AssociationCoupons.module.css';
 import pageStyles from './StoreWithdrawalPage.module.css';
 import WithdrawalFees from './WithdrawalFees.jsx';
+import ArrowLink from '@/components/ArrowLink/ArrowLink.jsx';
 
 /**
  * O-16 가게 탈퇴 신청(B21). 기준: 07-screens O-16, FR-STO-03, FR-CPN-04 · 07, CONTRACTS_API.md C7.
@@ -79,7 +80,7 @@ export default function StoreWithdrawalPage() {
           <h3 className={styles.cardTitle}>남은 예약 · 확정을 기다리는 달</h3>
           <p className={styles.hint}>신청은 언제든 할 수 있어요. 아래가 남아 있으면 상인회가 탈퇴를 처리할 수 없어 처리까지 기다려야 해요.</p>
           <WithdrawalFees />
-          <Link to="/owner/settlement">소개 · 정산 보기 ›</Link>
+          <ArrowLink to="/owner/settlement">소개 · 정산 보기</ArrowLink>
         </article>
         <article className={styles.card}>
           <h3 className={styles.cardTitle}>받아 둔 쿠폰</h3>
