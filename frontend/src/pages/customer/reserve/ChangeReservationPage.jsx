@@ -18,7 +18,7 @@ const whenText = (iso, party) => `${formatDateKey(serviceDateKey(Date.parse(iso)
 function changeErrorMessage(error) {
   switch (error instanceof ApiError ? error.code : null) {
     case 'conflict':
-      return '지금은 변경할 수 없어요. 확정된 예약만, 가게 취소 마감 전까지, 한 번에 하나의 변경만 요청할 수 있어요.';
+      return '지금은 변경할 수 없어요. 확정된 예약만, 가게 취소 마감 전까지 바꿀 수 있어요.';
     case 'slot_unavailable':
       return '그 시간은 방금 다 찼거나 예약을 받을 수 없게 됐어요. 다른 시간을 골라 주세요.';
     case 'insufficient_balance':
@@ -26,7 +26,7 @@ function changeErrorMessage(error) {
     case 'invalid':
       return '바뀐 내용을 확인해 주세요.';
     default:
-      return error?.message || '변경을 요청하지 못했어요. 잠시 뒤 다시 시도해 주세요.';
+      return error?.message || '예약을 바꾸지 못했어요. 잠시 뒤 다시 시도해 주세요.';
   }
 }
 
@@ -48,7 +48,7 @@ const MODES = Object.freeze({
 
 /**
  * 예약 변경(G-05). 회원은 내 예약(G-04), 비회원은 비회원 예약 조회(G-13, guest)의 '변경'에서 들어온다. 새 일시 · 인원을 고르면
- * 변경 요청을 보내고, 예약은 다시 '신청'이 되어 사장님 승인을 기다린다(거절되면 원래 예약 유지). 인원이 바뀌면 예약금 차액은 승인될 때 정산된다.
+ * 사장님 승인 없이 바로 반영되고 예약은 확정 그대로다(D28). 인원이 바뀌면 예약금 차액도 그때 바로 정산된다(회원 잔액 · 비회원 기록).
  * 비회원 제한 세션은 앱 세션에 '로그인 안 함'으로 보여서, 비회원은 세션 대신 서버 응답(401 · 403)으로 들어왔는지 본다.
  */
 export default function ChangeReservationPage({ guest = false }) {
@@ -125,29 +125,38 @@ function ChangeForm({ reservation, mode }) {
   }, [reservation.storeId, dateKey, reloadCount]);
 
   if (result) {
+    // D28: 응답 startAt · partySize가 바뀐 값이다(pending*은 늘 null). 옛 대기형 응답이 오면 pending* 값을 보여 준다
+    const newStartAt = result.pendingStartAt ?? result.startAt ?? reservation.startAt;
+    const newParty = result.pendingPartySize ?? result.partySize ?? reservation.partySize;
     return (
       <main className={styles.page}>
         <div className={styles.doneIcon} aria-hidden="true">
           ✓
         </div>
-        <h1 className={`${styles.title} ${styles.doneTitle}`}>변경 요청을 보냈어요</h1>
-        <section className={`${styles.card} ${styles.doneCard}`} aria-label="요청한 변경">
+        <h1 className={`${styles.title} ${styles.doneTitle}`}>예약을 바꿨어요</h1>
+        <section className={`${styles.card} ${styles.doneCard}`} aria-label="바뀐 예약">
           <div className={styles.doneStore}>{reservation.storeName}</div>
           <div className={styles.doneRow}>
-            <span>요청한 날짜</span>
-            <b className={styles.num}>{formatDateKey(serviceDateKey(Date.parse(result.pendingStartAt ?? reservation.startAt)))}</b>
+            <span>방문 날짜</span>
+            <b className={styles.num}>{formatDateKey(serviceDateKey(Date.parse(newStartAt)))}</b>
           </div>
           <div className={styles.doneRow}>
-            <span>요청한 시간</span>
-            <b className={styles.num}>{formatSlotTime(result.pendingStartAt ?? reservation.startAt)}</b>
+            <span>예약 시간</span>
+            <b className={styles.num}>{formatSlotTime(newStartAt)}</b>
           </div>
           <div className={styles.doneRow}>
             <span>인원</span>
-            <b className={styles.num}>{result.pendingPartySize ?? reservation.partySize}명</b>
+            <b className={styles.num}>{newParty}명</b>
           </div>
-          <span className={`${styles.badge} ${styles.statusBadge}`}>가게 확인 대기</span>
+          {result.depositAmount != null && result.depositAmount !== reservation.depositAmount && (
+            <div className={styles.doneRow}>
+              <span>예약금</span>
+              <b className={styles.num}>{won(result.depositAmount)}</b>
+            </div>
+          )}
+          <span className={`${styles.badge} ${styles.statusBadge}`}>{result.status === 'requested' ? '가게 확인 대기' : '예약 확정'}</span>
         </section>
-        <div className={styles.info}>가게가 확인하면 알림으로 알려드려요. 거절되면 원래 예약({whenText(reservation.startAt, reservation.partySize)})이 그대로 유지돼요.</div>
+        <div className={styles.info}>바꾸기 전 예약은 {whenText(reservation.startAt, reservation.partySize)}이었어요. 가게에도 바뀐 내용이 전달돼요.</div>
         <Link to={mode.backTo} className={`${buttonStyles.button} ${buttonStyles.primary} ${buttonStyles.block} ${styles.linkButton}`}>
           {mode.backLabel}
         </Link>
@@ -268,11 +277,11 @@ function ChangeForm({ reservation, mode }) {
 
         <div>
           <section className={styles.card} aria-label="변경 안내">
-            <p className={styles.cap}>변경하면 다시 사장님 승인이 필요하고, 거절되면 원래 예약이 그대로 유지돼요.</p>
+            <p className={styles.cap}>바꾸면 바로 반영되고 예약은 확정 그대로예요.</p>
             <p className={styles.cap}>가게 취소 마감 전까지만 변경할 수 있어요.</p>
             {diff !== 0 && (
               <p className={styles.cap} aria-live="polite">
-                인원이 바뀌어 승인되면 예약금 {won(Math.abs(diff))}을 {diff > 0 ? '더 내요' : '돌려받아요'}. 승인 전에는 돈이 움직이지 않아요.
+                인원이 바뀌어 예약금 {won(Math.abs(diff))}을 바로 {diff > 0 ? '더 내요' : '돌려받아요'}.
               </p>
             )}
           </section>
@@ -294,7 +303,7 @@ function ChangeForm({ reservation, mode }) {
             </div>
           ) : (
             <button type="button" className={`${buttonStyles.button} ${buttonStyles.primary} ${buttonStyles.block} ${styles.submit}`} disabled={submitting} onClick={submit}>
-              {submitting ? '보내는 중…' : '변경 요청 보내기'}
+              {submitting ? '바꾸는 중…' : '이대로 바꾸기'}
             </button>
           )}
         </div>

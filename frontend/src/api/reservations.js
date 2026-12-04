@@ -26,7 +26,7 @@ export function cancelReservation(reservationId) {
 
 /**
  * 회원 손님 예약 변경(D8). 확정 예약만, 가게 취소 마감 전까지. 바뀐 값만 보낸다(둘 중 하나 이상).
- * 결과는 status 'requested' + pendingStartAt · pendingPartySize(사장님 승인 대기, 돈은 그대로).
+ * 결과는 바로 반영된 Reservation(status 'confirmed', startAt · partySize · depositAmount가 바뀐 값, pending*은 null, D28). 예약금 차액도 바로 정산된다.
  */
 export function changeReservation(reservationId, { startAt, partySize }) {
   return api.post(`/api/v1/reservations/${encodeURIComponent(reservationId)}/change`, {
@@ -67,7 +67,7 @@ export function getAvailableSlots(storeId, date, after = null) {
 }
 
 /**
- * 예약 신청. 로그인한 회원이면 회원 예약, 아니면 비회원 예약(guest 필수). 응답은 Reservation(status 'requested').
+ * 예약 신청. 로그인한 회원이면 회원 예약, 아니면 비회원 예약(guest 필수). 응답은 Reservation(status 'confirmed', 바로 확정 D28).
  * 다음 코스(D12)면 courseRootId(기준 예약) · courseProposalId(정식 제안, 없으면 null)를 넣는다.
  * 실패 code: invalid · not_found · slot_unavailable · insufficient_balance · conflict · forbidden_role.
  */

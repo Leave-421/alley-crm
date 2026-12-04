@@ -222,6 +222,8 @@ function ReservationCard({ reservation, isRoot, hasNextCourse, nowMs, onChanged,
           {reservation.coupon && <div className={styles.cap}>쿠폰 · 예약에 적용됨</div>}
         </div>
       </div>
+      {/* 사장님 확정 취소 때 적은 사유(D28 cancelNote) */}
+      {reservation.status === 'canceled' && reservation.cancelNote && <p className={styles.note}>가게가 남긴 취소 사유 · {reservation.cancelNote}</p>}
       {isChangePending(reservation) && (
         <p className={styles.note}>
           변경 요청 중 · 원래 {formatSlotTime(reservation.startAt)} {reservation.partySize}명 → 바꾼{' '}
