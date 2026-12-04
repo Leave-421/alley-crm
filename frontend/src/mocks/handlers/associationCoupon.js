@@ -95,8 +95,52 @@ let events = [
     confirmedAt: new Date(Date.now() - 3 * 86_400_000).toISOString(),
     stoppedAt: null,
   },
+  // 쓰는 기간이 끝났지만 예산 반환 처리 전(사용 종료 · 반환 대기 → 중단 불가)
+  {
+    id: '5',
+    title: '11월 마지막 주 할인',
+    benefitType: 'fixed_discount',
+    discountAmount: 2000,
+    discountPercent: null,
+    maxDiscountAmount: null,
+    eligibleStoreScope: 'all',
+    storeIds: [],
+    totalQuantity: 10,
+    issuedCount: 7,
+    issueStartAt: new Date(Date.now() - 12 * 86_400_000).toISOString(),
+    issueEndAt: new Date(Date.now() - 6 * 86_400_000).toISOString(),
+    validStartAt: new Date(Date.now() - 12 * 86_400_000).toISOString(),
+    validEndAt: new Date(Date.now() - 60 * 60_000).toISOString(),
+    reservedBudget: 20000,
+    usedBudget: 8000,
+    budgetReleasedAt: null,
+    confirmedAt: new Date(Date.now() - 13 * 86_400_000).toISOString(),
+    stoppedAt: null,
+  },
+  // 받기 시작 전(발급 시작 전에도 중단할 수 있다, stoppable true · issuable false)
+  {
+    id: '6',
+    title: '연말 골목 할인',
+    benefitType: 'percent_discount',
+    discountAmount: null,
+    discountPercent: 15,
+    maxDiscountAmount: 3000,
+    eligibleStoreScope: 'all',
+    storeIds: [],
+    totalQuantity: 10,
+    issuedCount: 0,
+    issueStartAt: new Date(Date.now() + 5 * 86_400_000).toISOString(),
+    issueEndAt: new Date(Date.now() + 12 * 86_400_000).toISOString(),
+    validStartAt: new Date(Date.now() + 5 * 86_400_000).toISOString(),
+    validEndAt: new Date(Date.now() + 20 * 86_400_000).toISOString(),
+    reservedBudget: 30000,
+    usedBudget: 0,
+    budgetReleasedAt: null,
+    confirmedAt: new Date(Date.now() - 86_400_000).toISOString(),
+    stoppedAt: null,
+  },
 ];
-let nextId = 5;
+let nextId = 7;
 
 // 회원이 받은 상인회 쿠폰(3.9). 한 사람당 행사마다 1장
 const claimed = []; // { accountId, coupon }
