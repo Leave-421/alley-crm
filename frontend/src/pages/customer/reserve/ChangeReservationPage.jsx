@@ -209,19 +209,19 @@ function ChangeForm({ reservation, mode }) {
               날짜 · {DATE_CHOICES}일 안에서 선택
             </h2>
             <div className={styles.dates}>
-              {days.map((day) => (
+              {days.map((day, index) => (
                 <button
                   key={day.key}
                   type="button"
                   className={day.key === dateKey ? `${styles.date} ${styles.dateOn}` : styles.date}
                   aria-pressed={day.key === dateKey}
-                  aria-label={`${day.day}일 ${day.weekday}요일`}
+                  aria-label={`${index === 0 ? '오늘 ' : ''}${day.day}일 ${day.weekday}요일`}
                   onClick={() => {
                     setDateKey(day.key);
                     setSlotStartAt(null);
                   }}
                 >
-                  <span className={styles.dateWeekday}>{day.weekday}</span>
+                  <span className={styles.dateWeekday}>{index === 0 ? '오늘' : day.weekday}</span>
                   <span className={styles.dateDay}>{day.day}</span>
                 </button>
               ))}
