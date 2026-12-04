@@ -3,7 +3,6 @@ import buttonStyles from '@/components/Button/Button.module.css';
 import { ALLEY_LABELS } from '@/map/storeCatalog.js';
 import { useStores } from '@/map/useStores.js';
 import { ALLEY_PINS, NEIGHBORHOOD_PHOTO as neighborhoodPhoto } from './neighborhood.js';
-import AlleyIntro from './AlleyIntro.jsx';
 import TodayCourses from './TodayCourses.jsx';
 import styles from './HomePage.module.css';
 
@@ -24,7 +23,6 @@ export default function HomePage() {
   const storeCount = storesStatus === 'ready' ? stores.length : null;
   return (
     <main className={styles.page}>
-      <AlleyIntro />
       <h1 className={styles.greeting}>오늘은 어느 골목에 갈까요?</h1>
       <div className={styles.columns}>
         <div className={styles.main}>
@@ -38,7 +36,7 @@ export default function HomePage() {
           </h2>
           <p className={styles.lead}>밥 한 끼부터, 커피와 책 한 권까지.</p>
 
-          <div className={styles.map} data-intro-landing>{/* 시작 연출(AlleyIntro)이 내려앉는 자리 */}
+          <div className={styles.map}>
             <img
               src={neighborhoodPhoto}
               alt="벽돌 본관과 시계탑이 있는 대학교 캠퍼스를 가운데에 두고, 캠퍼스 뒤 뒷길 골목, 앞을 가로지르는 중앙 골목, 정면에서 아래로 뻗은 정문 앞 골목이 이어진 대학가 항공 사진"
