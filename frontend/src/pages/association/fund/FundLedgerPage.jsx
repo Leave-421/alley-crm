@@ -92,7 +92,7 @@ export default function FundLedgerPage() {
         <>
           <section className={styles.summary} aria-label={`${monthLabel(month)} 공동 기금 적립`}>
             <div className={styles.summaryLabel}>{monthLabel(month)} 공동 기금 적립</div>
-            <div className={`${styles.summaryValue} ${styles.num}`}>₩{data.totalFee.toLocaleString('ko-KR')}</div>
+            <div className={`${styles.summaryValue} ${styles.num}`}>{data.totalFee.toLocaleString('ko-KR')}원</div>
             <div className={`${styles.summarySub} ${styles.num}`}>
               소개 {data.count.toLocaleString('ko-KR')}건 · {stateText(data)}
             </div>
