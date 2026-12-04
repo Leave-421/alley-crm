@@ -110,7 +110,11 @@ class OwnerReservationController {
     record VisitRequest(Integer visitAmount) {
     }
 
-    /** 운영 시간대 기준 그 날짜에 시작하는 내 가게 예약, 시각 순. 하루치라 페이지를 나누지 않는다 */
+    /**
+     * 운영 시간대 기준 그 날짜에 시작하는 내 가게 예약, 시각 순. 하루치라 페이지를 나누지 않는다.
+     * 한 읽기 트랜잭션으로 묶어 예약마다의 쿠폰 조회가 트랜잭션을 따로 열지 않게 한다(배포 DB는 문장마다 왕복이 길다).
+     */
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
     @GetMapping("/api/v1/owner/reservations")
     Map<String, Object> byDate(@RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
             Authentication auth) {
