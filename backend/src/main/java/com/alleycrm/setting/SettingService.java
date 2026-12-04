@@ -49,24 +49,32 @@ public class SettingService {
         return values;
     }
 
-    @SuppressWarnings("unchecked")
+    /**
+     * 이 트랜잭션의 캐시. 트랜잭션 동기화 객체 안에 두어, 안쪽 새 트랜잭션(REQUIRES_NEW)이 열리면 바깥 캐시는 함께 보류되고
+     * 안쪽은 따로 캐시한다(안쪽이 되돌아가도 바깥에 값이 남지 않음). 트랜잭션이 끝나면 동기화 목록과 함께 사라진다.
+     */
     private Map<Long, Map<String, String>> transactionCache() {
-        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+        if (!TransactionSynchronizationManager.isActualTransactionActive()
+                || !TransactionSynchronizationManager.isSynchronizationActive()) {
             return null;
         }
-        Object bound = TransactionSynchronizationManager.getResource(this);
-        if (bound != null) {
-            return (Map<Long, Map<String, String>>) bound;
-        }
-        Map<Long, Map<String, String>> cache = new HashMap<>();
-        TransactionSynchronizationManager.bindResource(this, cache);
-        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-            @Override
-            public void afterCompletion(int status) {
-                TransactionSynchronizationManager.unbindResourceIfPossible(SettingService.this);
+        for (TransactionSynchronization sync : TransactionSynchronizationManager.getSynchronizations()) {
+            if (sync instanceof CacheHolder holder && holder.owner == this) {
+                return holder.cache;
             }
-        });
-        return cache;
+        }
+        CacheHolder holder = new CacheHolder(this);
+        TransactionSynchronizationManager.registerSynchronization(holder);
+        return holder.cache;
+    }
+
+    private static final class CacheHolder implements TransactionSynchronization {
+        final SettingService owner;
+        final Map<Long, Map<String, String>> cache = new HashMap<>();
+
+        CacheHolder(SettingService owner) {
+            this.owner = owner;
+        }
     }
 
     public BigDecimal getDecimal(long regionId, SettingKey key) {
