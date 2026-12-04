@@ -14,24 +14,37 @@ import com.alleycrm.wallet.FundBudgetService;
 import com.alleycrm.wallet.WalletOwner;
 import com.alleycrm.wallet.WalletService;
 import com.alleycrm.wallet.WalletTxType;
+import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import org.hamcrest.Matchers;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
+import org.springframework.context.annotation.Primary;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -40,7 +53,7 @@ import tools.jackson.databind.ObjectMapper;
  */
 @SpringBootTest
 @AutoConfigureMockMvc
-@Import(TestcontainersConfiguration.class)
+@Import({TestcontainersConfiguration.class, AssociationCouponEventApiTest.FixedClockConfiguration.class})
 class AssociationCouponEventApiTest {
 
     private static final String PASSWORD = "password1";
@@ -50,6 +63,16 @@ class AssociationCouponEventApiTest {
     private static final String ISSUE_END = "2026-12-07T15:00:00Z";
     private static final String VALID_START = "2026-11-30T02:00:00Z";
     private static final String VALID_END = "2026-12-14T15:00:00Z";
+
+    @TestConfiguration(proxyBeanMethods = false)
+    static class FixedClockConfiguration {
+
+        @Bean
+        @Primary
+        AppClock eventTestClock() {
+            return new AppClock(Clock.fixed(NOW, ZoneOffset.UTC));
+        }
+    }
 
     @Autowired
     MockMvc mvc;
@@ -132,7 +155,8 @@ class AssociationCouponEventApiTest {
                 .andExpect(jsonPath("$.validEndAt").value(VALID_END))
                 .andExpect(jsonPath("$.confirmedAt").value(Matchers.endsWith("Z")))
                 .andExpect(jsonPath("$.stoppedAt").value(Matchers.nullValue()))
-                .andExpect(jsonPath("$.issuable").value(true)));
+                .andExpect(jsonPath("$.issuable").value(true))
+                .andExpect(jsonPath("$.stoppable").value(true)));
 
         assertThat(fundBalance()).isEqualTo(50_000);
         assertThat(jdbc.queryForObject("""
@@ -173,10 +197,12 @@ class AssociationCouponEventApiTest {
         fund(100_000);
         long id = Long.parseLong(idOf(create(fixed(5000, 10)).andExpect(status().isCreated())));
         issue(id, 6, 3); // 6장 받음, 그중 3장 사용(5,000원씩)
+        listFlags(true, true);
 
         stop(id).andExpect(status().isOk())
                 .andExpect(jsonPath("$.stoppedAt").value(Matchers.endsWith("Z")))
                 .andExpect(jsonPath("$.issuable").value(false))
+                .andExpect(jsonPath("$.stoppable").value(false))
                 .andExpect(jsonPath("$.issuedCount").value(6))
                 .andExpect(jsonPath("$.usedBudget").value(15000))
                 .andExpect(jsonPath("$.remainingBudget").value(35000))
@@ -185,7 +211,125 @@ class AssociationCouponEventApiTest {
         assertThat(jdbc.queryForList("SELECT status FROM coupon WHERE association_event_id = ? ORDER BY id", String.class, id))
                 .containsExactly("used", "used", "used", "downloaded", "downloaded", "downloaded");
         assertThat(fundBalance()).isEqualTo(50_000); // 중단 때는 돌아오지 않음
+        listFlags(false, false);
         stop(id).andExpect(status().isConflict()).andExpect(jsonPath("$.error.code").value("conflict"));
+    }
+
+    @Test
+    void 발급_시작_전에는_받을_수_없지만_중단할_수_있다() throws Exception {
+        fund(100_000);
+        long id = Long.parseLong(idOf(create(with(fixed(5000, 1), "issueStartAt", "2026-11-30T04:00:00Z"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.issuable").value(false))
+                .andExpect(jsonPath("$.stoppable").value(true))));
+
+        listFlags(false, true);
+        stop(id).andExpect(status().isOk()).andExpect(jsonPath("$.stoppable").value(false));
+    }
+
+    @Test
+    void 발급_기간_중_수량이_소진돼도_중단할_수_있다() throws Exception {
+        fund(100_000);
+        long id = Long.parseLong(idOf(create(fixed(5000, 1)).andExpect(status().isCreated())));
+        issue(id, 1, 0);
+
+        listFlags(false, true).andExpect(jsonPath("$.items[0].remainingQuantity").value(0));
+        stop(id).andExpect(status().isOk())
+                .andExpect(jsonPath("$.issuable").value(false))
+                .andExpect(jsonPath("$.stoppable").value(false));
+    }
+
+    @ParameterizedTest
+    @ValueSource(longs = {-1, 0})
+    void 발급_종료_직전에는_중단하고_종료_시각부터는_거절한다(long microsFromIssueEnd) throws Exception {
+        fund(100_000);
+        long id = Long.parseLong(idOf(create(fixed(5000, 1)).andExpect(status().isCreated())));
+        clock.setTo(Instant.parse(ISSUE_END).plus(microsFromIssueEnd, ChronoUnit.MICROS));
+
+        boolean beforeEnd = microsFromIssueEnd < 0;
+        listFlags(beforeEnd, beforeEnd);
+        if (beforeEnd) {
+            stop(id).andExpect(status().isOk()).andExpect(jsonPath("$.stoppable").value(false));
+        } else {
+            stop(id).andExpect(status().isConflict()).andExpect(jsonPath("$.error.code").value("conflict"));
+            listFlags(false, false).andExpect(jsonPath("$.items[0].stoppedAt").value(Matchers.nullValue()));
+        }
+        assertThat(fundBalance()).isEqualTo(95_000);
+    }
+
+    @Test
+    void 발급_종료가_더_늦은_기존_행도_사용_종료_시각부터는_중단할_수_없다() throws Exception {
+        fund(100_000);
+        long id = Long.parseLong(idOf(create(fixed(5000, 1)).andExpect(status().isCreated())));
+        // 현 생성 API는 금지하지만 DB에 남을 수 있는 기간으로 사용 종료 조건만 분리해 검증한다.
+        jdbc.update("UPDATE association_coupon_event SET issue_end_at = valid_end_at + INTERVAL 1 DAY WHERE id = ?", id);
+        clock.setTo(Instant.parse(VALID_END));
+
+        listFlags(true, false);
+        stop(id).andExpect(status().isConflict()).andExpect(jsonPath("$.error.code").value("conflict"));
+        assertThat(releasedAmounts(id)).isEmpty();
+        assertThat(fundBalance()).isEqualTo(95_000);
+    }
+
+    @Test
+    void 반환_완료_행사는_중단할_수_없고_예산_계산과_거래가_유지된다() throws Exception {
+        fund(58_640);
+        long id = Long.parseLong(idOf(create(fixed(5000, 3)).andExpect(status().isCreated())));
+        issue(id, 1, 1);
+        assertThat(fundBalance()).isEqualTo(43_640);
+        clock.setTo(Instant.parse(VALID_END));
+        listFlags(false, false).andExpect(jsonPath("$.items[0].budgetReleasedAt").value(Matchers.nullValue()));
+        stop(id).andExpect(status().isConflict());
+        assertThat(budgets.releaseDue()).isEqualTo(1);
+
+        listFlags(false, false)
+                .andExpect(jsonPath("$.items[0].budgetReleasedAt").value(VALID_END))
+                .andExpect(jsonPath("$.items[0].stoppedAt").value(Matchers.nullValue()))
+                .andExpect(jsonPath("$.items[0].reservedBudget").value(15000))
+                .andExpect(jsonPath("$.items[0].usedBudget").value(5000))
+                .andExpect(jsonPath("$.items[0].remainingBudget").value(10000));
+        stop(id).andExpect(status().isConflict()).andExpect(jsonPath("$.error.code").value("conflict"));
+
+        // 시연 시계를 되돌리면 시간 조건과 별도로 반환 시각이 중단을 막는지 확인할 수 있다.
+        clock.setTo(NOW);
+        listFlags(true, false);
+        stop(id).andExpect(status().isConflict()).andExpect(jsonPath("$.error.code").value("conflict"));
+        clock.setTo(Instant.parse(VALID_END));
+        assertThat(budgets.releaseDue()).isZero();
+        assertThat(releasedAmounts(id)).containsExactly(10_000L);
+        assertThat(fundBalance()).isEqualTo(53_640);
+        listFlags(false, false).andExpect(jsonPath("$.items[0].stoppedAt").value(Matchers.nullValue()));
+    }
+
+    @Test
+    void 같은_행사의_동시_중단은_한_요청만_성공한다() throws Exception {
+        fund(100_000);
+        long id = Long.parseLong(idOf(create(fixed(5000, 1)).andExpect(status().isCreated())));
+        var first = stopRequest(id);
+        var second = stopRequest(id);
+
+        assertThat(runTogether(() -> responseStatus(first), () -> responseStatus(second)))
+                .containsExactlyInAnyOrder(200, 409);
+        listFlags(false, false).andExpect(jsonPath("$.items[0].stoppedAt").value(NOW.toString()));
+        assertThat(releasedAmounts(id)).isEmpty();
+        assertThat(fundBalance()).isEqualTo(95_000);
+    }
+
+    @Test
+    void 사용_종료에_중단과_반환을_동시에_요청해도_반환만_한_번_반영된다() throws Exception {
+        fund(100_000);
+        long id = Long.parseLong(idOf(create(fixed(5000, 3)).andExpect(status().isCreated())));
+        issue(id, 1, 1);
+        clock.setTo(Instant.parse(VALID_END));
+        var request = stopRequest(id);
+
+        assertThat(runTogether(() -> responseStatus(request), budgets::releaseDue)).containsExactly(409, 1);
+        listFlags(false, false)
+                .andExpect(jsonPath("$.items[0].budgetReleasedAt").value(VALID_END))
+                .andExpect(jsonPath("$.items[0].stoppedAt").value(Matchers.nullValue()));
+        assertThat(budgets.releaseDue()).isZero();
+        assertThat(releasedAmounts(id)).containsExactly(10_000L);
+        assertThat(fundBalance()).isEqualTo(95_000);
     }
 
     @Test
@@ -204,7 +348,8 @@ class AssociationCouponEventApiTest {
                 """, Long.class, id)).isEqualTo(35_000);
         mvc.perform(get("/api/v1/association/coupon-events").session(association))
                 .andExpect(jsonPath("$.items[0].budgetReleasedAt").value(Matchers.endsWith("Z")))
-                .andExpect(jsonPath("$.items[0].issuable").value(false));
+                .andExpect(jsonPath("$.items[0].issuable").value(false))
+                .andExpect(jsonPath("$.items[0].stoppable").value(false));
     }
 
     @Test
@@ -362,8 +507,48 @@ class AssociationCouponEventApiTest {
     }
 
     private ResultActions stop(long id) throws Exception {
-        return mvc.perform(post("/api/v1/association/coupon-events/" + id + "/stop").session(association)
-                .with(TestCsrf.csrf(mvc)));
+        return mvc.perform(stopRequest(id));
+    }
+
+    private MockHttpServletRequestBuilder stopRequest(long id) throws Exception {
+        return post("/api/v1/association/coupon-events/" + id + "/stop").session(association).with(TestCsrf.csrf(mvc));
+    }
+
+    private int responseStatus(MockHttpServletRequestBuilder request) throws Exception {
+        return mvc.perform(request).andReturn().getResponse().getStatus();
+    }
+
+    private ResultActions listFlags(boolean issuable, boolean stoppable) throws Exception {
+        return mvc.perform(get("/api/v1/association/coupon-events").session(association))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].issuable").value(issuable))
+                .andExpect(jsonPath("$.items[0].stoppable").value(stoppable));
+    }
+
+    private List<Long> releasedAmounts(long eventId) {
+        return jdbc.queryForList("""
+                SELECT amount FROM wallet_tx WHERE type = 'fund_budget_released' AND association_event_id = ?
+                AND reservation_id IS NULL
+                """, Long.class, eventId);
+    }
+
+    private static List<Integer> runTogether(Callable<Integer> first, Callable<Integer> second) throws Exception {
+        CyclicBarrier start = new CyclicBarrier(2);
+        var pool = Executors.newFixedThreadPool(2);
+        try {
+            var firstResult = pool.submit(() -> {
+                start.await(5, TimeUnit.SECONDS);
+                return first.call();
+            });
+            var secondResult = pool.submit(() -> {
+                start.await(5, TimeUnit.SECONDS);
+                return second.call();
+            });
+            return List.of(firstResult.get(10, TimeUnit.SECONDS), secondResult.get(10, TimeUnit.SECONDS));
+        } finally {
+            pool.shutdownNow();
+            assertThat(pool.awaitTermination(10, TimeUnit.SECONDS)).isTrue();
+        }
     }
 
     /** 회원 {@code issued}명이 받고 그중 {@code used}장은 5,000원 할인으로 사용함(E19 · E20 대신 직접 넣음). */
