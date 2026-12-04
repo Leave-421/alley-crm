@@ -43,10 +43,15 @@
 1. 일회용 MySQL을 띄운다(쓰던 로컬 DB와 다른 포트).
    `docker run -d --name seedtmp -e MYSQL_ROOT_PASSWORD=seedtmp -e MYSQL_DATABASE=alley_crm -p 13306:3306 mysql:8.4`
 2. 거기에 시드를 넣는다. 시연 계정 비밀번호는 루트 `.env`의 `DEMO_*_PASSWORD`를 시드가 읽는다(프론트 `VITE_DEMO_*`와 같은 값이어야 시연 도구 로그인이 된다).
-   `SPRING_PROFILES_ACTIVE=seed MYSQL_HOST=127.0.0.1 MYSQL_PORT=13306 MYSQL_USER=root MYSQL_PASSWORD=seedtmp ./gradlew bootRun --args='--seed.confirm=reset-all-data'`
-3. 데이터만 덤프한다(스키마 · `flyway_schema_history` 제외). 맨 앞에 덤프한 테이블만 비우는 `DELETE`를 붙인다.
-   `mysqldump --no-create-info --complete-insert --skip-triggers --set-gtid-purged=OFF --skip-add-locks --ignore-table=alley_crm.flyway_schema_history alley_crm`
-4. TiDB에 넣는다. 접속 값은 셸 환경 변수로만 둔다(파일 · 기록에 남기지 않는다).
+   `SPRING_PROFILES_ACTIVE=seed MYSQL_HOST=127.0.0.1 MYSQL_PORT=13306 MYSQL_DATABASE=alley_crm MYSQL_USER=root MYSQL_PASSWORD=seedtmp ./gradlew bootRun --args='--seed.confirm=reset-all-data'`
+3. 데이터만 덤프한다(스키마 · `flyway_schema_history` 제외). 맨 앞에서 `flyway_schema_history`를 뺀 **모든 테이블**을 비운다. 시드가 비워 두는 테이블에도 시연 · 테스트 중에 행이 쌓이므로, 덤프에 들어간 테이블만 비우면 그 행이 남는다.
+   ```bash
+   T=$(docker exec seedtmp mysql -uroot -pseedtmp -N -B -e "SELECT table_name FROM information_schema.tables WHERE table_schema='alley_crm' AND table_type='BASE TABLE' AND table_name<>'flyway_schema_history'")
+   { echo "SET FOREIGN_KEY_CHECKS=0;"; for t in $T; do echo "DELETE FROM \`$t\`;"; done
+     docker exec seedtmp mysqldump -uroot -pseedtmp --no-create-info --complete-insert --skip-triggers --set-gtid-purged=OFF --skip-add-locks --ignore-table=alley_crm.flyway_schema_history alley_crm
+     echo "SET FOREIGN_KEY_CHECKS=1;"; } > seed-tidb.sql
+   ```
+4. TiDB에 넣는다. 접속 값은 셸 환경 변수로만 둔다(파일 · 기록에 남기지 않는다). 아래는 Bash 기준이고, PowerShell에서는 `$MYSQL_HOST` 대신 `$env:MYSQL_HOST`처럼 네 값 모두 `$env:`를 붙인다(안 붙이면 빈 값이 되어 `Unknown MySQL server host '-P'`가 난다).
    `docker run --rm -v <덤프 폴더>:/d -e MYSQL_PWD="$MYSQL_PASSWORD" mysql:8.4 sh -c "mysql -h $MYSQL_HOST -P 4000 -u $MYSQL_USER --ssl-mode=REQUIRED --default-character-set=utf8mb4 $MYSQL_DATABASE < /d/seed-tidb.sql"`
 
 같은 파일을 다시 넣으면 시드 상태로 되돌아간다(시연 직전 초기화). 시드 날짜는 만든 날 기준이라, 며칠 지나면 2부터 다시 만든다.
