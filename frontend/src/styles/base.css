@@ -21,7 +21,7 @@ body {
   -webkit-font-smoothing: antialiased;
   /* 한글 단어 중간에서 줄이 끊기지 않게. 띄어쓰기 없이 긴 글자(주소 · 번호)는 칸 안에서 끊는다 */
   word-break: keep-all;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word; /* anywhere는 표 · 격자 칸의 최소 폭까지 줄여 숫자가 글자 단위로 끊겼다 */
 }
 
 h1,

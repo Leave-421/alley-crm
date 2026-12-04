@@ -1250,3 +1250,14 @@
 .kpi_hero .kpiNote a {
   color: inherit;
 }
+
+/*
+ * 폰(두 칸)에서 마지막 타일이 혼자 남으면 한 줄을 다 쓴다. 돈 타일(한 줄 차지)이 있으면 짝수 번째, 없으면 홀수 번째 마지막이 혼자 남는다.
+ * 500px 이상은 세 칸 이상이 될 수 있어 적용하지 않는다
+ */
+@media (max-width: 499px) {
+  .kpis:has(.kpi_hero) > li:last-child:nth-child(even),
+  .kpis:not(:has(.kpi_hero)) > li:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+}
