@@ -126,7 +126,7 @@ export default function DelayPage() {
               </button>
             ))}
           </div>
-          <div className={reserveStyles.info}>가게에 지연 여부와 예상 도착 시간이 전달돼요. 예약 시간은 그대로예요. 시간 자체를 바꾸려면 변경 요청을 보내야 해요.</div>
+          <div className={reserveStyles.info}>가게에 지연 여부와 예상 도착 시간이 전달돼요. 예약 시간은 그대로예요. 시간 자체를 바꾸려면 내 예약에서 예약을 변경해 주세요.</div>
           {reservation.expectedArrivalAt && (
             <p className={reserveStyles.cap}>이미 예상 도착 {formatSlotTime(reservation.expectedArrivalAt)}으로 알렸어요. 다시 보내면 새 시간으로 바뀌어요.</p>
           )}
