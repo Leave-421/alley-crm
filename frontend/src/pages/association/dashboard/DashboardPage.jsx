@@ -9,7 +9,7 @@ import { useStores } from '@/map/useStores.js';
 import { addMonths, formatMonth, formatRate, formatWon } from '@/pages/owner/settlement/settlementFormat.js';
 import styles from '@/pages/association/coupons/AssociationCoupons.module.css';
 import dash from './Dashboard.module.css';
-import Kpi from './Kpi.jsx';
+import Kpi, { KpiMeter, KpiPeople } from './Kpi.jsx';
 import Chevron from '@/components/Chevron/Chevron.jsx';
 
 const BELOW_MINIMUM = '5명 미만';
@@ -93,13 +93,14 @@ export default function DashboardPage() {
       </ul>
 
       <div className={dash.board}>
+        {/* 큼직한 그래프(시간대 히트맵 · 취소 도넛 · 업종 이동 표 · 쿠폰 · 활동 막대)를 위로, 순위 목록은 아래로. 폰도 이 순서 */}
+        {extra && <Hourly cells={extra.hourlyReservations} />}
+        {metrics?.cancellation && <CancelReasons group={metrics.cancellation} />}
+        {extra && <CategoryMoves moves={extra.categoryMoves} />}
+        {extra && <Coupons store={extra.storeCoupons} association={extra.associationCoupons} />}
+        {extra && <Activity funnel={extra.funnel} />}
         {metrics && <StoreRevisit revisit={metrics.revisit} />}
         <TopLinks state={flows} onRetry={() => reload('flows')} />
-        {extra && <CategoryMoves moves={extra.categoryMoves} />}
-        {metrics?.cancellation && <CancelReasons group={metrics.cancellation} />}
-        {extra && <Hourly cells={extra.hourlyReservations} />}
-        {extra && <Activity funnel={extra.funnel} />}
-        {extra && <Coupons store={extra.storeCoupons} association={extra.associationCoupons} />}
       </div>
 
       <Criteria revisitDays={metrics?.revisit.revisitDays} />
@@ -132,19 +133,20 @@ function SuccessTiles({ metrics, loading, onMonth }) {
       <Kpi
         label="코스 제안 수락률"
         value={acceptance.rate == null ? null : formatRate(acceptance.rate)}
-        meter={acceptance.rate}
         empty="아직 없음"
+        visual={acceptance.rate != null && <KpiMeter rate={acceptance.rate} label={`제안 ${acceptance.shownProposals}건 중 확정 ${acceptance.acceptedProposals}건`} />}
         note={acceptance.rate == null ? '표시된 제안이 없어요' : `확정 ${formatCount(acceptance.acceptedProposals)} / 제안 ${formatCount(acceptance.shownProposals)}건`}
       />
       <Kpi
         label={`재방문율(${revisit.revisitDays}일)`}
         value={regionShown ? formatRate(region.rate) : null}
-        meter={regionShown ? region.rate : null}
         empty={region.belowMinimum ? BELOW_MINIMUM : '아직 없음'}
+        visual={regionShown && <KpiPeople rate={region.rate} />}
         note={regionShown ? `다시 온 손님 ${formatCount(region.revisitedCustomers)} / ${formatCount(region.customers)}명` : '골목 전체 기준'}
       />
       <Kpi
         label="소개 수수료"
+        accent="hero"
         head={
           <span className={dash.month}>
             <button type="button" className={dash.monthButton} onClick={() => onMonth(-1)} disabled={loading} aria-label="이전 달">
@@ -166,10 +168,13 @@ function SuccessTiles({ metrics, loading, onMonth }) {
         <Kpi
           label="취소율"
           value={cancelShown ? formatRate(cancellation.cancelRate) : null}
-          meter={cancelShown ? cancellation.cancelRate : null}
-          tone="alert"
+          accent="alert"
           empty={cancellation.belowMinimum ? BELOW_MINIMUM : '아직 없음'}
-          note={cancelShown ? `${formatCount(cancellation.canceled)} / ${formatCount((cancellation.visited ?? 0) + (cancellation.canceled ?? 0))}건 취소` : '끝난 예약 기준'}
+          note={
+            cancelShown
+              ? `100건 중 약 ${Math.round(cancellation.cancelRate * 100)}건 취소`
+              : '끝난 예약 기준'
+          }
         />
       )}
     </>
@@ -181,13 +186,18 @@ function ExtraTiles({ extra }) {
   const { confirmedMoves, recommendationConversion: conversion } = extra;
   return (
     <>
-      <Kpi label="확인된 연계 방문" value={confirmedMoves.belowMinimum ? null : `${formatCount(confirmedMoves.count)}건`} empty={BELOW_MINIMUM} note="같은 날 연달아 방문 처리" />
+      <Kpi label="확인된 연계 방문" accent="count" value={confirmedMoves.belowMinimum ? null : `${formatCount(confirmedMoves.count)}건`} empty={BELOW_MINIMUM} note="같은 날 연달아 방문 처리" />
       <Kpi
         label="추천 후 예약 전환율"
         value={conversion.rate == null ? null : formatRate(conversion.rate)}
-        meter={conversion.rate}
         empty="아직 없음"
-        note={conversion.rate == null ? '추천 노출이 없어요' : `${formatCount(conversion.convertedPairs)} / ${formatCount(conversion.exposedPairs)}`}
+        note={
+          conversion.rate == null
+            ? '추천 노출이 없어요'
+            : conversion.rate > 0
+              ? `추천 약 ${Math.round(1 / conversion.rate)}번에 1번 예약`
+              : `아직 예약으로 이어진 추천이 없어요 · 노출 ${formatCount(conversion.exposedPairs)}`
+        }
       />
     </>
   );
@@ -200,7 +210,7 @@ const PANEL_KINDS = Object.freeze({
   share: '비율',
   count: '수',
 });
-function Panel({ id, kind = 'rank', area, title, sub, link, children }) {
+export function Panel({ id, kind = 'rank', area, title, sub, link, children }) {
   return (
     <section className={`${dash.panel} ${dash[`panel_${kind}`] ?? ''} ${dash[`area_${area}`] ?? ''}`} aria-labelledby={id}>
       <div className={dash.panelHead}>
@@ -265,7 +275,7 @@ function StoreRevisit({ revisit }) {
               label: store.storeName,
               share: shown(store) ? store.revisit.rate / scale : 0,
               text: shown(store) ? formatRate(store.revisit.rate) : store.revisit.belowMinimum ? BELOW_MINIMUM : '방문 없음',
-              sub: shown(store) ? `${store.revisit.revisitedCustomers}/${store.revisit.customers}명` : null,
+              sub: shown(store) ? `(${store.revisit.revisitedCustomers}/${store.revisit.customers}명)` : null,
               hidden: !shown(store),
               muted: index >= 3, // 위 3곳을 강조하고 나머지는 옅게(높은 순 정렬이라 순서 = 순위)
             }))}
@@ -282,7 +292,7 @@ function StoreRevisit({ revisit }) {
 }
 
 /** 인기 연결 TOP 3(C20 top): 순위 카드 — 큰 순위 숫자, 출발 → 도착 가게, 1위 대비 횟수 막대 */
-function TopLinks({ state, onRetry }) {
+export function TopLinks({ state, onRetry }) {
   const { stores } = useStores();
   const storeName = (id) => stores.find((store) => store.id === id)?.name ?? '가게';
   const top = state.data?.top ?? [];
@@ -376,7 +386,7 @@ function CategoryMoves({ moves }) {
                         title={`${categoryLabel(from)} → ${categoryLabel(to)}: ${formatRate(move.ratio)} · ${formatCount(move.moves)}건`}
                       >
                         <strong>{formatRate(move.ratio)}</strong>
-                        <small>{formatCount(move.moves)}건</small>
+                        <small>({formatCount(move.moves)}건)</small>
                       </td>
                     );
                   })}
@@ -421,7 +431,7 @@ function CancelReasons({ group }) {
                 <span className={dash.legendName}>{label}</span>
                 <span className={dash.legendValue}>
                   {formatRate(group.cancelRateByReason?.[key] ?? 0)}
-                  <small> {formatCount(counts[index])}건</small>
+                  <small> ({formatCount(counts[index])}건)</small>
                 </span>
               </li>
             ))}
@@ -606,37 +616,28 @@ function CouponBlock({ title, metrics }) {
         <p className={dash.empty}>아직 받아 간 쿠폰이 없어요.</p>
       ) : (
         <>
-          <MiniStats
-            items={[
-              ['받은 쿠폰', `${formatCount(metrics.downloads)}장`],
-              ['사용 완료', `${formatCount(metrics.used)}장`],
-            ]}
-          />
-          <ul className={dash.rings} aria-label={`${title} 비율`}>
-            <Ring label="예약 적용률" rate={metrics.applyRate} tone="toneB" sub={`${formatCount(metrics.applied)}장`} />
-            <Ring label="방문 완료율" rate={metrics.visitCompletionRate} tone="toneA" sub={`적용 예약 ${formatCount(metrics.appliedVisited)}건`} />
-            <Ring label="만료율" rate={metrics.expireRate} tone="toneC" sub={`${formatCount(metrics.expired)}장`} />
-          </ul>
+          <ol className={dash.steps} aria-label={`${title} 단계`}>
+            {[
+              ['받음', metrics.downloads],
+              ['예약 적용', metrics.applied],
+              ['사용 완료', metrics.used],
+            ].map(([label, value]) => (
+              <li key={label}>
+                <span className={dash.stepLabel}>{label}</span>
+                <span className={dash.stepTrack} aria-hidden="true">
+                  <span style={{ width: `${((value ?? 0) / metrics.downloads) * 100}%` }} />
+                </span>
+                <strong>{formatCount(value ?? 0)}장</strong>
+              </li>
+            ))}
+          </ol>
+          <p className={dash.stepNote}>
+            적용 예약 방문 완료 {metrics.visitCompletionRate == null ? '—' : formatRate(metrics.visitCompletionRate)} · 만료 {formatCount(metrics.expired ?? 0)}장
+            {metrics.expireRate != null && `(${formatRate(metrics.expireRate)})`}
+          </p>
         </>
       )}
     </div>
-  );
-}
-
-/** 작은 숫자 칸 묶음: [이름, 값, 보조] */
-function MiniStats({ items }) {
-  return (
-    <dl className={dash.mini}>
-      {items.map(([label, value, sub]) => (
-        <div key={label}>
-          <dt>{label}</dt>
-          <dd>
-            {value}
-            {sub && <small> {sub}</small>}
-          </dd>
-        </div>
-      ))}
-    </dl>
   );
 }
 

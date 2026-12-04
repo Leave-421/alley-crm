@@ -103,40 +103,97 @@
   background: var(--color-gray-300);
 }
 
-/* 시간 축 */
-.axis {
+/* 시간대별 막대: 막대 칸 높이가 정해져 있어 예약이 많아도 카드 밖으로 넘치지 않는다 */
+.chart {
   position: relative;
-  height: 64px;
-  /* 아래 26px: 축 밑에 붙는 시간 글자(16시 · 17시 …) 자리 — 카드 밖으로 삐져나오지 않게. 좌우 18px: 양끝 글자가 카드 가장자리를 넘지 않게 */
-  margin: 0 18px 26px;
+  margin: 4px 0 0;
+}
+
+.bars {
+  display: grid;
+  gap: 6px;
+  align-items: end;
+}
+
+.slot {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+}
+
+.column {
+  position: relative;
+  display: flex;
+  height: 120px;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
   border-bottom: 1px solid var(--color-gray-300);
+  color: inherit;
+  text-decoration: none;
 }
 
-.tick {
-  position: absolute;
-  bottom: 0;
-  height: 100%;
-  border-left: 1px dashed var(--color-gray-200);
+a.column:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+  border-radius: 6px;
 }
 
-.tick span {
-  position: absolute;
-  bottom: -20px;
-  left: 0;
-  transform: translateX(-50%);
+.columnCount {
+  margin-bottom: 4px;
+  color: var(--color-ink-900);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-bold);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+/* 막대 한 개: 위쪽만 둥글게, 상태 조각 사이 2px 틈. 숫자 글자 자리(약 20px)를 빼고 남은 높이 안에서만 자란다 */
+.columnStack {
+  display: flex;
+  width: min(30px, 70%);
+  max-height: calc(100% - 20px);
+  flex-direction: column;
+  gap: 2px;
+  overflow: hidden;
+  border-radius: 6px 6px 0 0;
+}
+
+.seg {
+  min-height: 4px;
+  flex-basis: 0;
+}
+
+.seg_visited {
+  background: var(--color-ink-800);
+}
+
+.seg_confirmed {
+  background: var(--color-pink-300);
+}
+
+.seg_canceled {
+  border: 1.5px dashed var(--color-gray-400);
+  background: var(--color-gray-50);
+}
+
+.hour {
+  margin-top: 6px;
   color: var(--color-text-muted);
   font-size: var(--text-xs);
   font-variant-numeric: tabular-nums;
+  text-align: center;
   white-space: nowrap;
 }
 
 .now {
   position: absolute;
   top: 0;
-  bottom: 0;
   width: 2px;
+  height: 120px;
   margin-left: -1px;
   background: var(--color-brand-500);
+  pointer-events: none;
 }
 
 .now::before {
@@ -150,22 +207,7 @@
   white-space: nowrap;
 }
 
-/* 예약 점: 누르면 그 예약 카드로(크기는 작게, 누를 자리는 ::after로 넓게) */
-.pin {
-  position: absolute;
-  width: 14px;
-  height: 14px;
-  margin-left: -7px;
-}
-
-.pin::after {
-  content: '';
-  position: absolute;
-  inset: -8px;
-}
-
-
-/* 상태별 건수: 큰 숫자 칸 4개(바탕은 상태 색을 옅게) */
+/* 상태별 건수: 큰 숫자 칸 3개(바탕은 상태 색을 옅게) */
 .card {
   gap: 16px;
   padding: 20px 22px 16px;
@@ -177,7 +219,7 @@
 
 .counts {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px;
   margin: 0;
   padding: 0;
@@ -241,6 +283,23 @@
 
 @media (max-width: 599px) {
   .counts {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .counts li {
+    padding: 10px 12px;
+  }
+
+  .tileCount {
+    font-size: 24px;
+  }
+
+  .bars {
+    gap: 3px;
+  }
+
+  /* 좁은 폭에서는 시각 글자를 하나 걸러 보여 겹치지 않게 */
+  .slot:nth-child(even) .hour {
+    visibility: hidden;
   }
 }
