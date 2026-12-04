@@ -1,8 +1,7 @@
-/* A-06 데스크톱 대시보드. 1440px 기준 한 화면, 좁으면 세로로 쌓인다(하단 탭 레이아웃 밖) */
+/* A-06 데스크톱 대시보드. 1440px 기준 한 화면, 좁으면 세로로 쌓인다(하단 탭 레이아웃 밖). 타일 · 패널 모양은 대시보드(Dashboard.module.css) 그대로 */
 .page {
   display: flex;
   flex-direction: column;
-  gap: var(--space-5);
   max-width: 1440px;
   min-height: calc(100dvh - var(--demo-banner-height, 0px));
   margin: 0 auto;
@@ -17,15 +16,7 @@
   gap: var(--space-3);
 }
 
-.title {
-  color: var(--color-ink-900);
-  font-size: 24px;
-  font-weight: var(--weight-heavy);
-}
-
-.lead,
-.note,
-.kpiNote {
+.note {
   color: var(--color-text-muted);
   font-size: var(--text-sm);
 }
@@ -37,74 +28,41 @@
   font-weight: var(--weight-semibold);
 }
 
-.kpis {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
-  gap: var(--space-4);
-}
-
-.kpi,
+/* 불러오기 실패 카드 */
 .panel {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-  min-width: 0;
   padding: var(--space-5);
   border: 1px solid var(--color-surface-border);
   border-radius: var(--radius-xl);
   background: var(--color-surface);
-  box-shadow: var(--shadow-card);
 }
 
-.kpiLabel {
-  color: var(--color-text-muted);
-  font-size: var(--text-md);
-  font-weight: var(--weight-semibold);
-}
-
-.kpiValue {
-  color: var(--color-ink-900);
-  font-size: 28px;
-  font-weight: var(--weight-heavy);
-  line-height: var(--leading-tight);
-}
-
+/* 왼쪽: 흐름 지도 + 인기 연결 TOP 3 / 오른쪽: 가게 성과 표 */
 .columns {
   display: grid;
   grid-template-columns: 1fr;
   gap: var(--space-4);
 }
 
+.flowColumn {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
 @media (min-width: 1200px) {
   .columns {
     grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
-    align-items: start;
   }
-}
 
-.panelTitle {
-  color: var(--color-ink-900);
-  font-size: var(--text-xl);
-  font-weight: var(--weight-bold);
-}
-
-.subTitle {
-  margin-top: var(--space-2);
-  color: var(--color-ink-900);
-  font-size: var(--text-lg);
-  font-weight: var(--weight-bold);
-}
-
-.topList {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  margin: 0;
-  padding-left: var(--space-5);
-}
-
-.topList li > span {
-  margin-right: var(--space-2);
+  /* 지도 아래 넓은 자리: TOP 3 카드를 1 · 2 · 3위 가로로 */
+  .topRow ol {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
 
 .tableWrap {
@@ -113,25 +71,22 @@
 
 .table {
   width: 100%;
-  border-collapse: collapse;
+  border-collapse: separate;
+  border-spacing: 0 2px;
   font-size: var(--text-md);
-}
-
-.table caption {
-  margin-bottom: var(--space-2);
-  text-align: left;
+  font-variant-numeric: tabular-nums;
 }
 
 .table th,
 .table td {
-  padding: var(--space-2) var(--space-3);
-  border-bottom: 1px solid var(--color-surface-border);
+  padding: 7px var(--space-3);
   text-align: right;
   white-space: nowrap;
 }
 
 .table thead th {
   color: var(--color-text-muted);
+  font-size: var(--text-sm);
   font-weight: var(--weight-semibold);
 }
 
@@ -140,5 +95,275 @@
 }
 
 .table tbody th {
+  color: var(--color-ink-900);
   font-weight: var(--weight-semibold);
+}
+
+
+/* ── 지표 띠: 주인공 숫자 하나 + 성격이 다른 세 칸 ── */
+.band {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--space-3);
+}
+
+@media (min-width: 720px) {
+  .band {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1200px) {
+  .band {
+    grid-template-columns: minmax(0, 1.25fr) repeat(3, minmax(0, 1fr));
+  }
+}
+
+.hero,
+.stat {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  padding: var(--space-5);
+  border-radius: var(--radius-xl);
+}
+
+.stat {
+  border: 1px solid var(--color-surface-border);
+  background: var(--color-surface);
+}
+
+.hero {
+  justify-content: space-between;
+  background: var(--color-ink-800);
+  color: var(--color-on-brand);
+}
+
+.statLabel {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+
+.hero .statLabel,
+.heroNote {
+  color: color-mix(in srgb, var(--color-on-brand) 78%, transparent);
+}
+
+.heroValue {
+  font-family: var(--font-display);
+  font-size: 64px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.heroValue small {
+  margin-left: 6px;
+  font-size: 24px;
+}
+
+.heroNote {
+  font-size: var(--text-sm);
+  line-height: var(--leading-normal);
+}
+
+.statValue {
+  color: var(--color-ink-900);
+  font-family: var(--font-display);
+  font-size: 32px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.statNote,
+.statEmpty {
+  margin-top: auto;
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  line-height: var(--leading-normal);
+}
+
+.statEmpty {
+  margin-top: 0;
+  font-size: var(--text-sm);
+}
+
+/* 재방문율: 사람 점 10개 */
+.people {
+  display: flex;
+  gap: 6px;
+}
+
+.person,
+.personOn {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--color-gray-100);
+}
+
+.personOn {
+  background: var(--tone-a);
+}
+
+/* 수락률: 제안 전체 대비 확정 한 줄 막대 */
+.meter {
+  height: 12px;
+  overflow: hidden;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--tone-a) 14%, var(--color-surface));
+}
+
+.meter > span {
+  display: block;
+  height: 100%;
+  border-radius: 6px;
+  background: var(--tone-a);
+}
+
+.meterLegend {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-top: auto;
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+}
+
+/* 쿠폰: 받음 → 적용 → 사용, 줄어드는 계단 */
+.steps {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.steps li {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--text-xs);
+}
+
+.stepLabel {
+  color: var(--color-text-muted);
+}
+
+.stepBar {
+  width: calc(var(--share) * 100%);
+  min-width: 4px;
+  height: 10px;
+  border-radius: 0 4px 4px 0;
+  background: var(--tone-b);
+}
+
+.steps strong {
+  color: var(--color-ink-900);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── 가게 성과: 보낸 ↔ 받은 손님 균형(가운데 축) ── */
+.toneSent,
+.toneReceived {
+  background: var(--tone-b);
+}
+
+.toneReceived {
+  background: var(--tone-a);
+}
+
+.muted {
+  color: var(--color-ink-500);
+  font-size: var(--text-xs);
+}
+
+.balanceHead {
+  width: 46%;
+}
+
+.balanceHead,
+.table thead th.balanceHead {
+  text-align: center;
+}
+
+.balanceHead > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 10px;
+}
+
+.balanceHead i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+}
+
+.balance {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+
+.balanceSent,
+.balanceReceived {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 22px;
+}
+
+/* 왼쪽(보낸)은 축에서 왼쪽으로 자란다 */
+.balanceSent {
+  flex-direction: row-reverse;
+  padding-right: 1px;
+  border-right: 2px solid var(--color-ink-500);
+}
+
+.balanceReceived {
+  padding-left: 1px;
+}
+
+.balanceBar {
+  width: calc(var(--share) * (100% - 34px));
+  height: 14px;
+}
+
+.balanceSent .balanceBar {
+  border-radius: 4px 0 0 4px;
+}
+
+.balanceReceived .balanceBar {
+  border-radius: 0 4px 4px 0;
+}
+
+.balanceNum {
+  min-width: 24px;
+  color: var(--color-ink-900);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+
+.balanceSent .balanceNum {
+  text-align: right;
+}
+
+.balanceHidden {
+  padding: 0 8px;
+  color: var(--color-ink-500);
+  font-size: var(--text-xs);
+}
+
+.balanceCell {
+  padding-top: 4px;
+  padding-bottom: 4px;
+}
+
+.table tbody tr:hover {
+  background: color-mix(in srgb, var(--tone-a) 6%, transparent);
 }

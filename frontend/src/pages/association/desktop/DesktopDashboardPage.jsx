@@ -7,6 +7,9 @@ import Button from '@/components/Button/Button.jsx';
 import { useStores } from '@/map/useStores.js';
 import FlowMap from '@/pages/association/flow/FlowMap.jsx';
 import { TOP_LINES } from '@/pages/association/flow/flowLinks.js';
+import { Panel, TopLinks } from '@/pages/association/dashboard/DashboardPage.jsx';
+import dash from '@/pages/association/dashboard/Dashboard.module.css';
+import shared from '@/pages/association/coupons/AssociationCoupons.module.css';
 import { formatWon } from '@/pages/owner/settlement/settlementFormat.js';
 import styles from './DesktopDashboardPage.module.css';
 
@@ -43,11 +46,11 @@ export default function DesktopDashboardPage() {
   }, [reloadCount]);
 
   return (
-    <div className={styles.page}>
+    <div className={`${styles.page} ${dash.page}`}>
       <header className={styles.header}>
-        <div>
-          <h1 className={styles.title}>골목 한눈에 보기</h1>
-          <p className={styles.lead}>상인회 주요 지표를 넓은 화면 한 장에 모았어요. 5명 미만 묶음은 숫자를 숨겨요.</p>
+        <div className={shared.intro}>
+          <h1 className={shared.title}>골목 한눈에 보기</h1>
+          <p className={shared.lead}>상인회 주요 지표를 넓은 화면 한 장에 모았어요. 5명 미만 묶음은 숫자를 숨겨요.</p>
         </div>
         <nav className={styles.nav} aria-label="데스크톱 대시보드 바로가기">
           <Link to="/association/flow">방문 흐름 자세히 ›</Link>
@@ -69,7 +72,12 @@ export default function DesktopDashboardPage() {
         <>
           <Kpis success={state.data.success} extra={state.data.extra} />
           <div className={styles.columns}>
-            <FlowPanel stores={stores} flows={state.data.flows} />
+            <div className={styles.flowColumn}>
+              <FlowPanel stores={stores} flows={state.data.flows} />
+              <div className={styles.topRow}>
+                <TopLinks state={{ status: 'ready', data: state.data.flows }} />
+              </div>
+            </div>
             <PerformanceTable performance={state.data.performance} />
           </div>
         </>
@@ -78,117 +86,197 @@ export default function DesktopDashboardPage() {
   );
 }
 
-/** A-01 지표 네 칸: 수락률(C18) · 권역 재방문율(C18) · 확인된 연계 방문(C21) · 쿠폰 현황(C21) */
+/**
+ * 지표 띠: 네 숫자를 성격대로 다르게 보여 준다(같은 원 게이지를 반복하지 않는다).
+ *  - 확인된 연계 방문: 이 화면의 주인공 숫자(크게, 짙은 바탕)
+ *  - 재방문율: '10명 중 몇 명'으로 사람 점 10개
+ *  - 코스 제안 수락률: 제안 전체 막대 위에 확정만큼 채운 한 줄 막대(양 끝에 건수)
+ *  - 쿠폰: 받음 → 예약 적용 → 사용 완료로 줄어드는 계단
+ * 숨긴(5명 미만) · 없는 값은 그림 없이 글로만.
+ */
 function Kpis({ success, extra }) {
   const { acceptance, revisit } = success;
   const region = revisit.region;
-  const storeCoupons = extra.storeCoupons;
-  const associationCoupons = extra.associationCoupons;
+  const regionShown = !region.belowMinimum && region.rate != null;
+  const moves = extra.confirmedMoves;
+  const coupons = extra.storeCoupons;
+  const association = extra.associationCoupons;
   return (
-    <section className={styles.kpis} aria-label="주요 지표">
-      <article className={styles.kpi}>
-        <h2 className={styles.kpiLabel}>코스 제안 수락률</h2>
-        <p className={styles.kpiValue}>{acceptance.rate == null ? '—' : formatRate(acceptance.rate)}</p>
-        <p className={styles.kpiNote}>
-          {acceptance.rate == null ? '아직 표시된 정식 코스 제안이 없어요' : `소개 확정 ${count(acceptance.acceptedProposals, '')} / 표시된 제안 ${count(acceptance.shownProposals, '')}건`}
-        </p>
+    <section className={styles.band} aria-label="주요 지표">
+      <article className={styles.hero}>
+        <h2 className={styles.statLabel}>확인된 연계 방문</h2>
+        <p className={styles.heroValue}>{moves.belowMinimum ? BELOW_MINIMUM : count(moves.count, '')}<small>{moves.belowMinimum ? '' : '건'}</small></p>
+        <p className={styles.heroNote}>같은 손님이 같은 날 연달아 두 가게에서 방문 처리된 횟수예요.</p>
       </article>
-      <article className={styles.kpi}>
-        <h2 className={styles.kpiLabel}>재방문율({revisit.revisitDays}일, 골목 전체)</h2>
-        <p className={styles.kpiValue}>{region.belowMinimum ? BELOW_MINIMUM : region.rate == null ? '—' : formatRate(region.rate)}</p>
-        <p className={styles.kpiNote}>
-          {region.belowMinimum || region.rate == null ? '방문 손님이 적어 숫자를 숨기거나 아직 없어요' : `다시 온 손님 ${count(region.revisitedCustomers, '')} / ${count(region.customers, '명')}`}
-        </p>
+
+      <article className={styles.stat}>
+        <h2 className={styles.statLabel}>재방문율 · {revisit.revisitDays}일 · 골목 전체</h2>
+        {regionShown ? (
+          <>
+            <p className={styles.statValue}>{formatRate(region.rate)}</p>
+            <People rate={region.rate} />
+            <p className={styles.statNote}>
+              10명 중 약 {Math.round(region.rate * 10)}명이 다시 왔어요 · {count(region.revisitedCustomers, '')} / {count(region.customers, '명')}
+            </p>
+          </>
+        ) : (
+          <p className={styles.statEmpty}>{region.belowMinimum ? `방문 손님이 ${BELOW_MINIMUM}이라 숨겼어요` : '아직 방문 손님이 없어요'}</p>
+        )}
       </article>
-      <article className={styles.kpi}>
-        <h2 className={styles.kpiLabel}>확인된 연계 방문</h2>
-        <p className={styles.kpiValue}>{extra.confirmedMoves.belowMinimum ? BELOW_MINIMUM : count(extra.confirmedMoves.count, '건')}</p>
-        <p className={styles.kpiNote}>같은 손님이 같은 날 연달아 방문 처리된 두 가게</p>
+
+      <article className={styles.stat}>
+        <h2 className={styles.statLabel}>코스 제안 수락률</h2>
+        {acceptance.rate == null ? (
+          <p className={styles.statEmpty}>아직 표시된 정식 코스 제안이 없어요</p>
+        ) : (
+          <>
+            <p className={styles.statValue}>{formatRate(acceptance.rate)}</p>
+            <div className={styles.meter} role="img" aria-label={`표시된 제안 ${acceptance.shownProposals}건 중 소개 확정 ${acceptance.acceptedProposals}건`}>
+              <span style={{ width: `${Math.max(1, acceptance.rate * 100)}%` }} />
+            </div>
+            <p className={styles.meterLegend}>
+              <span>확정 {count(acceptance.acceptedProposals, '건')}</span>
+              <span>표시된 제안 {count(acceptance.shownProposals, '건')}</span>
+            </p>
+          </>
+        )}
       </article>
-      <article className={styles.kpi}>
-        <h2 className={styles.kpiLabel}>쿠폰 현황</h2>
-        <p className={styles.kpiValue}>{storeCoupons.belowMinimum ? BELOW_MINIMUM : `${count(storeCoupons.downloads, '장')} 받음`}</p>
-        <p className={styles.kpiNote}>
-          {storeCoupons.belowMinimum
-            ? '가게 쿠폰'
-            : `가게 쿠폰 사용 완료 ${count(storeCoupons.used, '장')} · 적용률 ${storeCoupons.applyRate == null ? '—' : formatRate(storeCoupons.applyRate)}`}
-          {associationCoupons &&
-            ` · 상인회 쿠폰 ${associationCoupons.belowMinimum ? BELOW_MINIMUM : `${count(associationCoupons.downloads, '장')} 받음 · 사용 ${count(associationCoupons.used, '장')}`}`}
-        </p>
+
+      <article className={styles.stat}>
+        <h2 className={styles.statLabel}>가게 쿠폰</h2>
+        {coupons.belowMinimum || coupons.downloads === 0 ? (
+          <p className={styles.statEmpty}>{coupons.belowMinimum ? `받은 손님이 ${BELOW_MINIMUM}이라 숨겼어요` : '아직 받아 간 쿠폰이 없어요'}</p>
+        ) : (
+          <ol className={styles.steps} aria-label="가게 쿠폰 단계">
+            {[
+              ['받음', coupons.downloads],
+              ['예약 적용', coupons.applied],
+              ['사용 완료', coupons.used],
+            ].map(([label, value]) => (
+              <li key={label} style={{ '--share': (value ?? 0) / coupons.downloads }}>
+                <span className={styles.stepLabel}>{label}</span>
+                <span className={styles.stepBar} aria-hidden="true" />
+                <strong>{count(value ?? 0, '장')}</strong>
+              </li>
+            ))}
+          </ol>
+        )}
+        {association && (
+          <p className={styles.statNote}>
+            상인회 쿠폰 {association.belowMinimum ? BELOW_MINIMUM : `${count(association.downloads, '장')} 받음 · ${count(association.used, '장')} 사용`}
+          </p>
+        )}
       </article>
     </section>
   );
 }
 
-/** 15곳 연계 방문 흐름(C20 links, 선 굵기 = 확인된 연계 방문 수)과 인기 연결 TOP 3(C20 top) */
+/** 사람 점 10개: 비율만큼 채운다(반올림). 숫자가 늘 옆에 있어 점은 보조 */
+function People({ rate }) {
+  const filled = Math.round(rate * 10);
+  return (
+    <span className={styles.people} aria-hidden="true">
+      {Array.from({ length: 10 }, (_, index) => (
+        <span key={index} className={index < filled ? styles.personOn : styles.person} />
+      ))}
+    </span>
+  );
+}
+
+/** 15곳 연계 방문 흐름(C20 links, 선 굵기 = 확인된 연계 방문 수). 인기 연결 TOP 3는 대시보드와 같은 순위 카드(TopLinks) */
 function FlowPanel({ stores, flows }) {
   const [focus, setFocus] = useState(null); // 지도에서 고른 가게 ID
   const storeName = (id) => stores.find((store) => store.id === id)?.name ?? '가게';
-  const top = flows.top ?? [];
-
   return (
-    <section className={styles.panel} aria-labelledby="desk-flow">
-      <h2 id="desk-flow" className={styles.panelTitle}>
-        {stores.length}곳 연계 방문 흐름
-      </h2>
+    <Panel
+      id="desk-flow"
+      kind="grid"
+      title={`${stores.length}곳 연계 방문 흐름`}
+      sub="선 굵기 · 숫자 = 확인된 연계 방문 수(두 방향 합)"
+      link={<Link to="/association/flow">방문 흐름 자세히 ›</Link>}
+    >
       <FlowMap stores={stores} links={flows.links ?? []} label={`${stores.length}개 가게 확인된 연계 방문 지도`} focus={focus} onFocus={setFocus} />
       <p className={styles.note}>
-        {focus ? `${storeName(focus)}의 연결만 보는 중이에요(이름을 다시 누르면 많은 연결 보기). ` : `많은 연결 ${TOP_LINES}개만 그렸어요. 가게 이름을 누르면 그 가게의 연결이 모두 보여요. `}
-        선 굵기 · 숫자 = 확인된 연계 방문 수(두 방향 합). 전체 연결은 방문 흐름 자세히에서 볼 수 있어요.
+        {focus ? `${storeName(focus)}의 연결만 보는 중이에요(이름을 다시 누르면 많은 연결 보기).` : `많은 연결 ${TOP_LINES}개만 그렸어요. 가게 이름을 누르면 그 가게의 연결이 모두 보여요.`}
       </p>
-
-      <h3 className={styles.subTitle}>인기 연결 TOP 3</h3>
-      {top.length === 0 ? (
-        <p className={styles.note}>아직 5명 이상이 이어서 방문한 연결이 없어요.</p>
-      ) : (
-        <ol className={styles.topList} aria-label="인기 연결(이동 많은 순)">
-          {top.map((link) => (
-            <li key={`${link.fromStoreId}-${link.toStoreId}`}>
-              <span>
-                {storeName(link.fromStoreId)} → {storeName(link.toStoreId)}
-              </span>
-              <strong>{count(link.moves.count, '회')}</strong>
-            </li>
-          ))}
-        </ol>
-      )}
-    </section>
+    </Panel>
   );
 }
 
-/** 15곳 가게 성과 표(C19): 예약 · 보낸 손님 · 받은 손님 · 낸 소개 수수료. 칸마다 5명 미만은 '5명 미만' */
-function PerformanceTable({ performance }) {
+/** 보낸 · 받은 손님 한 칸: 가운데 축에서 왼쪽 = 보낸(올리브), 오른쪽 = 받은(버건디). 숨긴 쪽은 막대 없이 '5명 미만' */
+function Balance({ sent, received, scale }) {
+  const side = (part, tone) =>
+    part.belowMinimum ? (
+      <span className={styles.balanceHidden}>{BELOW_MINIMUM}</span>
+    ) : (
+      <>
+        <span className={`${styles.balanceBar} ${tone}`} style={{ '--share': scale > 0 ? (part.count ?? 0) / scale : 0 }} />
+        <span className={styles.balanceNum}>{count(part.count ?? 0, '')}</span>
+      </>
+    );
   return (
-    <section className={styles.panel} aria-labelledby="desk-performance">
-      <h2 id="desk-performance" className={styles.panelTitle}>
-        가게 성과
-      </h2>
+    <div className={styles.balance}>
+      <div className={styles.balanceSent}>{side(sent, styles.toneSent)}</div>
+      <div className={styles.balanceReceived}>{side(received, styles.toneReceived)}</div>
+    </div>
+  );
+}
+
+/**
+ * 15곳 가게 성과(C19). 그림은 하나만: 가게마다 '보낸 손님 ↔ 받은 손님' 균형(가운데 축 기준 좌우 막대, 같은 눈금).
+ * 예약 · 낸 소개 수수료는 숫자로만 둔다. 예약 많은 순. 칸마다 5명 미만은 '5명 미만'.
+ */
+function PerformanceTable({ performance }) {
+  const stores = [...performance.stores].sort((a, b) => (b.reservations.total ?? -1) - (a.reservations.total ?? -1));
+  const shownCounts = stores.flatMap((store) => [store.referral.sent, store.referral.received]).filter((part) => !part.belowMinimum).map((part) => part.count ?? 0);
+  const scale = Math.max(1, ...shownCounts);
+  return (
+    <Panel
+      id="desk-performance"
+      kind="rank"
+      title="가게 성과 · 손님 주고받기"
+      sub="전체 기간 · 예약 많은 순. 가운데 선에서 왼쪽은 다른 가게로 보낸 손님, 오른쪽은 받은 손님이에요. 상대 가게는 보이지 않아요."
+      link={<Link to="/association/stores">가게 성과 비교 자세히 ›</Link>}
+    >
       <div className={styles.tableWrap}>
         <table className={styles.table}>
-          <caption className={styles.note}>전체 기간 · 가게 이름 순. 상대 가게는 보이지 않아요.</caption>
           <thead>
             <tr>
               <th scope="col">가게</th>
               <th scope="col">예약</th>
-              <th scope="col">보낸 손님</th>
-              <th scope="col">받은 손님</th>
+              <th scope="col" className={styles.balanceHead}>
+                <span>
+                  <i className={styles.toneSent} aria-hidden="true" />
+                  보낸 손님
+                </span>
+                <span>
+                  받은 손님
+                  <i className={styles.toneReceived} aria-hidden="true" />
+                </span>
+              </th>
               <th scope="col">낸 소개 수수료</th>
             </tr>
           </thead>
           <tbody>
-            {performance.stores.map((store) => (
-              <tr key={store.storeId}>
-                <th scope="row">{store.storeName}</th>
-                <td>{store.reservations.belowMinimum ? BELOW_MINIMUM : count(store.reservations.total, '건')}</td>
-                <td>{store.referral.sent.belowMinimum ? BELOW_MINIMUM : count(store.referral.sent.count, '명')}</td>
-                <td>{store.referral.received.belowMinimum ? BELOW_MINIMUM : count(store.referral.received.count, '명')}</td>
-                <td>{store.referral.received.belowMinimum ? BELOW_MINIMUM : formatWon(store.referral.received.feePaid)}</td>
-              </tr>
-            ))}
+            {stores.map((store) => {
+              const { sent, received } = store.referral;
+              const tip = `${store.storeName}: 보낸 ${sent.belowMinimum ? BELOW_MINIMUM : `${sent.count}명`} · 받은 ${received.belowMinimum ? BELOW_MINIMUM : `${received.count}명`}`;
+              return (
+                <tr key={store.storeId} title={tip}>
+                  <th scope="row">{store.storeName}</th>
+                  <td className={store.reservations.belowMinimum ? styles.muted : undefined}>
+                    {store.reservations.belowMinimum ? BELOW_MINIMUM : count(store.reservations.total, '건')}
+                  </td>
+                  <td className={styles.balanceCell} aria-label={tip}>
+                    <Balance sent={sent} received={received} scale={scale} />
+                  </td>
+                  <td className={received.belowMinimum ? styles.muted : undefined}>{received.belowMinimum ? BELOW_MINIMUM : formatWon(received.feePaid)}</td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>
-      <Link to="/association/stores">가게 성과 비교 자세히 ›</Link>
-    </section>
+    </Panel>
   );
 }
