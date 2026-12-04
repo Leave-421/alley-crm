@@ -38,7 +38,33 @@
 
 ## 시드 데이터
 
-시드는 운영 서버에서 돌리지 않는다. 로컬에서 운영 DB 접속 값을 넣고 `seed` 프로필로 한 번 실행한다(기본은 dry-run, 실제로 넣으려면 확인 인자 필요 — `application-seed.yml` 참고).
+시드 실행기는 운영 DB에 바로 돌릴 수 없다. `SeedSafetyGuard`가 `prod` 프로필과 로컬이 아닌 DB를 거부한다(일부러 둔 안전장치, 우회 옵션 없음). 그래서 로컬 일회용 MySQL에 시드를 넣고 데이터만 옮긴다.
+
+1. 일회용 MySQL을 띄운다(쓰던 로컬 DB와 다른 포트).
+   `docker run -d --name seedtmp -e MYSQL_ROOT_PASSWORD=seedtmp -e MYSQL_DATABASE=alley_crm -p 13306:3306 mysql:8.4`
+2. 거기에 시드를 넣는다. 시연 계정 비밀번호는 루트 `.env`의 `DEMO_*_PASSWORD`를 시드가 읽는다(프론트 `VITE_DEMO_*`와 같은 값이어야 시연 도구 로그인이 된다).
+   `SPRING_PROFILES_ACTIVE=seed MYSQL_HOST=127.0.0.1 MYSQL_PORT=13306 MYSQL_USER=root MYSQL_PASSWORD=seedtmp ./gradlew bootRun --args='--seed.confirm=reset-all-data'`
+3. 데이터만 덤프한다(스키마 · `flyway_schema_history` 제외). 맨 앞에 덤프한 테이블만 비우는 `DELETE`를 붙인다.
+   `mysqldump --no-create-info --complete-insert --skip-triggers --set-gtid-purged=OFF --skip-add-locks --ignore-table=alley_crm.flyway_schema_history alley_crm`
+4. TiDB에 넣는다. 접속 값은 셸 환경 변수로만 둔다(파일 · 기록에 남기지 않는다).
+   `docker run --rm -v <덤프 폴더>:/d -e MYSQL_PWD="$MYSQL_PASSWORD" mysql:8.4 sh -c "mysql -h $MYSQL_HOST -P 4000 -u $MYSQL_USER --ssl-mode=REQUIRED --default-character-set=utf8mb4 $MYSQL_DATABASE < /d/seed-tidb.sql"`
+
+같은 파일을 다시 넣으면 시드 상태로 되돌아간다(시연 직전 초기화). 시드 날짜는 만든 날 기준이라, 며칠 지나면 2부터 다시 만든다.
+
+## TiDB와 MySQL의 차이 (실행 중 쿼리)
+
+TiDB는 자신을 MySQL 8.0으로 알리지만 다른 DB다. 로컬 · CI(MySQL 8.4)에서 통과해도 배포에서만 500이 날 수 있다.
+
+- `SELECT ... FOR UPDATE OF 별칭`: 지원하지 않는다(별칭을 테이블로 읽음). Hibernate가 MySQL 8에서 자동으로 만들므로 prod는 `TiDBCompatibleDialect`를 쓴다(`application-prod.yml`).
+- `SELECT ... FOR SHARE` · `LOCK IN SHARE MODE`: 지원하지 않는다(ERROR 1235). `FOR UPDATE`를 쓴다.
+- 갭 잠금이 없다. "없으면 넣기"를 갭 잠금에 기대지 말고 부모 행 잠금이나 유일 키로 막는다.
+- 체크 제약은 `tidb_enable_check_constraint = ON`일 때만 검사한다.
+
+배포에서 500이 나면 먼저 위를 의심하고, 로컬 TiDB 컨테이너로 재현한다.
+
+1. `docker run -d --name tidbcheck -p 14000:4000 pingcap/tidb:v8.5.1`
+2. 「TiDB에 스키마 넣기」와 같은 방법으로 스키마 · Flyway 이력 · 시드 데이터를 넣는다(포트 14000, 사용자 root, 비밀번호 없음).
+3. 백엔드를 prod 프로필로 붙인다: `SPRING_PROFILES_ACTIVE=prod MYSQL_HOST=127.0.0.1 MYSQL_PORT=14000 MYSQL_DATABASE=alley_crm MYSQL_USER=root MYSQL_PASSWORD= MYSQL_SSL_MODE=DISABLED MYSQL_ALLOW_PUBLIC_KEY_RETRIEVAL=true SESSION_COOKIE_SECURE=false ./gradlew bootRun`
 
 ## 프론트 (Vercel)
 
