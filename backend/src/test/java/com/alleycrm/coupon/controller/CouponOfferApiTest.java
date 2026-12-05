@@ -3,15 +3,19 @@ package com.alleycrm.coupon.controller;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.alleycrm.TestcontainersConfiguration;
 import com.alleycrm.store.StoreBusinessStatusChangedEvent;
+import jakarta.persistence.EntityManager;
 import jakarta.servlet.http.Cookie;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.Map;
@@ -63,6 +67,9 @@ class CouponOfferApiTest {
 
     @Autowired
     ApplicationEventPublisher events;
+
+    @Autowired
+    EntityManager em;
 
     long region;
     long storeA;
@@ -341,6 +348,66 @@ class CouponOfferApiTest {
     }
 
     @Test
+    void 휴업_일정이_시작됐거나_재개_지연_무기한_휴업이면_상세는_unavailable이고_다운로드는_409_E28() throws Exception {
+        LocalDate today = todayKst();
+        String[] blocked = {
+            // 저장값은 open이지만 오늘부터 휴업 일정 → 실제 paused
+            "business_status = 'open', closure_start_date = '" + today + "', closure_expected_end_date = '" + today.plusDays(2) + "'",
+            // 종료 예정일이 지났는데 재개하지 않음
+            "business_status = 'paused', closure_start_date = '" + today.minusDays(10) + "', closure_expected_end_date = '"
+                    + today.minusDays(2) + "'",
+            // 무기한 휴업
+            "business_status = 'paused', closure_start_date = '" + today.minusDays(3) + "', closure_expected_end_date = NULL",
+            "business_status = 'closed', closure_start_date = NULL, closure_expected_end_date = NULL",
+        };
+        for (String state : blocked) {
+            jdbc.update("UPDATE store SET " + state + " WHERE id = ?", storeB);
+            mvc.perform(get("/api/v1/coupon-offers/" + storeB).session(member))
+                    .andExpect(jsonPath("$.event.eventId").value(String.valueOf(eventB)))
+                    .andExpect(jsonPath("$.downloadStatus").value("unavailable"));
+            mvc.perform(download(storeB).session(member)).andExpect(status().isConflict());
+        }
+        assertThat(issuedCount(eventB)).isZero();
+        assertThat(couponCount()).isZero();
+    }
+
+    @Test
+    void 휴업_예정이지만_아직_영업_중이거나_예약_받기만_끈_가게는_계속_발급한다_E28() throws Exception {
+        LocalDate today = todayKst();
+        jdbc.update("UPDATE store SET closure_start_date = ?, closure_expected_end_date = ? WHERE id = ?",
+                today.plusDays(1), today.plusDays(3), storeB);
+        mvc.perform(get("/api/v1/coupon-offers/" + storeB).session(member))
+                .andExpect(jsonPath("$.downloadStatus").value("available"));
+        mvc.perform(download(storeB).session(member)).andExpect(status().isCreated());
+
+        long eventC = fixedEvent(storeC, 10, 0, 7);
+        jdbc.update("UPDATE store SET reservation_enabled = FALSE WHERE id = ?", storeC);
+        mvc.perform(get("/api/v1/coupon-offers/" + storeC).session(member))
+                .andExpect(jsonPath("$.downloadStatus").value("available"));
+        mvc.perform(download(storeC).session(member)).andExpect(status().isCreated());
+        assertThat(issuedCount(eventB)).isEqualTo(1);
+        assertThat(issuedCount(eventC)).isEqualTo(1);
+    }
+
+    @Test
+    void 휴업_중_가게를_사장님이_직접_재개하면_바로_다시_발급한다_E28() throws Exception {
+        LocalDate today = todayKst();
+        jdbc.update("UPDATE store SET business_status = 'paused', closure_start_date = ?, closure_expected_end_date = NULL "
+                + "WHERE id = ?", today.minusDays(1), storeB);
+        mvc.perform(download(storeB).session(member)).andExpect(status().isConflict());
+
+        mvc.perform(put("/api/v1/owner/store/status").session(owner).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"businessStatus\":\"open\",\"reservationEnabled\":true}"))
+                .andExpect(status().isOk());
+        em.flush(); // 테스트 트랜잭션 안이라 커밋 대신 반영(가게 영업 상태는 JPA, 휴업 일정은 JDBC로 바뀐다)
+
+        mvc.perform(get("/api/v1/coupon-offers/" + storeB).session(member))
+                .andExpect(jsonPath("$.downloadStatus").value("available"));
+        mvc.perform(download(storeB).session(member)).andExpect(status().isCreated());
+    }
+
+    @Test
     void 예전_요청처럼_노출_ID만_보내면_내_노출이어도_400이고_발급하지_않는다_E23() throws Exception {
         long linked = insert("INSERT INTO visitor (anon_id, customer_id, linked_at) VALUES ('"
                 + UUID.randomUUID() + "', " + customerId + ", UTC_TIMESTAMP(6))");
@@ -605,6 +672,11 @@ class CouponOfferApiTest {
 
     private int couponCount() {
         return jdbc.queryForObject("SELECT COUNT(*) FROM coupon WHERE customer_id = ?", Integer.class, customerId);
+    }
+
+    /** 서버 시계의 오늘(KST). C26 휴업 일정 날짜와 같은 기준 */
+    private LocalDate todayKst() {
+        return LocalDate.ofInstant(clock.instant(), ZoneId.of("Asia/Seoul"));
     }
 
     private LocalDateTime now() {

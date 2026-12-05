@@ -245,7 +245,10 @@ public class RecommendationService {
                 profile = repository.guestProfile(requester.guestPhone());
             }
         }
-        List<Long> candidateIds = candidates.findCandidates(base.id(), baseTime, candidateRequester);
+        // 예약 기준이면 그 예약 날짜에 휴업 · 운영 중단으로 막힌 가게도 뺀다(E30 #496, C26 closedOn). 지금 기준은 지금 실제 상태만 본다
+        List<Long> candidateIds = BASE_TIME_RESERVATION.equals(source)
+                ? candidates.findCandidatesForReservationDate(base.id(), baseTime, candidateRequester)
+                : candidates.findCandidates(base.id(), baseTime, candidateRequester);
         List<RecommendScore> scored = scores.score(base.id(), candidateIds, baseTime, profile).stream()
                 .sorted(Comparator.comparingDouble(RecommendScore::finalScore).reversed()
                         .thenComparingLong(RecommendScore::storeId))

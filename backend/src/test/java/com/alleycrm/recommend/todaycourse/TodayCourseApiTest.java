@@ -129,6 +129,42 @@ class TodayCourseApiTest {
     }
 
     @Test
+    void 휴업_일정이_시작된_가게가_든_동선은_빠지고_미래_휴업_예정이면_그대로다_E30() throws Exception {
+        route(7, a, b, c);
+        route(5, f, a, c);
+        // 저장값은 open이지만 오늘(11-28 KST)부터 휴업 일정 → 실제 상태 paused(C26)
+        jdbc.update("UPDATE store SET closure_start_date = '2026-11-28', closure_expected_end_date = '2026-11-30' WHERE id = ?", b);
+
+        todayCourses(region)
+                .andExpect(jsonPath("$.items.length()").value(1))
+                .andExpect(jsonPath("$.items[0].stores[*].id").value(Matchers.contains(id(f), id(a), id(c))));
+
+        // 내일부터 휴업 예정이면 지금은 영업 중 → 동선 그대로
+        jdbc.update("UPDATE store SET closure_start_date = '2026-11-29' WHERE id = ?", b);
+        todayCourses(region)
+                .andExpect(jsonPath("$.items.length()").value(2))
+                .andExpect(jsonPath("$.items[0].stores[*].id").value(Matchers.contains(id(a), id(b), id(c))));
+    }
+
+    @Test
+    void 재개_지연_무기한_휴업_운영_중단_가게가_든_동선은_빠진다_E30() throws Exception {
+        route(7, a, b, c);
+        route(6, f, a, c);
+        route(5, a, f, b);
+        jdbc.update("UPDATE store SET business_status = 'paused', closure_start_date = '2026-11-20', "
+                + "closure_expected_end_date = '2026-11-25' WHERE id = ?", b); // 종료 예정일 지남(재개 지연)
+        jdbc.update("UPDATE store SET business_status = 'closed' WHERE id = ?", c);
+
+        todayCourses(region).andExpect(jsonPath("$.items").isEmpty());
+
+        jdbc.update("UPDATE store SET business_status = 'open', closure_start_date = NULL, "
+                + "closure_expected_end_date = NULL WHERE id = ?", b); // 직접 재개 뒤 상태
+        todayCourses(region)
+                .andExpect(jsonPath("$.items.length()").value(1))
+                .andExpect(jsonPath("$.items[0].stores[*].id").value(Matchers.contains(id(a), id(f), id(b))));
+    }
+
+    @Test
     void 탈퇴_신청_중인_가게가_든_동선은_빠지고_승인으로_돌아오면_다시_나온다() throws Exception {
         route(7, a, b, c);
         route(5, f, a, c);
