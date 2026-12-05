@@ -1,0 +1,65 @@
+/* 상태는 색만으로 나누지 않는다(NFR-11): 항상 라벨 글자(휴업 예정 · 휴업 중 · 운영 중단)를 함께 보인다 */
+.box {
+  --edge: var(--color-berry-500);
+  margin: 10px 0 0;
+  padding: 11px 14px 12px;
+  border-left: 4px solid var(--edge);
+  border-radius: 14px;
+  background: var(--color-pink-50);
+  color: var(--color-ink-900);
+}
+
+.tone_overdue,
+.tone_closed {
+  --edge: var(--color-danger-text);
+  background: var(--color-peach-100);
+}
+
+.label {
+  color: var(--color-heading);
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 800;
+}
+
+.period {
+  margin-top: 1px;
+  color: var(--color-ink-800);
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 700;
+}
+
+.detail {
+  margin-top: 4px;
+  color: var(--color-ink-600);
+  font-size: 12.5px;
+  line-height: 18px;
+  font-weight: 600;
+}
+
+.notice {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--color-border);
+}
+
+.noticeHead {
+  color: var(--color-ink-500);
+  font-size: 12px;
+  line-height: 17px;
+  font-weight: 700;
+}
+
+.noticeBody {
+  margin: 2px 0 0;
+  font-size: 13.5px;
+  line-height: 20px;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.compact {
+  margin: 6px 0 0;
+  padding: 7px 12px 8px;
+}
