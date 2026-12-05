@@ -286,7 +286,9 @@ class SeedLoaderIntegrationTest {
         SeedLoader.Result result = loader.resetAndLoad(data);
         // 이 테스트는 시연 계정 없이 돈다: 사장님 계정이 없으면 알림도 없다
         assertThat(result.demoUpcoming().ownerNotifications()).isZero();
-        assertThat(count("notification")).isZero();
+        // 휴업 사례(E30 최종 시드)의 휴업 취소는 커밋 뒤 손님 취소 알림을 남긴다. seed 프로필은 커밋 뒤 작업이 비동기라
+        // 그 수는 여기서 세지 않고(격리 DB 실제 시드에서 확인), 사장님 쪽 알림만 센다
+        assertThat(ownerFacingNotifications()).isZero();
 
         // 확인 요청 신고가 있는 가게마다 사장님 계정을 둔다(시연에서는 S01의 demoowner)
         List<Long> requestedStores = jdbc.queryForList("""
@@ -313,7 +315,12 @@ class SeedLoaderIntegrationTest {
                   AND v.status = 'owner_check_requested'
                   AND n.created_at > v.created_at AND n.created_at <= ? AND n.read_at IS NULL
                 """, Integer.class, utc(NOW))).isEqualTo(requests);
-        assertThat(count("notification")).isEqualTo(requests);
+        assertThat(ownerFacingNotifications()).isEqualTo(requests);
+    }
+
+    /** 휴업 사례의 손님 취소 알림(reservation_canceled)을 뺀 알림 수 */
+    private int ownerFacingNotifications() {
+        return jdbc.queryForObject("SELECT COUNT(*) FROM notification WHERE type <> 'reservation_canceled'", Integer.class);
     }
 
     @Test
