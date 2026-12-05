@@ -17,9 +17,9 @@ import com.alleycrm.reservation.ReservationStatus;
  * 후보여도 실제로 되돌릴지는 되돌리는 쪽이 쿠폰을 잠근 뒤 다시 판단한다: 기한이 지났거나(지금 ≥ expiresAt) 대상 가게가 운영 중단 ·
  * 탈퇴했으면 '적용 취소'로 둔다(E32 #534 {@code releaseForReuse}의 결과 EXPIRED · STORE_NOT_OPERATING).
  *
- * <p>아직 어떤 취소 경로도 이 판단으로 쿠폰을 되돌리지 않는다. 되돌리기는 E32 이력 · 해제가 main에 들어간 뒤 D30이 기금 보정
- * ({@code FundBudgetService.returnCountedOnCancel}) 다음, 같은 트랜잭션에서 이 판단이 참일 때만 부른다. 그 전까지 취소된 예약의 쿠폰은
- * 지금처럼 '적용 취소' · 연결 유지다.
+ * <p>취소 공통 순서({@code ReservationStateService.cancelAndReturnBudget}, D30 #491)가 기금 보정
+ * ({@code FundBudgetService.returnCountedOnCancel}) 다음, 같은 트랜잭션에서 이 판단이 참일 때만 {@code releaseForReuse}를 부른다.
+ * 취소 경로는 가게 행을 먼저 잠그므로 대상 가게의 운영 중단 · 탈퇴 판단이 운영 중단 일괄 적용 취소와 엇갈리지 않는다.
  */
 public final class CouponCancelRestoreRule {
 

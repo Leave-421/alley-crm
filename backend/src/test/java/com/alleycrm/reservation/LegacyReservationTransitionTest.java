@@ -46,7 +46,7 @@ class LegacyReservationTransitionTest {
     void clean() {
         clock.reset();
         jdbc.update("DELETE FROM notification");
-        for (String t : new String[] {"coupon", "coupon_policy", "wallet_tx", "reservation", "customer", "store", "region"}) {
+        for (String t : new String[] {"coupon_application", "coupon", "coupon_policy", "wallet_tx", "reservation", "customer", "store", "region"}) {
             jdbc.update("DELETE FROM " + t);
         }
     }
@@ -87,7 +87,7 @@ class LegacyReservationTransitionTest {
     }
 
     @Test
-    void FR_RSV_02_3_자리가_없어_가게_측_취소된_옛_신청의_쿠폰은_적용_취소되고_이력은_남는다() {
+    void FR_RSV_02_3_자리가_없어_가게_측_취소된_옛_신청의_쿠폰은_되돌리고_신청_이력은_남는다() {
         reservation("2026-11-29 09:00:00", "requested", "2026-11-20 00:00:00", null);
         long rejected = reservation("2026-11-29 09:00:00", "requested", "2026-11-21 00:00:00", null);
         long policy = insert("INSERT INTO coupon_policy (store_id, benefit_type, discount_amount, total_quantity, issued_count, confirmed_at)"
@@ -99,7 +99,12 @@ class LegacyReservationTransitionTest {
 
         assertThat(row(rejected).get("status")).isEqualTo("canceled");
         assertThat(row(rejected).get("requested_at")).isNotNull(); // 신청 이력은 지우지 않는다
-        assertThat(jdbc.queryForObject("SELECT status FROM coupon WHERE id = ?", String.class, coupon)).isEqualTo("apply_canceled");
+        // 12-04 최종 계약 6장(D30 #491): 옛 신청 전환의 자리 없음도 가게 측 취소라 기한 안의 쿠폰은 되돌린다(예전: 적용 취소)
+        assertThat(jdbc.queryForObject("SELECT status FROM coupon WHERE id = ?", String.class, coupon)).isEqualTo("downloaded");
+        assertThat(jdbc.queryForObject("SELECT reservation_id FROM coupon WHERE id = ?", Long.class, coupon)).isNull();
+        // 백필에 없던 연결이라 해제 때 적용 이력을 만들고 해제 시각을 남긴다(E32)
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM coupon_application WHERE coupon_id = ? AND reservation_id = ? AND released_at IS NOT NULL",
+                Integer.class, coupon, rejected)).isEqualTo(1);
     }
 
     private long reservation(String startUtc, String status, String requestedUtc, String pendingUtc) {

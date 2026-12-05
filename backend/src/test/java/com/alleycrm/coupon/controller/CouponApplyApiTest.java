@@ -264,10 +264,10 @@ class CouponApplyApiTest {
         assertThat(reservationCount()).isZero();
     }
 
-    // ---- 가게 측 취소 → 적용 취소 ----
+    // ---- 가게 측 취소 → 같은 쿠폰 되돌림(12-04 최종 계약 6장, D30 #491) ----
 
     @Test
-    void 가게가_확정_취소하면_적용_취소가_되고_다른_확정은_그대로_FR_CPN_05_4() throws Exception {
+    void 가게가_확정_취소하면_같은_쿠폰을_되돌리고_다른_확정은_그대로_FR_CPN_05_4() throws Exception {
         long rejected = coupon(event, store, NOW_UTC.minusDays(1), "downloaded");
         long rejectedReservation = Long.parseLong(idOf(request(memberBody(String.valueOf(rejected)), member)
                 .andExpect(status().isCreated())));
@@ -278,7 +278,9 @@ class CouponApplyApiTest {
 
         reservationStates.cancelByOwner(store, rejectedReservation, "재료 소진"); // 사장님 확정 취소(D28)
 
-        assertThat(statusOf(rejected)).isEqualTo("apply_canceled");
+        // 손님 잘못이 아닌 취소라 기한 안의 쿠폰은 다운로드됨으로 돌아오고 연결이 풀린다(예전: 적용 취소 · 연결 유지)
+        assertThat(statusOf(rejected)).isEqualTo("downloaded");
+        assertThat(jdbc.queryForObject("SELECT reservation_id FROM coupon WHERE id = ?", Long.class, rejected)).isNull();
         assertThat(statusOf(confirmed)).isEqualTo("applied");
     }
 

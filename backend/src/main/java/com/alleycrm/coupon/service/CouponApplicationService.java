@@ -150,14 +150,16 @@ public class CouponApplicationService {
 
     /**
      * 가게 쿠폰의 대상 가게가 운영 중단 · 최종 탈퇴가 아닌지(그때 그 가게의 미사용 쿠폰은 적용 취소, {@code cancelUnusedForStore}).
-     * 가게 행은 잠그지 않는다(취소 경로는 가게를 잡지 않는다, 계약 9장).
+     * 가게 행을 잠그는 읽기로 읽는다(D30 #491, E28 경쟁 재현 대응): 취소 경로가 가게를 먼저 잠그므로 같은 트랜잭션이면 기다리지 않고,
+     * 운영 중단 일괄 적용 취소(가게 잠금 → 쿠폰)와 한 줄로 서서 그 커밋 뒤의 상태를 본다. 잠그지 않는 읽기는 TiDB에서 트랜잭션 시작
+     * 시점 값을 읽어 운영 중단을 놓칠 수 있다.
      */
     private boolean targetStoreOperating(Long storeId) {
         if (storeId == null) {
             return false;
         }
         List<Map<String, Object>> rows = jdbc.queryForList(
-                "SELECT business_status, join_status FROM store WHERE id = ?", storeId);
+                "SELECT business_status, join_status FROM store WHERE id = ? FOR UPDATE", storeId);
         return !rows.isEmpty() && !STORE_CLOSED.equals(rows.get(0).get("business_status"))
                 && !StoreJoinStatus.WITHDRAWN.equals(rows.get(0).get("join_status"));
     }

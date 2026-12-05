@@ -69,7 +69,7 @@ class DepositTest {
     @AfterEach
     void clean() {
         clock.reset();
-        for (String t : new String[] {"notification", "coupon", "coupon_policy", "wallet_tx", "wallet", "share_consent", "reservation", "customer", "account", "store", "region"}) {
+        for (String t : new String[] {"notification", "coupon_application", "coupon", "coupon_policy", "wallet_tx", "wallet", "share_consent", "reservation", "customer", "account", "store", "region"}) {
             jdbc.update("DELETE FROM " + t);
         }
     }
@@ -136,7 +136,7 @@ class DepositTest {
     }
 
     @Test
-    void FR_RSV_03_2_사장님_취소_한_번에_환불_쿠폰_적용_취소_손님_알림이_한_번씩_다시_보내면_409에_아무것도_늘지_않는다() throws Exception {
+    void FR_RSV_03_2_사장님_취소_한_번에_환불_쿠폰_되돌림_손님_알림이_한_번씩_다시_보내면_409에_아무것도_늘지_않는다() throws Exception {
         charge("member1", 50000).andExpect(status().isOk());
         long r = id(memberRequest(2).andExpect(status().isCreated()));
         long customer = jdbc.queryForObject("SELECT customer_id FROM reservation WHERE id = ?", Long.class, r);
@@ -153,7 +153,10 @@ class DepositTest {
 
         assertThat(balanceOf("member1")).isEqualTo(50000);
         assertThat(count("SELECT COUNT(*) FROM wallet_tx WHERE type = 'deposit_refunded' AND reservation_id = " + r)).isEqualTo(1);
-        assertThat(jdbc.queryForObject("SELECT status FROM coupon WHERE id = ?", String.class, coupon)).isEqualTo("apply_canceled");
+        // 12-04 최종 계약 6장(D30 #491): 사장님 확정 취소는 기한 안의 쿠폰을 되돌린다(예전: 적용 취소). 두 번째 요청(409)은 아무것도 바꾸지 않는다
+        assertThat(jdbc.queryForObject("SELECT status FROM coupon WHERE id = ?", String.class, coupon)).isEqualTo("downloaded");
+        assertThat(jdbc.queryForObject("SELECT reservation_id FROM coupon WHERE id = ?", Long.class, coupon)).isNull();
+        assertThat(count("SELECT COUNT(*) FROM coupon_application WHERE coupon_id = " + coupon)).isEqualTo(1);
         // 손님 알림은 커밋 뒤 비동기(12-03)라 잠시 기다린다
         long account = jdbc.queryForObject("SELECT account_id FROM customer WHERE id = ?", Long.class, customer);
         String sql = "SELECT COUNT(*) FROM notification WHERE type = 'reservation_canceled' AND recipient_type = 'account' AND recipient_id = " + account;

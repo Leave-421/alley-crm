@@ -298,8 +298,9 @@ class CouponApplicationConcurrencyTest {
         historyRow(coupon, r);
 
         assertThatThrownBy(() -> inTx(() -> {
-            reservationStates.cancelByCustomer(customer, r);
-            assertThat(applications.releaseForReuse(r).outcome()).isEqualTo(Outcome.RELEASED);
+            reservationStates.cancelByCustomer(customer, r); // 취소가 같은 트랜잭션에서 연결까지 푼다(D30 #491)
+            assertThat(statusOf(coupon)).isEqualTo("downloaded");
+            assertThat(linkOf(coupon)).isNull();
             throw new IllegalStateException("해제 뒤 실패 주입");
         })).hasMessageContaining("실패 주입");
 
@@ -321,18 +322,16 @@ class CouponApplicationConcurrencyTest {
         jdbc.update("UPDATE coupon SET budget_counted_amount = 5000 WHERE id = ?", coupon);
 
         assertThatThrownBy(() -> inTx(() -> {
-            reservationStates.cancelByCustomer(customer, r); // 기금 반환 보정 5,000 포함
-            applications.releaseForReuse(r);
+            reservationStates.cancelByCustomer(customer, r); // 기금 반환 보정 5,000 → 연결 해제(D30 #491)
+            assertThat(linkOf(coupon)).isNull();
             throw new IllegalStateException("보정 뒤 실패 주입");
         })).hasMessageContaining("실패 주입");
         assertThat(wallets.balance(WalletOwner.fund(region))).isEqualTo(100_000);
         assertThat(jdbc.queryForObject("SELECT budget_counted_amount FROM coupon WHERE id = ?", Integer.class, coupon)).isEqualTo(5000);
         assertThat(linkOf(coupon)).isEqualTo(r);
 
-        assertThat(inTx(() -> {
-            reservationStates.cancelByCustomer(customer, r);
-            return applications.releaseForReuse(r).outcome();
-        })).isEqualTo(Outcome.RELEASED);
+        inTx(() -> reservationStates.cancelByCustomer(customer, r));
+        assertThat(linkOf(coupon)).isNull();
         assertThat(inTx(() -> applications.releaseForReuse(r).outcome())).isEqualTo(Outcome.NOT_LINKED);
         assertThat(inTx(() -> budgets.returnCountedOnCancel(r))).isZero();
         assertThat(wallets.balance(WalletOwner.fund(region))).isEqualTo(105_000);
