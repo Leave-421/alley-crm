@@ -935,7 +935,7 @@ D2 ~ D18 · D28. 예약 신청(바로 확정) · 상태 · 사장님 확정 취�
 
 | 항목 | 정한 것 | 근거 |
 | --- | --- | --- |
-| 예약 가능 기간 | 운영 시간대(Asia/Seoul) 기준 **오늘부터 `booking_window_days`일 뒤 날짜까지**(그 날짜 포함). 기본 30, 사장님은 1 ~ 60(DB CHECK) | FR-RSV-01 #4, FR-RSV-05, 기획 11-25 (2) |
+| 예약 가능 기간 | 운영 시간대(Asia/Seoul) 기준 **오늘 포함 `booking_window_days`일**, 즉 오늘 ~ 오늘 + (N − 1)일(양 끝 포함). 예: N = 7이면 오늘 ~ 6일 뒤, N = 1이면 오늘만. 기본 7, 사장님은 1 ~ 7(DB CHECK, D30 #491에서 1 ~ 60 · 기본 30을 바꿈. 7일을 넘던 가게는 7로 맞춤) | FR-RSV-01 #4, FR-RSV-05, 기획 11-25 (2), 12-04 최종 계약 1-8 |
 | 슬롯이 찼는지 | 같은 가게 · 같은 `start_at`의 `confirmed` 예약 수가 `capacity_per_slot` 이상이면 참(D28, 신청 대기가 없다) | FR-RSV-01 #3, FR-RSV-05 #2 |
 | 동시 신청 | 가게 행을 잠가(`SELECT … FOR UPDATE`) 같은 가게 신청을 한 줄로 세운다. 자리를 넘겨 받지 않는다 | NFR-09 |
 | 승인 전 · 거절 · 탈퇴 가게 | 손님에게 없는 가게로 보고 `404 not_found` | FR-STO-01 |
@@ -964,7 +964,7 @@ D2 ~ D18 · D28. 예약 신청(바로 확정) · 상태 · 사장님 확정 취�
 
 - 역할: 회원 손님(내 예약). `X-XSRF-TOKEN` 필요. 비회원은 `POST /api/v1/guest/reservations/{id}/change`(아래 「비회원 취소 · 변경」).
 - 요청: `{ "startAt": "2026-11-29T10:00:00Z", "partySize": 3 }` — 둘 중 하나 이상(바뀐 값이 없으면 `invalid`).
-- `confirmed`만, **가게 취소 마감 전까지**(기획 11-27). 새 시각 · 인원은 예약 신청과 같은 규칙(영업시간 · 휴무일 · 기간 · 자리 · 한 팀 최대 인원).
+- `confirmed`만, **가게 취소 마감 전까지**(기획 11-27). 새 시각 · 인원은 예약 신청과 같은 규칙(영업시간 · 휴무일 · 기간 · 자리 · 한 팀 최대 인원). 예약 가능 기간은 **다른 날짜로 옮길 때만** 지금 기간(오늘 포함 N일)으로 본다. 같은 날 안에서 시각 · 인원만 바꾸면 기간이 줄었다는 이유로 막지 않는다(기간을 줄이기 전에 받은 확정 예약은 그대로 둔다, D30 #491).
 - 결과(D28): 사장님 승인 없이 **바로 반영**된다. 가게를 잠그고(예약 신청과 같은 순서) 새 시각의 자리를 확인한다. 같은 시각에 머물면 자기 예약은 빼고 센다. 맞으면 `startAt` · `partySize` · `depositAmount`를 바꾸고 `status: "confirmed"`를 유지한다. 응답 `200`: `Reservation`(`pendingStartAt` · `pendingPartySize`는 `null`). 변경 횟수 제한은 없다.
 - 예약금 차액은 같은 트랜잭션에서 바로 정산한다(늘면 더 냄 · 줄면 돌려받음, 회원은 잔액 · 비회원은 전화번호 기록). 차액은 예약할 때의 1인 예약금(`depositAmount` ÷ `partySize`)으로 센다(그 뒤 가게가 바꾼 예약금은 쓰지 않음, 12-01). 더 내야 하는데 회원 잔액이 모자라면 `insufficient_balance`(충전 안내)로 거절하고 원래 예약 · 예약금 · 쿠폰은 그대로다.
 - 커밋 뒤 사장님에게 `reservation_changed` 알림(SSE).
@@ -1064,7 +1064,7 @@ D2 ~ D18 · D28. 예약 신청(바로 확정) · 상태 · 사장님 확정 취�
 ```
 
   - `slots`: 그 영업일의 모든 슬롯(휴무일이면 빈 목록). `available`은 예약 받는 중 · 예약 가능 기간 안 · 지금 이후 · 자리 남음일 때 `true`.
-  - `acceptingReservations`: 영업 상태가 `open`이고 예약 받기가 켜져 있고 **탈퇴 신청 중이 아니면** `true`. `false`면 모든 슬롯이 `available: false`.
+  - `acceptingReservations`: 영업 상태가 `open`이고 예약 받기가 켜져 있고 **탈퇴 신청 중이 아니고** `date`가 예약 가능 기간(오늘 포함 N일) 안이면 `true`. `false`면 모든 슬롯이 `available: false`(D30 #491에서 기간 조건을 더함).
   - 탈퇴 신청 중(`withdraw_requested`)인 가게는 새 예약 신청 · 예약 변경을 `slot_unavailable`로 거절한다. 기존 예약은 그대로 지금 규칙(방문 · 취소 · 환불 · 자동 처리)으로 끝난다(D25, 11-29 협의).
   - `maxPartySize`: `null`이면 제한 없음. 화면은 인원 선택 상한으로 쓴다.
   - 보였던 슬롯도 신청 순간 자리가 차면 신청이 `slot_unavailable`이 될 수 있다.
@@ -1076,7 +1076,7 @@ D2 ~ D18 · D28. 예약 신청(바로 확정) · 상태 · 사장님 확정 취�
 - `PUT` 요청은 **모든 칸을 보낸다**(부분 수정 없음):
 
 ```json
-{ "slotMinutes": 30, "capacityPerSlot": 2, "maxPartySize": 4, "bookingWindowDays": 30, "cancelDeadlineHours": 24, "lateCancelRefundRate": 0.5, "depositPerPerson": 10000 }
+{ "slotMinutes": 30, "capacityPerSlot": 2, "maxPartySize": 4, "bookingWindowDays": 7, "cancelDeadlineHours": 24, "lateCancelRefundRate": 0.5, "depositPerPerson": 10000 }
 ```
 
 | 필드 | 범위 | 비고 |
@@ -1084,7 +1084,7 @@ D2 ~ D18 · D28. 예약 신청(바로 확정) · 상태 · 사장님 확정 취�
 | `slotMinutes` | 10 ~ 240, 10분 단위 | |
 | `capacityPerSlot` | 1 ~ 50 | 같은 슬롯에 받는 예약 수 |
 | `maxPartySize` | 1 ~ 100 또는 `null` | `null` = 제한 없음 |
-| `bookingWindowDays` | 1 ~ 60 | 기본 30 (기획 11-25 (2)) |
+| `bookingWindowDays` | 1 ~ 7 | 기본 7. 오늘 포함 이 일수(오늘 ~ N − 1일 뒤)까지 예약을 받는다(D30 #491, 12-04 최종 계약 1-8). 줄여도 이미 받은 확정 예약은 그대로다 |
 | `cancelDeadlineHours` | 0 ~ 24 | 예약 시각 몇 시간 전까지 취소. 24시간 전보다 이르게 못 잡음(FR-RSV-05 #1) |
 | `lateCancelRefundRate` | 0 ~ 1(소수 셋째 자리까지) 또는 `null` | `null` = 권역 설정값(`late_cancel_refund_rate`) |
 | `depositPerPerson` | 0 ~ 1,000,000 | 원. 0 = 예약금 없음 |

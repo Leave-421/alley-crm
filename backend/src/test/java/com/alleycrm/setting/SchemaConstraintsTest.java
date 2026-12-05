@@ -98,13 +98,16 @@ class SchemaConstraintsTest {
     }
 
     @Test
-    void 예약_가능_기간은_기본_30일_1에서_60일() {
-        assertThat(jdbc.queryForObject("SELECT booking_window_days FROM store WHERE id = ?", Integer.class, storeA)).isEqualTo(30);
+    void 예약_가능_기간은_기본_7일_1에서_7일_D30() {
+        assertThat(jdbc.queryForObject("SELECT booking_window_days FROM store WHERE id = ?", Integer.class, storeA)).isEqualTo(7);
 
-        assertThatThrownBy(() -> jdbc.update("UPDATE store SET booking_window_days = 61 WHERE id = ?", storeA))
-                .isInstanceOf(DataAccessException.class)
-                .hasMessageContaining("ck_store_booking_window");
-        jdbc.update("UPDATE store SET booking_window_days = 60 WHERE id = ?", storeA);
+        for (int bad : new int[] {8, 0}) {
+            assertThatThrownBy(() -> jdbc.update("UPDATE store SET booking_window_days = ? WHERE id = ?", bad, storeA))
+                    .isInstanceOf(DataAccessException.class)
+                    .hasMessageContaining("ck_store_booking_window");
+        }
+        jdbc.update("UPDATE store SET booking_window_days = 1 WHERE id = ?", storeA);
+        jdbc.update("UPDATE store SET booking_window_days = 7 WHERE id = ?", storeA);
     }
 
     @Test

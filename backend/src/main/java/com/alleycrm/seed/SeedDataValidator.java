@@ -1,5 +1,6 @@
 package com.alleycrm.seed;
 
+import com.alleycrm.reservation.request.StoreSnapshot;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.EnumSet;
@@ -168,8 +169,8 @@ public final class SeedDataValidator {
         if (s.capacityPerSlot() <= 0) {
             v.add(label + ": 동시에 받는 예약 수는 1 이상");
         }
-        if (s.bookingWindowDays() <= 0) {
-            v.add(label + ": 예약 가능 기간은 1일 이상");
+        if (s.bookingWindowDays() < 1 || s.bookingWindowDays() > StoreSnapshot.MAX_BOOKING_WINDOW_DAYS) {
+            v.add(label + ": 예약 가능 기간은 1 ~ " + StoreSnapshot.MAX_BOOKING_WINDOW_DAYS + "일");
         }
         if (s.cancelDeadlineHours() < 0 || s.cancelDeadlineHours() > MAX_CANCEL_DEADLINE_HOURS) {
             v.add(label + ": 취소 마감은 0 ~ " + MAX_CANCEL_DEADLINE_HOURS + "시간");

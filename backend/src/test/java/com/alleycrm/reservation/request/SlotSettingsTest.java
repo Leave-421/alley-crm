@@ -1,6 +1,7 @@
 package com.alleycrm.reservation.request;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -11,7 +12,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.alleycrm.common.TestCsrf;
 import com.alleycrm.TestcontainersConfiguration;
 import com.alleycrm.common.TestCsrf;
+import com.alleycrm.common.error.ApiException;
+import com.alleycrm.common.error.ErrorCode;
 import com.alleycrm.common.time.AppClock;
+import com.alleycrm.reservation.ReservationStateService;
 import java.time.Instant;
 import java.time.LocalTime;
 import java.util.HashMap;
@@ -47,6 +51,8 @@ class SlotSettingsTest {
     AppClock clock;
     @Autowired
     ObjectMapper json;
+    @Autowired
+    ReservationStateService reservationStates;
 
     long storeId;
 
@@ -55,7 +61,7 @@ class SlotSettingsTest {
         clock.setTo(NOW);
         jdbc.update("INSERT INTO region (name) VALUES ('권역')");
         long region = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
-        // 기본값(기간 30일 · 슬롯 30분 · 동시 1건) 그대로, 영업 10:00 ~ 22:00, 월요일 휴무
+        // 기본값(기간 7일 · 슬롯 30분 · 동시 1건) 그대로, 영업 10:00 ~ 22:00, 월요일 휴무
         jdbc.update("""
                 INSERT INTO store (region_id, name, category, alley, join_status, open_time, close_time, closed_days)
                 VALUES (?, '가게', 'cafe', 'center', 'approved', '10:00', '22:00', 'mon')
@@ -82,9 +88,18 @@ class SlotSettingsTest {
     }
 
     @Test
-    void FR_RSV_05_6_예약_가능_기간을_61일로_잡으면_거절() throws Exception {
-        saveSettings(Map.of("bookingWindowDays", 61)).andExpect(status().isBadRequest());
-        saveSettings(Map.of("bookingWindowDays", 60)).andExpect(status().isOk());
+    void FR_RSV_05_6_예약_가능_기간은_1에서_7일만_받는다_D30() throws Exception {
+        for (Object bad : new Object[] {8, 0, -1, 60}) {
+            saveSettings(Map.of("bookingWindowDays", bad))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.error.code").value("invalid"));
+        }
+        Map<String, Object> missing = new HashMap<>();
+        missing.put("bookingWindowDays", null);
+        saveSettings(missing).andExpect(status().isBadRequest());
+        saveSettings(Map.of("bookingWindowDays", 1)).andExpect(status().isOk());
+        saveSettings(Map.of("bookingWindowDays", 7)).andExpect(status().isOk());
+        assertThat(jdbc.queryForObject("SELECT booking_window_days FROM store WHERE id = ?", Integer.class, storeId)).isEqualTo(7);
     }
 
     @Test
@@ -135,13 +150,73 @@ class SlotSettingsTest {
     }
 
     @Test
-    void FR_RSV_05_4_5_기본_30일_오늘_더하기_30일은_되고_31일은_거절() throws Exception {
-        // 오늘 11-27 + 30일 = 12-27(일), 31일 = 12-28(월 휴무라 화요일 12-29도 대신 확인할 수 없음 → 기간만 보는 날짜 선택)
-        request("2026-12-27T03:00:00Z", 2, "01000000001").andExpect(status().isCreated()); // 12:00
-        jdbc.update("UPDATE store SET closed_days = '' WHERE id = ?", storeId);
-        request("2026-12-28T03:00:00Z", 2, "01000000002")
+    void FR_RSV_05_4_5_기본_7일은_오늘_포함_7일_6일_뒤는_되고_7일_뒤는_거절_D30() throws Exception {
+        assertThat(jdbc.queryForObject("SELECT booking_window_days FROM store WHERE id = ?", Integer.class, storeId)).isEqualTo(7);
+        // 오늘 11-27(금) 포함 7일 = 12-03(목)까지. 12-04(금)는 거절
+        request("2026-12-03T03:00:00Z", 2, "01000000001").andExpect(status().isCreated()); // 12-03 12:00
+        request("2026-12-04T03:00:00Z", 2, "01000000002")
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.error.code").value("slot_unavailable"));
+        // 슬롯 조회도 같은 경계: 마지막 날은 접수, 다음 날은 접수 안 함(12-04 계약 1-3)
+        mvc.perform(get("/api/v1/stores/" + storeId + "/available-slots").param("date", "2026-12-03"))
+                .andExpect(jsonPath("$.acceptingReservations").value(true));
+        mvc.perform(get("/api/v1/stores/" + storeId + "/available-slots").param("date", "2026-12-04"))
+                .andExpect(jsonPath("$.acceptingReservations").value(false))
+                .andExpect(jsonPath("$.slots[0].available").value(false));
+    }
+
+    @Test
+    void 예약_가능_기간_1일이면_오늘만_받고_내일은_거절_D30() throws Exception {
+        jdbc.update("UPDATE store SET booking_window_days = 1 WHERE id = ?", storeId);
+        request("2026-11-27T04:00:00Z", 2, "01000000001").andExpect(status().isCreated()); // 오늘 13:00
+        request("2026-11-28T04:00:00Z", 2, "01000000002")
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("slot_unavailable"));
+        mvc.perform(get("/api/v1/stores/" + storeId + "/available-slots").param("date", "2026-11-28"))
+                .andExpect(jsonPath("$.acceptingReservations").value(false));
+    }
+
+    @Test
+    void 예약_가능_기간의_오늘은_운영_시간대_KST_자정에_바뀐다_D30() throws Exception {
+        jdbc.update("UPDATE store SET booking_window_days = 2 WHERE id = ?", storeId);
+        clock.setTo(Instant.parse("2026-11-27T14:59:59Z")); // 11-27(금) 23:59:59 KST → 마지막 날 11-28
+        request("2026-11-29T03:00:00Z", 2, "01000000001")
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("slot_unavailable"));
+        request("2026-11-28T03:00:00Z", 2, "01000000002").andExpect(status().isCreated());
+        clock.setTo(Instant.parse("2026-11-27T15:00:00Z")); // 11-28(토) 00:00 KST → 마지막 날 11-29
+        request("2026-11-29T03:00:00Z", 2, "01000000003").andExpect(status().isCreated());
+    }
+
+    @Test
+    void 기간이_줄어도_기존_확정_예약은_그대로이고_변경은_다른_날짜로_옮길_때만_새_기간으로_본다_D30() {
+        long customer = insertMember();
+        // 예전 30일 설정 때 받은 12-15 예약(지금 기간 7일 밖)
+        long far = reservation(customer, "2026-12-15T03:00:00");
+        // 같은 날 다른 시각 · 인원 변경은 기간 때문에 막지 않는다
+        reservationStates.change(customer, far, Instant.parse("2026-12-15T05:00:00Z"), 3);
+        assertThat(jdbc.queryForMap("SELECT status, start_at, party_size FROM reservation WHERE id = ?", far))
+                .containsEntry("status", "confirmed").containsEntry("party_size", 3);
+        // 다른 날짜로 옮기면 새 기간: 12-16은 거절, 기간 안 12-03은 허용
+        assertThatThrownBy(() -> reservationStates.change(customer, far, Instant.parse("2026-12-16T03:00:00Z"), null))
+                .isInstanceOf(ApiException.class)
+                .satisfies(e -> assertThat(((ApiException) e).errorCode()).isEqualTo(ErrorCode.SLOT_UNAVAILABLE));
+        reservationStates.change(customer, far, Instant.parse("2026-12-03T03:00:00Z"), null);
+        assertThat(jdbc.queryForObject("SELECT DATE(start_at) FROM reservation WHERE id = ?", String.class, far))
+                .isEqualTo("2026-12-03");
+    }
+
+    private long insertMember() {
+        jdbc.update("INSERT INTO customer (type) VALUES ('member')");
+        return jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
+    }
+
+    private long reservation(long customer, String startAtUtc) {
+        jdbc.update("""
+                INSERT INTO reservation (reservation_no, store_id, customer_id, start_at, party_size, status, requested_at, confirmed_at)
+                VALUES (?, ?, ?, ?, 2, 'confirmed', '2026-11-20 01:00:00', '2026-11-20 01:00:00')
+                """, "BW" + System.nanoTime() % 1_000_000_000L, storeId, customer, startAtUtc);
+        return jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
     }
 
     @Test
@@ -204,7 +279,7 @@ class SlotSettingsTest {
         b.put("slotMinutes", 30);
         b.put("capacityPerSlot", 1);
         b.put("maxPartySize", null);
-        b.put("bookingWindowDays", 30);
+        b.put("bookingWindowDays", 7);
         b.put("cancelDeadlineHours", 24);
         b.put("lateCancelRefundRate", null);
         b.put("depositPerPerson", 0);

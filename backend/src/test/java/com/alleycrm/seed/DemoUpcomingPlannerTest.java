@@ -69,7 +69,7 @@ class DemoUpcomingPlannerTest {
             assertThat(u.startAt()).isAfter(NOW);
             assertThat(day).isBetween(PERIOD.today(), PERIOD.today().plusDays(DemoUpcomingPlanner.UPCOMING_DAYS - 1));
             // 신청한 날 기준 예약 가능 기간 안(AvailabilityStep과 같은 규칙)
-            assertThat(day).isBeforeOrEqualTo(localDate(u.requestedAt()).plusDays(store.bookingWindowDays()));
+            assertThat(day).isBeforeOrEqualTo(localDate(u.requestedAt()).plusDays(store.bookingWindowDays() - 1L)); // 오늘 포함 N일(D30)
             assertThat(u.requestedAt()).isBefore(NOW);
             assertThat(u.status()).isEqualTo(DemoUpcomingPlanner.CONFIRMED); // D28: 신청 대기 없음
             assertThat(u.changeRequested()).isFalse();
