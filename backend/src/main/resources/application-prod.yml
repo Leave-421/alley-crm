@@ -1,7 +1,8 @@
 # 운영 프로필(SPRING_PROFILES_ACTIVE=prod). 값은 환경 변수로만 받고 여기에 비밀을 적지 않는다. 목록은 docs/DEPLOY.md.
 spring:
   datasource:
-    url: jdbc:mysql://${MYSQL_HOST}:${MYSQL_PORT:3306}/${MYSQL_DATABASE}?serverTimezone=UTC&characterEncoding=UTF-8&sslMode=${MYSQL_SSL_MODE:REQUIRED}&allowPublicKeyRetrieval=${MYSQL_ALLOW_PUBLIC_KEY_RETRIEVAL:false}
+    # 뒤 세 값: 읽기 전용 · autocommit 같은 세션 상태를 드라이버가 기억해, 트랜잭션마다 보내던 SET 문을 줄인다(배포 DB는 왕복이 길다)
+    url: jdbc:mysql://${MYSQL_HOST}:${MYSQL_PORT:3306}/${MYSQL_DATABASE}?serverTimezone=UTC&characterEncoding=UTF-8&sslMode=${MYSQL_SSL_MODE:REQUIRED}&allowPublicKeyRetrieval=${MYSQL_ALLOW_PUBLIC_KEY_RETRIEVAL:false}&readOnlyPropagatesToServer=false&useLocalSessionState=true&useLocalTransactionState=true
     username: ${MYSQL_USER}
     password: ${MYSQL_PASSWORD}
     hikari:

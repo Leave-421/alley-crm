@@ -54,10 +54,7 @@
 
 .title {
   margin: 8px 0 14px;
-  background: linear-gradient(100deg, #130a0d 0%, #523344 55%, #4a2347 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+  color: var(--color-heading);
   font-size: 24px;
   line-height: 30px;
   font-weight: 800;
@@ -94,7 +91,7 @@
 }
 
 .metricOn {
-  background: #523344;
+  background: #7f3568;
   color: #fff;
 }
 
@@ -119,7 +116,7 @@
 }
 
 .focusBar .toggle button[aria-pressed='true'] {
-  background: #523344;
+  background: #7f3568;
   color: #fff;
 }
 
@@ -148,7 +145,7 @@
 
 .legend {
   margin: 12px 4px 0;
-  color: #574050;
+  color: #5c4a7a;
   font-size: 13px;
   line-height: 20px;
 }
@@ -175,7 +172,7 @@
   align-items: center;
   gap: 10px;
   padding: 12px 0;
-  border-bottom: 1px solid #e4d9df;
+  border-bottom: 1px solid #e2dbed;
   font-size: 14px;
 }
 

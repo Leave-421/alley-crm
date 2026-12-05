@@ -6,6 +6,8 @@ import Badge from '@/components/Badge/Badge.jsx';
 import Button from '@/components/Button/Button.jsx';
 import { formatDayLabel, formatTime, formatWon, toDateKey } from '@/pages/owner/reservations/reservationFormat.js';
 import styles from '@/pages/association/coupons/AssociationCoupons.module.css';
+import ArrowLink from '@/components/ArrowLink/ArrowLink.jsx';
+import card from './CustomerCard.module.css';
 
 const GRADE_TONE = { new: 'requested', regular: 'confirmed', loyal: 'visited', at_risk: 'canceled' };
 
@@ -41,11 +43,14 @@ export default function CustomerCardPage() {
   const notFound = state.status === 'error' && state.error instanceof ApiError && state.error.status === 404;
 
   return (
-    <main className={styles.page}>
+    <main className={`${styles.page} ${card.page}`}>
       <header className={styles.intro}>
         <h1 className={styles.title}>고객 카드</h1>
         <p className={styles.lead}>우리 가게에서의 방문 기록과 메모예요. 다른 가게 방문은 보이지 않아요.</p>
       </header>
+      <nav aria-label="고객 카드 바로가기">
+        <ArrowLink to="/owner/customers">고객 목록</ArrowLink>
+      </nav>
 
       {state.status === 'loading' && !data && <p role="status">고객 카드를 불러오고 있어요.</p>}
       {state.status === 'error' && (
@@ -69,10 +74,6 @@ export default function CustomerCardPage() {
           <Visits visits={data.visits} />
         </>
       )}
-
-      <nav aria-label="고객 카드 바로가기">
-        <Link to="/owner/customers">고객 목록 ›</Link>
-      </nav>
     </main>
   );
 }

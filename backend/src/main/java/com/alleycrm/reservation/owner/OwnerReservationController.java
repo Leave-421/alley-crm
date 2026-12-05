@@ -44,8 +44,8 @@ import tools.jackson.databind.ObjectMapper;
 class OwnerReservationController {
 
     private static final String ITEM_COLUMNS = """
-            SELECT r.id, r.reservation_no, r.start_at, r.party_size, r.status, r.cancel_reason, r.requested_at,
-                   r.request_note, r.cancel_note, r.deposit_amount, r.course_proposal_id, r.visit_amount, r.visited_at,
+            SELECT r.id, r.reservation_no, r.start_at, r.party_size, r.status, r.cancel_reason, r.cancel_detail, r.requested_at,
+                   r.request_note, r.cancel_note, r.deposit_amount, r.refund_amount, r.course_proposal_id, r.visit_amount, r.visited_at,
                    r.pending_start_at, r.pending_party_size, r.delay_eta,
                    r.customer_id, c.type AS customer_type, c.name, f.fee_amount AS referral_fee
             FROM reservation r JOIN customer c ON c.id = r.customer_id
@@ -110,7 +110,11 @@ class OwnerReservationController {
     record VisitRequest(Integer visitAmount) {
     }
 
-    /** 운영 시간대 기준 그 날짜에 시작하는 내 가게 예약, 시각 순. 하루치라 페이지를 나누지 않는다 */
+    /**
+     * 운영 시간대 기준 그 날짜에 시작하는 내 가게 예약, 시각 순. 하루치라 페이지를 나누지 않는다.
+     * 한 읽기 트랜잭션으로 묶어 예약마다의 쿠폰 조회가 트랜잭션을 따로 열지 않게 한다(배포 DB는 문장마다 왕복이 길다).
+     */
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
     @GetMapping("/api/v1/owner/reservations")
     Map<String, Object> byDate(@RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
             Authentication auth) {
@@ -165,10 +169,12 @@ class OwnerReservationController {
                 rs.getInt("party_size"),
                 rs.getString("status"),
                 rs.getString("cancel_reason"),
+                rs.getString("cancel_detail"),
                 instant(rs.getObject("requested_at", LocalDateTime.class)),
                 rs.getString("request_note"),
                 rs.getString("cancel_note"),
                 rs.getInt("deposit_amount"),
+                (Integer) rs.getObject("refund_amount"),
                 rs.getString("customer_type"),
                 String.valueOf(rs.getLong("customer_id")),
                 NameMask.mask(rs.getString("name")),
@@ -193,10 +199,12 @@ class OwnerReservationController {
             int partySize,
             String status,
             String cancelReason,
+            String cancelDetail,
             Instant requestedAt,
             String requestNote,
             String cancelNote,
             int depositAmount,
+            Integer refundAmount,
             String customerType,
             String customerId,
             String maskedName,

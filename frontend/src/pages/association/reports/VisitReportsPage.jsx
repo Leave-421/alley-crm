@@ -313,7 +313,7 @@ function ReportCard({ report, onChanged }) {
         </p>
       )}
       {!readOnly && report.status === 'received' && (
-        <Button onClick={() => run('check')} disabled={busy}>
+        <Button className={styles.cardBottom} onClick={() => run('check')} disabled={busy}>
           사장님에게 확인 요청
         </Button>
       )}

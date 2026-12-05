@@ -43,7 +43,7 @@ class AvailabilityStep implements ReservationRequestStep {
         if (store.maxPartySize() != null && ctx.getPartySize() > store.maxPartySize()) {
             throw new ApiException(ErrorCode.INVALID);
         }
-        // 예약 가능 기간: 운영 시간대 기준 오늘부터 booking_window_days일 뒤 날짜까지(FR-RSV-01 #4, FR-RSV-05 #4 · #5)
+        // 예약 가능 기간: 운영 시간대 기준 오늘 포함 booking_window_days일(FR-RSV-01 #4, FR-RSV-05 #4 · #5, D30 12-04 1-8)
         LocalDate today = LocalDate.ofInstant(ctx.getRequestedAt(), SlotRules.SERVICE_ZONE);
         LocalDate day = LocalDate.ofInstant(ctx.getStartAt(), SlotRules.SERVICE_ZONE);
         // 영업 상태 · 예약 받기 · 탈퇴 신청(D25)은 슬롯 조회 · 변경과 같은 판단(D30)
@@ -53,7 +53,7 @@ class AvailabilityStep implements ReservationRequestStep {
         if (!ctx.getStartAt().isAfter(ctx.getRequestedAt())) {
             throw slotUnavailable();
         }
-        if (day.isAfter(today.plusDays(store.bookingWindowDays()))) {
+        if (!store.withinBookingWindow(today, day)) {
             throw slotUnavailable();
         }
         // 영업시간 · 휴무일 · 슬롯 단위(D5)

@@ -102,11 +102,11 @@ class ReservationRequestApiTest {
 
     @Test
     void FR_RSV_01_4_예약_가능_기간_밖이면_거절() throws Exception {
-        // 오늘(11-27) + 7일 = 12-04까지. 12-05는 밖
-        request(body(Map.of("startAt", "2026-12-05T09:00:00Z")))
+        // 오늘 포함 7일(D30 #491) = 11-27 ~ 12-03. 12-04는 밖(예전 "오늘 + 7일"이면 들어가던 날)
+        request(body(Map.of("startAt", "2026-12-04T09:00:00Z")))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.error.code").value("slot_unavailable"));
-        request(body(Map.of("startAt", "2026-12-04T09:00:00Z"))).andExpect(status().isCreated());
+        request(body(Map.of("startAt", "2026-12-03T09:00:00Z"))).andExpect(status().isCreated());
     }
 
     @Test

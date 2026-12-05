@@ -168,9 +168,9 @@ public final class DemoUpcomingPlanner {
         }
     }
 
-    /** 다가올 예약의 마지막 날: 오늘 + 6일과 예약 가능 기간 중 이른 날. */
+    /** 다가올 예약의 마지막 날: 오늘 + 6일과 예약 가능 기간(오늘 포함 N일)의 마지막 날 중 이른 날. */
     private LocalDate lastDay(SeedRegionData.Store store) {
-        return period.today().plusDays(Math.min(UPCOMING_DAYS - 1, store.bookingWindowDays()));
+        return period.today().plusDays(Math.min(UPCOMING_DAYS - 1, store.bookingWindowDays() - 1));
     }
 
     /**
@@ -217,11 +217,10 @@ public final class DemoUpcomingPlanner {
                 CONFIRMED, confirmedAt, store.depositPerPerson() * party, null, null, delayEta);
     }
 
-    /** 지금보다 1분 ~ 72시간 앞(분 단위). 예약일 − 예약 가능 기간 날짜 00:00보다 앞서지 않는다. */
+    /** 지금보다 1분 ~ 72시간 앞(분 단위). 예약일 − (예약 가능 기간 − 1)일 00:00보다 앞서지 않는다(오늘 포함 N일). */
     private Instant requestedAt(SeedRegionData.Store store, LocalDate startDay) {
         Instant base = now.truncatedTo(ChronoUnit.MINUTES);
-        Instant earliest = startDay.minusDays(store.bookingWindowDays()).atStartOfDay(DemoReservationPlanner.SERVICE_ZONE)
-                .toInstant();
+        Instant earliest = DemoReservationPlanner.earliestRequest(store, startDay);
         long maxLead = Math.max(2, Math.min(MAX_REQUEST_LEAD.toMinutes(), Duration.between(earliest, base).toMinutes()));
         long lead = between(Math.min(30, maxLead), maxLead);
         return base.minus(lead, ChronoUnit.MINUTES);

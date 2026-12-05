@@ -339,7 +339,7 @@ class MyCouponApiTest {
     }
 
     @Test
-    void 운영_중단_휴업_탈퇴_신청_탈퇴_가게는_받을_수_없고_다시_열면_제한이_풀린다() throws Exception {
+    void 운영_중단_휴업_탈퇴_신청_탈퇴_가게는_받을_수_없고_휴업_뒤_다시_열어도_기존_제한은_그대로_FR_CPN_04_5() throws Exception {
         storeCoupon(customer, eventA, storeA, NOW_UTC.minusDays(10), "expired", null);
         long storeC = store("책갈피");
         long storeD = store("국수");
@@ -359,10 +359,10 @@ class MyCouponApiTest {
             assertThat(stores.get(id(s)).get("downloadStatus").asString()).as("store " + s).isEqualTo("unavailable");
         }
 
-        // 가게 A가 운영 중단 뒤 다시 열면 그 전에 받은 쿠폰은 세지 않는다(3.4 「휴업 뒤 제한 해제」)
+        // 가게 A가 휴업 · 영업 재개로 영업 상태가 바뀌어도 그 전에 받은 쿠폰의 30일 제한은 그대로다(FR-CPN-04 #5, E28 #492)
         jdbc.update("UPDATE store SET business_status = 'open', business_status_changed_at = ? WHERE id = ?",
                 NOW_UTC.minusDays(1), storeA);
-        assertThat(storesById(mine()).get(id(storeA)).get("downloadStatus").asString()).isEqualTo("available");
+        assertThat(storesById(mine()).get(id(storeA)).get("downloadStatus").asString()).isEqualTo("waiting");
     }
 
     @Test
@@ -393,10 +393,11 @@ class MyCouponApiTest {
         long eventF = activeEvent(storeF, 1000);
         storeCoupon(customer, eventF, storeF, NOW_UTC.minusDays(40), "expired", null);
         jdbc.update("UPDATE store SET join_status = 'withdraw_requested' WHERE id = ?", storeF);
-        // G: 운영 중단 뒤 다시 엶(1일 전) — 그 전 다운로드는 세지 않음 → available
+        // G: 운영 중단으로 실제 적용 취소된 쿠폰(적용 취소 · 예약 연결 없음) 뒤 다시 엶(1일 전) — 그 쿠폰은 세지 않음 → available
+        //    (FR-CPN-04 #10, E28 #492)
         long storeG = store("빵집");
         long eventG = activeEvent(storeG, 1000);
-        storeCoupon(customer, eventG, storeG, NOW_UTC.minusDays(10), "expired", null);
+        storeCoupon(customer, eventG, storeG, NOW_UTC.minusDays(10), "apply_canceled", null);
         jdbc.update("UPDATE store SET business_status_changed_at = ? WHERE id = ?", NOW_UTC.minusDays(1), storeG);
         // H: 수량 끝 → unavailable
         long storeH = store("분식");

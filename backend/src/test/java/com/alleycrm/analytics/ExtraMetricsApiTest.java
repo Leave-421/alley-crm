@@ -1,5 +1,6 @@
 package com.alleycrm.analytics;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -73,6 +74,10 @@ class ExtraMetricsApiTest {
     @AfterEach
     void clean() {
         clock.reset();
+        jdbc.update("""
+                DELETE a FROM coupon_application a JOIN coupon c ON c.id = a.coupon_id JOIN store s ON s.id = c.target_store_id
+                WHERE s.region_id = ?
+                """, regionId);
         jdbc.update("DELETE c FROM coupon c JOIN store s ON s.id = c.target_store_id WHERE s.region_id = ?", regionId);
         jdbc.update("DELETE p FROM coupon_policy p JOIN store s ON s.id = p.store_id WHERE s.region_id = ?", regionId);
         jdbc.update("DELETE c FROM store_click c JOIN store s ON s.id = c.store_id WHERE s.region_id = ?", regionId);
@@ -209,6 +214,62 @@ class ExtraMetricsApiTest {
     }
 
     @Test
+    void FR_ANL_09_2_복원해_다시_쓴_쿠폰은_이력이_여러_건이어도_적용_1장이고_복원만_된_쿠폰도_남는다() throws Exception {
+        long policy = couponPolicy(storeA);
+        long c1 = customer();
+        long c2 = customer();
+        long c3 = customer();
+        // 쿠폰 1: 예약 1에 적용 → 예약 1 취소 · 복원 → 예약 2에 다시 적용 · 방문 · 사용 완료. 이력 2건
+        long canceled = reservation(storeA, c1, DAY1, "canceled");
+        long visited = reservation(storeA, c1, DAY1.plusDays(1), "visited");
+        long reused = coupon(policy, c1, "used", visited);
+        application(reused, canceled, true);
+        // 쿠폰 2: 적용 → 취소 · 복원만 됨(지금 연결 없음, downloaded)
+        long restored = coupon(policy, c2, "downloaded", null);
+        application(restored, reservation(storeA, c2, DAY1, "canceled"), true);
+        // 쿠폰 3: 적용 이력 없음
+        coupon(policy, c3, "downloaded", null);
+        // 다른 가게 쿠폰의 이력은 섞이지 않는다
+        long other = couponPolicy(storeB);
+        coupon(other, c3, "applied", reservation(storeB, c3, DAY1.plusDays(2), "confirmed"));
+
+        mvc.perform(get(OWNER_URL).session(login(owner)))
+                .andExpect(jsonPath("$.storeCoupons.downloads").value(3))
+                .andExpect(jsonPath("$.storeCoupons.applied").value(2))
+                .andExpect(jsonPath("$.storeCoupons.applyRate").value(0.6667))
+                .andExpect(jsonPath("$.storeCoupons.appliedVisited").value(1))
+                .andExpect(jsonPath("$.storeCoupons.used").value(1))
+                .andExpect(jsonPath("$.storeCoupons.expired").value(0));
+        // 쿠폰 1의 이력은 2건이지만 1장으로 센다
+        assertThat(jdbc.queryForObject(
+                "SELECT COUNT(*) FROM coupon_application WHERE coupon_id = ?", Integer.class, reused)).isEqualTo(2);
+    }
+
+    @Test
+    void E32_백필_뒤_적용_수는_기존_연결_기준과_같다() throws Exception {
+        // E32 전 데이터: 연결만 있고 이력이 없는 쿠폰(적용 · 사용 · 적용 취소)과 연결 없는 쿠폰
+        long policy = couponPolicy(storeA);
+        for (String status : List.of("applied", "used", "apply_canceled")) {
+            long c = customer();
+            jdbc.update("""
+                    INSERT INTO coupon (customer_id, coupon_policy_id, target_store_id, downloaded_at, expires_at, status, reservation_id)
+                    VALUES (?, ?, ?, ?, ?, ?, ?)
+                    """, c, policy, storeA, DAY1.minusDays(3), DAY1.plusDays(4), status, reservation(storeA, c, DAY1, "confirmed"));
+        }
+        coupon(policy, customer(), "downloaded", null);
+        int linked = jdbc.queryForObject("SELECT COUNT(*) FROM coupon WHERE target_store_id = ? AND reservation_id IS NOT NULL",
+                Integer.class, storeA);
+
+        String migration = java.nio.file.Files.readString(java.nio.file.Path.of(
+                "src/main/resources/db/migration/V202612041800__create_coupon_application.sql"));
+        jdbc.update(migration.substring(migration.indexOf("INSERT INTO coupon_application")).replaceAll(";\\s*$", ""));
+
+        mvc.perform(get(OWNER_URL).session(login(owner)))
+                .andExpect(jsonPath("$.storeCoupons.downloads").value(4))
+                .andExpect(jsonPath("$.storeCoupons.applied").value(linked));
+    }
+
+    @Test
     void 사장님은_사장님_지표만_상인회는_상인회_지표만_본다() throws Exception {
         mvc.perform(get(OWNER_URL).session(login(association))).andExpect(status().isForbidden());
         mvc.perform(get(ASSOCIATION_URL).session(login(owner))).andExpect(status().isForbidden());
@@ -260,11 +321,25 @@ class ExtraMetricsApiTest {
         return jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
     }
 
-    private void coupon(long policyId, long customerId, String status, Long reservationId) {
+    /** 예약에 이어 넣으면 실제 적용(E32 단계 90 · 백필)처럼 적용 이력 1건도 남긴다 */
+    private long coupon(long policyId, long customerId, String status, Long reservationId) {
         jdbc.update("""
                 INSERT INTO coupon (customer_id, coupon_policy_id, target_store_id, downloaded_at, expires_at, status, reservation_id)
                 VALUES (?, ?, (SELECT store_id FROM coupon_policy WHERE id = ?), ?, ?, ?, ?)
                 """, customerId, policyId, policyId, DAY1.minusDays(3), DAY1.plusDays(4), status, reservationId);
+        long id = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
+        if (reservationId != null) {
+            application(id, reservationId, false);
+        }
+        return id;
+    }
+
+    /** released: 복원으로 연결을 푼 이력(E32 releaseForReuse가 남기는 모양) */
+    private void application(long couponId, long reservationId, boolean released) {
+        jdbc.update("""
+                INSERT INTO coupon_application (coupon_id, reservation_id, applied_at, released_at, release_reason)
+                VALUES (?, ?, ?, ?, ?)
+                """, couponId, reservationId, DAY1.minusDays(2), released ? DAY1.minusDays(1) : null, released ? "restored" : null);
     }
 
     private long store(String name, String category) {

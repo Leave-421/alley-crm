@@ -5,7 +5,7 @@
   aspect-ratio: 330 / 163.1;
   overflow: hidden;
   border-radius: 18px;
-  background: #e1d4db;
+  background: #ddd3ec;
 }
 
 /* 바탕 사진은 뒤로 물러나게: 채도 · 밝기를 낮춰 선과 이름이 먼저 읽히게 한다 */
@@ -21,7 +21,7 @@
 .mapVeil {
   position: absolute;
   inset: 0;
-  background: rgba(63, 36, 42, 0.28);
+  background: rgba(47, 18, 64, 0.28);
 }
 
 .mapLines {
@@ -132,7 +132,7 @@
   transform: translate(-50%, calc(-100% - 14px));
   border-radius: 10px;
   background: rgba(255, 251, 252, 0.97);
-  box-shadow: 0 6px 20px rgba(19, 10, 13, 0.28);
+  box-shadow: 0 6px 20px rgba(20, 10, 31, 0.28);
   color: var(--color-ink-900);
   font-size: 12px;
   line-height: 1.45;
@@ -166,10 +166,10 @@
   height: 9px;
   margin: -4.5px 0 0 -4.5px;
   border-radius: 50%;
-  background: #3f242a;
+  background: #2f1240;
   box-shadow:
     0 0 0 2px #fff,
-    0 1px 4px rgba(19, 10, 13, 0.45);
+    0 1px 4px rgba(20, 10, 31, 0.45);
 }
 
 .label {
@@ -182,8 +182,8 @@
   background: rgba(255, 255, 255, 0.88);
   box-shadow:
     inset 0 0 0 1px #cdbbc5,
-    0 2px 8px rgba(19, 10, 13, 0.22);
-  color: #130a0d;
+    0 2px 8px rgba(20, 10, 31, 0.22);
+  color: #140a1f;
   font-size: 11px;
   line-height: 18px;
   font-weight: 800;
@@ -228,16 +228,16 @@
 .labelButton:hover {
   box-shadow:
     inset 0 0 0 1.5px var(--color-brand-500),
-    0 2px 8px rgba(19, 10, 13, 0.22);
+    0 2px 8px rgba(20, 10, 31, 0.22);
 }
 
 .labelOn {
   z-index: 1;
   background: var(--color-brand-600);
-  box-shadow: 0 2px 8px rgba(19, 10, 13, 0.3);
+  box-shadow: 0 2px 8px rgba(20, 10, 31, 0.3);
   color: var(--color-on-brand);
 }
 
 .labelOn:hover {
-  box-shadow: 0 2px 8px rgba(19, 10, 13, 0.3);
+  box-shadow: 0 2px 8px rgba(20, 10, 31, 0.3);
 }

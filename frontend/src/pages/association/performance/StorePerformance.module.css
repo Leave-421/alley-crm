@@ -115,7 +115,7 @@
 }
 
 .table tbody tr:hover > * {
-  background: rgba(138, 46, 64, 0.06);
+  background: rgba(127, 53, 104, 0.06);
 }
 
 .table tbody tr:hover > .storeCol {
@@ -149,26 +149,6 @@
 
 .card dd {
   font-variant-numeric: tabular-nums;
-}
-
-/* 비율 칸 아래 가는 막대(숫자 옆 보조). 칸 안 가장 높은 값이 막대 끝 */
-.rateBar {
-  display: block;
-  width: 100%;
-  min-width: 56px;
-  height: 4px;
-  margin-top: 5px;
-  overflow: hidden;
-  border-radius: 2px;
-  background: var(--color-gray-100);
-}
-
-.rateBar span {
-  display: block;
-  min-width: 2px;
-  height: 100%;
-  border-radius: 2px;
-  background: var(--color-brand-500);
 }
 
 /* ── 지표 순위 막대 · 폰 접는 목록(2026-12-03) ── */
@@ -226,7 +206,7 @@
 
 .metricTabOn {
   background: var(--gradient-primary);
-  box-shadow: 3px 4px 9px rgba(107, 30, 46, 0.3);
+  box-shadow: 3px 4px 9px rgba(80, 45, 110, 0.3);
   color: var(--color-on-primary);
 }
 
@@ -238,12 +218,66 @@
   list-style: none;
 }
 
+.rankCard {
+  --rank-on: var(--color-brand-500);
+  --rank-off: color-mix(in srgb, var(--color-brand-500) 42%, var(--color-surface));
+}
+
+/* 취소율은 높을수록 나쁜 지표라 다른 색 */
+.rankAlert {
+  --rank-on: #9b7bd0;
+  --rank-off: color-mix(in srgb, #9b7bd0 40%, var(--color-surface));
+}
+
+/* 막대 색 안내: 같은 색 두 단계 + 평균 점선 */
+.rankLegend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px var(--space-4);
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.rankLegend > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.rankLegend strong {
+  color: var(--color-ink-900);
+  font-variant-numeric: tabular-nums;
+}
+
+.keyOn,
+.keyOff {
+  width: 14px;
+  height: 8px;
+  border-radius: 0 3px 3px 0;
+}
+
+.keyOn {
+  background: var(--rank-on);
+}
+
+.keyOff {
+  background: var(--rank-off);
+}
+
 .rankRow {
   display: grid;
-  grid-template-columns: 22px minmax(84px, 7.5rem) minmax(0, 1fr) minmax(64px, auto);
+  grid-template-columns: 22px minmax(84px, 7.5rem) minmax(0, 1fr);
   align-items: center;
   gap: 8px;
+  height: 30px;
+  padding: 0 6px;
+  border-radius: 10px;
   font-size: var(--text-sm);
+}
+
+.rankRow:hover {
+  background: var(--color-gray-50);
 }
 
 .rankNo {
@@ -261,40 +295,101 @@
   white-space: nowrap;
 }
 
-.rankTrack {
-  display: block;
-  height: 12px;
-  overflow: hidden;
-  border-radius: 6px;
-  background: var(--color-gray-100);
+/* 막대 영역: 오른쪽은 값 라벨이 들어갈 자리. 막대는 0에서 시작해(왼쪽은 곧게) 끝만 둥글다 */
+.rankPlot {
+  position: relative;
+  height: 24px;
+  margin-right: 4.75rem;
+  border-left: 1px solid var(--color-gray-200);
 }
 
 .rankFill {
-  display: block;
-  height: 100%;
-  border-radius: 6px;
-  background: var(--color-brand-700);
+  position: absolute;
+  top: 50%;
+  left: 0;
+  height: 12px;
+  margin-top: -6px;
+  border-radius: 0 4px 4px 0;
+  background: var(--rank-on);
   transition: width var(--duration-normal) ease-out;
 }
 
-.rankFillMuted {
-  background: var(--color-pink-300);
+.rankFillLow {
+  background: var(--rank-off);
 }
 
-.rankFillAlert {
-  background: #d0708c;
+/* 세로 점선(가게 평균): 올리브색 둥근 점이 줄 사이 틈까지 이어지고, 맨 위에 평균 값 알약이 붙는다 */
+.rankAvg {
+  --avg: var(--color-ink-800);
+  position: absolute;
+  top: -3px;
+  bottom: -9px;
+  width: 2px;
+  margin-left: -1px;
+  border-radius: 1px;
+  /* 3px 선 · 3px 틈. 줄 간격(36px)이 6의 배수라 줄이 바뀌어도 박자가 끊기지 않는다 */
+  background: repeating-linear-gradient(to bottom, color-mix(in srgb, var(--avg) 62%, transparent) 0 3px, transparent 3px 6px);
+  pointer-events: none;
 }
 
-.rankFillAlert.rankFillMuted {
-  background: color-mix(in srgb, #d0708c 40%, var(--color-surface));
+.rankRow:last-child .rankAvg {
+  bottom: -3px;
+}
+
+.rankAvg b {
+  position: absolute;
+  bottom: 100%;
+  left: 0;
+  margin-bottom: 5px;
+  padding: 2px 9px;
+  border-radius: var(--radius-pill);
+  background: var(--avg);
+  box-shadow: 0 2px 6px color-mix(in srgb, var(--avg) 40%, transparent);
+  color: var(--color-on-brand);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-bold);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+/* 알약이 들어갈 자리 */
+.rankList {
+  padding-top: 20px;
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .rankValue {
+  position: absolute;
+  top: 50%;
+  left: 0;
   color: var(--color-ink-900);
   font-weight: var(--weight-bold);
   font-variant-numeric: tabular-nums;
-  text-align: right;
+  z-index: 1;
+  padding: 0 4px;
+  margin-left: -4px;
+  border-radius: 4px;
+  background: var(--color-surface);
   white-space: nowrap;
+  transform: translateY(-50%);
+  transition: left var(--duration-normal) ease-out;
+}
+
+.rankRow:hover .rankValue {
+  background: var(--color-gray-50);
+}
+
+.rankValue.hidden {
+  left: 10px;
 }
 
 /* 폰: 가게별 한 줄 요약 + 눌러서 펼치기 */
@@ -364,6 +459,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .rankFill,
+  .rankValue,
   .row summary::after {
     transition: none;
   }
@@ -402,7 +498,7 @@
 
 .table th,
 .table td {
-  padding: 13px 14px;
+  padding: 9px 14px;
 }
 
 .table thead tr:first-child th {
@@ -414,7 +510,7 @@
 }
 
 .table thead tr:first-child th:nth-child(2) {
-  background: color-mix(in srgb, #9a3a4e 10%, var(--color-surface));
+  background: color-mix(in srgb, #5a2150 10%, var(--color-surface));
 }
 
 .table thead tr:first-child th:nth-child(3) {
@@ -422,7 +518,7 @@
 }
 
 .table thead tr:first-child th:nth-child(4) {
-  background: color-mix(in srgb, #d0708c 12%, var(--color-surface));
+  background: color-mix(in srgb, #9b7bd0 12%, var(--color-surface));
 }
 
 .table thead tr:last-child th {
@@ -453,17 +549,6 @@
   font-weight: var(--weight-regular);
 }
 
-.rateBar {
-  height: 6px;
-  margin-top: 6px;
-  border-radius: 3px;
-}
-
-.rateBar span {
-  border-radius: 3px;
-  background: #9a3a4e;
-}
-
 .table tbody tr:hover > * {
-  background: color-mix(in srgb, #9a3a4e 7%, var(--color-surface));
+  background: color-mix(in srgb, #5a2150 7%, var(--color-surface));
 }

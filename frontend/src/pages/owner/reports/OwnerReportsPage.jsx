@@ -14,6 +14,7 @@ import Button from '@/components/Button/Button.jsx';
 import TextField from '@/components/TextField/TextField.jsx';
 import { formatDateTime, formatMonth, formatWon } from '@/pages/owner/settlement/settlementFormat.js';
 import styles from '@/pages/association/coupons/AssociationCoupons.module.css';
+import ArrowLink from '@/components/ArrowLink/ArrowLink.jsx';
 
 const PAGE_SIZE = 20;
 
@@ -67,6 +68,9 @@ export default function OwnerReportsPage() {
           손님이 낸 신고를 상인회가 확인해 달라고 보낸 것이에요. 답변과 근거를 남기면 상인회가 보고 인정 여부를 정하고, 인정되면 금액 정정 · 늦은 방문 처리도 상인회가 해요.
         </p>
       </header>
+      <nav className={styles.toolbar} aria-label="예약 관리 바로가기">
+        <ArrowLink to="/owner">오늘 예약 보기</ArrowLink>
+      </nav>
 
       {notice && (
         <p className={styles.notice} role="status">
@@ -100,10 +104,6 @@ export default function OwnerReportsPage() {
           더 보기
         </Button>
       )}
-
-      <nav className={styles.toolbar} aria-label="예약 관리 바로가기">
-        <Link to="/owner">오늘 예약 보기 ›</Link>
-      </nav>
     </main>
   );
 }

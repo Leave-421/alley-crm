@@ -20,13 +20,14 @@ import styles from './StoreSheet.module.css';
 const ctaDate = new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', weekday: 'short' });
 
 const SHEET_HEIGHT = 600;
-const PEEK = 374; // 접힘: 이름 · 다음 코스(칩 위 줄 글자) · 예약하기까지 보이게
+const PEEK = 336; // 접힘: 이름 · 다음 코스 타일 · 예약하기까지 보이게
 // 가게 시트 3단(FR-MAP-06): 접힘(이름 · 다음 코스 · 예약하기) · 중간(가게 정보까지) · 전체. 값은 시트 위쪽의 내려간 정도
 const SHEET_STOPS = Object.freeze({ full: 0, half: 200, peek: PEEK });
 // 손잡이를 누르면 접힘 → 중간 → 전체 → 접힘
 const NEXT_STOP = Object.freeze({ peek: 'half', half: 'full', full: 'peek' });
 const SHEET_TOGGLE_LABELS = Object.freeze({ peek: '가게 정보 펼치기', half: '가게 정보 전체 보기', full: '가게 정보 접기' });
 const RANKS = [1, 2, 3];
+const TAB_WIDTH = 236; // 접힌 탭의 최대 폭(CSS .panelTab과 맞춘다)
 
 /**
  * 가게 확대 시트(A4, #11). 확정 목업 GuestAlley*.dc.html의 아래 시트(손잡이 · 접힘/펼침 · 끌어내리면 닫힘)를
@@ -155,6 +156,7 @@ function RecommendationTarget({ card, alley, onOpenStore, className, children })
  * 넓은 화면(layout = 'panel', 발표 피드백 — 네이버 지도처럼): 아래 시트 대신 골목 장면 옆(가게 반대쪽)에 가게 정보 패널을 세워 둔다.
  * 3D 골목을 가리지 않게 접기 버튼이 있고, 접으면 가장자리에 작은 탭만 남는다. 패널은 항상 펼친 상태(3단 · 끌기 없음)라 정보를 스크롤로 본다.
  * panelSide: 패널이 서는 쪽('left' | 'right'). panelOpen · onPanelToggle: 접기 · 펼치기.
+ * tabAnchor: 접힌 탭을 붙일 자리({ x, y } 목업 px) — 고른 가게 건물의 패널 쪽 가장자리. 없으면 화면 가장자리에 둔다.
  */
 export default function StoreSheet({
   store,
@@ -170,6 +172,7 @@ export default function StoreSheet({
   layout = 'sheet',
   panelSide = 'right',
   panelOpen = true,
+  tabAnchor = null,
   onPanelToggle,
 }) {
   const panel = layout === 'panel';
@@ -179,7 +182,6 @@ export default function StoreSheet({
   // 기록 부족 가게: 첫 묶음부터 지역 인기뿐일 때. 리롤로 넘긴 묶음은 지역 인기만 나와도 기록 부족이 아니다
   const thin = recommendation?.data?.page === 0 && recItems.length > 0 && recItems.every((card) => card.badge === 'local_popular');
   const publicData = recommendation?.data?.publicData;
-  const rankClass = (card) => (card.store.alley === alley ? styles.rankSame : styles.rankOther);
   const groups = groupRecommendationCards(recItems);
   const orderedCards = groups.flatMap((group) => group.items); // 칩 · 표시 기록과 같은 화면 순서
 
@@ -236,6 +238,12 @@ export default function StoreSheet({
     onModeChange(nearest[0]);
   }
 
+  // 접힌 탭: 가게 건물 옆(패널이 설 쪽)에 붙인다. 화면 밖으로 나가지 않게 가장자리에서 탭 폭만큼은 남긴다
+  const tabStyle = tabAnchor
+    ? panelSide === 'left'
+      ? { top: tabAnchor.y, right: 'auto', left: `max(${tabAnchor.x - 14}px, ${TAB_WIDTH + 8}px)`, translate: '-100% 0' }
+      : { top: tabAnchor.y, right: 'auto', left: `min(${tabAnchor.x + 14}px, calc(100% - ${TAB_WIDTH + 8}px))` }
+    : undefined;
   const panelVisible = panel && Boolean(store) && panelOpen;
   const sheetClass = panel ? [styles.sheet, styles.panel, panelSide === 'left' ? styles.panelLeft : styles.panelRight, panelVisible ? styles.panelOn : styles.panelOff].join(' ') : styles.sheet;
   const sheetStyle = panel ? undefined : { transform: `translate(-50%, ${y}px)`, transitionDuration: dragY != null ? '0s' : '0.42s' };
@@ -244,9 +252,14 @@ export default function StoreSheet({
     <>
       {/* 패널을 접었을 때 가장자리에 남는 탭: 누르면 다시 펼친다 */}
       {panel && store && !panelOpen && (
-        <button type="button" className={`${styles.panelTab} ${panelSide === 'left' ? styles.panelTabLeft : styles.panelTabRight}`} onClick={onPanelToggle} aria-expanded="false">
-          <span aria-hidden="true">{panelSide === 'left' ? '›' : '‹'}</span>
-          {store.name} 정보
+        <button type="button" className={`${styles.panelTab} ${panelSide === 'left' ? styles.panelTabLeft : styles.panelTabRight}`} onClick={onPanelToggle} aria-expanded="false" style={tabStyle} aria-label={`${store.name} 정보 펼치기`}>
+          <span className={styles.panelTabText}>
+            <strong>{store.name}</strong>
+            <small>가게 정보 펼치기</small>
+          </span>
+          <span className={styles.panelTabIcon} aria-hidden="true">
+            {panelSide === 'left' ? '‹' : '›'}
+          </span>
         </button>
       )}
     <div className={sheetClass} role="region" aria-label="가게 정보" inert={!store || (panel && !panelOpen)} style={sheetStyle}>
@@ -259,7 +272,6 @@ export default function StoreSheet({
       >
         {panel ? (
           <div className={styles.panelBar}>
-            <span className={styles.panelKicker}>가게 정보</span>
             <button type="button" className={styles.panelClose} onClick={onPanelToggle} aria-expanded="true">
               접기 <span aria-hidden="true">{panelSide === 'left' ? '‹' : '›'}</span>
             </button>
@@ -290,11 +302,9 @@ export default function StoreSheet({
         )}
 
         <div key={`r-${store?.id}`} className={`${styles.nextRow} ui-swap`}>
-          {/* '다음 코스'를 칩 위 줄에 두어 칩 3개가 시트 폭을 나눠 쓴다(가로로 넘쳐 잘리지 않게) */}
+          {/* '다음 코스'를 타일 위 줄에 두어 타일 3개가 시트 폭을 나눠 쓴다(가로로 넘쳐 잘리지 않게) */}
           <div className={styles.nextHead}>
             <span className={styles.nextLabel}>다음 코스</span>
-            {/* 연결선(FR-MAP-07): 이 가게(기준) → 추천 가게를 점선으로 잇는다. 실제 걷는 길이 아니다 */}
-            {recItems.length > 0 && <span className={styles.nextLink} aria-hidden="true" />}
             {recommendation && recItems.length === 0 && (
               <span className={styles.cap}>{recommendation.error ? '추천을 불러오지 못했어요' : recommendation.allRejected ? '추천을 모두 숨겼어요' : '추천할 가게가 없어요'}</span>
             )}
@@ -303,19 +313,22 @@ export default function StoreSheet({
             <div className={styles.nextChips} aria-hidden="true">
               {RANKS.map((rank) => (
                 <span key={rank} className={styles.nextChip}>
-                  <span className={styles.nextDot} />
-                  <span className={styles.skeleton} style={{ width: 52 }} />
+                  <span className={styles.skeleton} style={{ width: 60 }} />
+                  <span className={styles.skeleton} style={{ width: 38, height: 8 }} />
                 </span>
               ))}
             </div>
           )}
           {recItems.length > 0 && (
             <div className={styles.nextChips}>
-              {/* 통합 순위 숫자 없이 유형 순서(방문 데이터 기반 → 지역 인기)대로. 점 색은 같은 골목 · 다른 골목 */}
+              {/* 통합 순위 숫자 없이 유형 순서(방문 데이터 기반 → 지역 인기)대로. 다른 골목 가게는 골목 이름을 함께 보인다 */}
               {orderedCards.map((card) => (
                 <RecommendationTarget key={card.store.id} card={card} alley={alley} onOpenStore={onOpenStore} className={styles.nextChip}>
-                  <span className={`${styles.nextDot} ${rankClass(card)}`} aria-hidden="true" />
                   <span className={styles.nextChipName}>{card.store.name}</span>
+                  <span className={styles.nextChipSub}>
+                    {CATEGORY_LABELS[card.store.category] ?? card.store.category}
+                    {card.store.alley !== alley && ` · ${ALLEY_LABELS[card.store.alley] ?? '다른'} 골목`}
+                  </span>
                 </RecommendationTarget>
               ))}
             </div>
@@ -381,7 +394,6 @@ export default function StoreSheet({
             {recItems.length > 0 && (
               <>
                 <div className={styles.cap}>누르면 그 가게 정면으로 바로 이동해요.</div>
-                <div className={styles.cap}>다음 코스 점선은 추천을 이은 표시예요. 실제 걷는 길은 아니에요.</div>
               </>
             )}
             {!recommendation &&
@@ -421,8 +433,7 @@ export default function StoreSheet({
               <button type="button" className={styles.recHide} onClick={() => recommendation.reject(card.store.id)} aria-label={`${card.store.name} 추천 숨기기`}>
                 숨기기
               </button>
-              <RecommendationTarget card={card} alley={alley} onOpenStore={onOpenStore} className={`${styles.recCard} ${styles.recCardTop}`}>
-                <span className={`${styles.recDot} ${rankClass(card)}`} aria-hidden="true" />
+              <RecommendationTarget card={card} alley={alley} onOpenStore={onOpenStore} className={styles.recCard}>
                 <span className={styles.recText}>
                   <span className={styles.recName}>{card.store.name}</span>
                   <span className={styles.recWhere}>
@@ -437,7 +448,7 @@ export default function StoreSheet({
                   <span className={styles.recReason}>{card.reasonText}</span>
                 </span>
               </RecommendationTarget>
-              <div className={card.couponBenefit ? styles.recNext : `${styles.recNext} ${styles.recFooterLast}`}>
+              <div className={styles.recNext}>
                 {baseReservation ? (
                   <Link {...nextCourseLink(baseReservation, { ...card, proposalId: proposalIdFor(card) })} className={styles.recNextButton}>
                     다음 코스로 예약하기
@@ -449,7 +460,7 @@ export default function StoreSheet({
                 )}
               </div>
               {card.couponBenefit && (
-                <Link to={couponLink(card, alley, store.id)} className={`${styles.recCoupon} ${styles.recFooterLast}`}>
+                <Link to={couponLink(card, alley, store.id)} className={styles.recCoupon}>
                   <span>{card.store.name} 예약 혜택 · 쿠폰 보기</span>
                   <span aria-hidden="true">›</span>
                 </Link>

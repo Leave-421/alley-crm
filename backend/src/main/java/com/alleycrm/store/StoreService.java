@@ -4,10 +4,20 @@ import com.alleycrm.account.AccountPrincipal;
 import com.alleycrm.account.AccountRole;
 import com.alleycrm.common.error.ApiException;
 import com.alleycrm.common.error.ErrorCode;
+import com.alleycrm.common.time.ServiceTime;
 import java.math.BigDecimal;
+import java.sql.Date;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -87,15 +97,92 @@ public class StoreService {
 
     /**
      * 사장님: 영업 상태 · 예약 받기를 바꾼다(FR-STO-02 #1 · #2). 추천 후보 · 예약 신청 · 쿠폰 발급은 이 칸을 읽어 바로 반영한다.
-     * 영업 상태가 실제로 바뀌면 바뀐 시각을 남기고(쿠폰 30일 제한 해제 기준) 같은 트랜잭션에서 이벤트를 내보낸다.
+     * 영업 상태가 실제로 바뀌면 바뀐 시각을 남기고(휴업 중 자동 취소 판단) 같은 트랜잭션에서 이벤트를 내보낸다.
+     * 운영 중단이면 쿠폰 쪽이 미사용 가게 쿠폰을 적용 취소한다(휴업은 쿠폰을 그대로 둔다, E28 #492).
      */
     @Transactional
     public Store changeStatus(AccountPrincipal me, String businessStatus, boolean reservationEnabled) {
-        Store store = approvedOwnStore(me);
-        if (store.changeStatus(businessStatus, reservationEnabled, Instant.now(clock))) {
+        Store store = lockedApprovedOwnStore(me);
+        Instant now = Instant.now(clock);
+        if (store.changeStatus(businessStatus, reservationEnabled, now)) {
+            recordStatusChange(store.getId(), businessStatus, now);
             events.publishEvent(new StoreBusinessStatusChangedEvent(store.getId(), businessStatus));
         }
         return store;
+    }
+
+    /**
+     * 영업 상태가 실제로 바뀐 뒤 비영업 구간 이력과 휴업 일정을 맞춘다(C26, 가게 행 잠금 안에서).
+     * 시작 전 구간은 지우고, 진행 중 구간은 지금 닫고, 휴업 · 운영 중단이면 지금부터 새 구간을 연다(구간 사이 공백 없음).
+     * 휴업이면 오늘 시작 · 무기한 일정, 그 밖에는 일정을 비운다. 버전을 올려 이전 휴업 확인(미리보기)을 무효로 만든다.
+     */
+    private void recordStatusChange(long storeId, String businessStatus, Instant now) {
+        jdbc.update("DELETE FROM store_closure_period WHERE store_id = ? AND start_at > ?", storeId, ServiceTime.utc(now));
+        jdbc.update("UPDATE store_closure_period SET end_at = ? WHERE store_id = ? AND end_at IS NULL",
+                ServiceTime.utc(now), storeId);
+        if (!StoreClosureState.OPEN.equals(businessStatus)) {
+            jdbc.update("INSERT INTO store_closure_period (store_id, type, start_at) VALUES (?, ?, ?)",
+                    storeId, businessStatus, ServiceTime.utc(now));
+        }
+        LocalDate start = StoreClosureState.PAUSED.equals(businessStatus) ? today(now) : null;
+        jdbc.update("""
+                UPDATE store SET closure_start_date = ?, closure_expected_end_date = NULL, closure_notice = NULL,
+                                 closure_version = closure_version + 1
+                WHERE id = ?
+                """, start == null ? null : Date.valueOf(start), storeId);
+    }
+
+    /**
+     * 지금(서버 Clock, KST 날짜) 실제 영업 상태 {@code open} · {@code paused} · {@code closed}(C26). 없는 가게는 404 not_found.
+     * 가입 상태는 보지 않는다(참여 가게 거르기는 호출 쪽). 잠그지 않는 일반 조회다.
+     */
+    @Transactional(readOnly = true)
+    public String effectiveStatus(long storeId) {
+        String status = effectiveStatuses(List.of(storeId)).get(storeId);
+        if (status == null) {
+            throw new ApiException(ErrorCode.NOT_FOUND);
+        }
+        return status;
+    }
+
+    /** {@link #effectiveStatus}를 여러 가게에 SQL 한 번으로. 빈 목록이면 SQL 없이 빈 Map, 같은 ID는 한 번, 없는 ID는 Map에 넣지 않는다 */
+    @Transactional(readOnly = true)
+    public Map<Long, String> effectiveStatuses(Collection<Long> storeIds) {
+        LocalDate today = today(Instant.now(clock));
+        return closureStates(storeIds).entrySet().stream()
+                .collect(Collectors.toMap(Map.Entry::getKey, e -> e.getValue().status(today)));
+    }
+
+    /**
+     * 그 날짜(KST)가 휴업 · 운영 중단으로 막힌 날인지(C26, 예약 목적 추천 · 날짜 접수 판단용). SQL 한 번.
+     * 빈 목록 · 같은 ID · 없는 ID 규칙은 {@link #effectiveStatuses}와 같다. 영업시간 · 휴무 요일 · 예약 받기 · 예약 가능 기간은 보지 않는다.
+     */
+    @Transactional(readOnly = true)
+    public Map<Long, Boolean> closedOn(Collection<Long> storeIds, LocalDate date) {
+        LocalDate today = today(Instant.now(clock));
+        return closureStates(storeIds).entrySet().stream()
+                .collect(Collectors.toMap(Map.Entry::getKey, e -> e.getValue().closedOn(date, today)));
+    }
+
+    private Map<Long, StoreClosureState> closureStates(Collection<Long> storeIds) {
+        Set<Long> ids = new LinkedHashSet<>(storeIds);
+        if (ids.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        String marks = String.join(",", Collections.nCopies(ids.size(), "?"));
+        Map<Long, StoreClosureState> out = new HashMap<>();
+        jdbc.query("SELECT id, business_status, closure_start_date, closure_expected_end_date FROM store WHERE id IN (" + marks + ")",
+                rs -> {
+                    Date start = rs.getDate("closure_start_date");
+                    Date end = rs.getDate("closure_expected_end_date");
+                    out.put(rs.getLong("id"), new StoreClosureState(rs.getString("business_status"),
+                            start == null ? null : start.toLocalDate(), end == null ? null : end.toLocalDate()));
+                }, ids.toArray());
+        return out;
+    }
+
+    private static LocalDate today(Instant now) {
+        return LocalDate.ofInstant(now, ServiceTime.ZONE);
     }
 
     /** 사장님: 영업시간 · 휴무일을 바꾼다(FR-STO-02 #4). 이미 받은 예약은 그대로 둔다. */
@@ -109,6 +196,22 @@ public class StoreService {
 
     private Store approvedOwnStore(AccountPrincipal me) {
         return stores.findById(requireApprovedOwnStore(me)).orElseThrow();
+    }
+
+    /**
+     * 가게 행을 먼저 잠그고(FOR UPDATE) 그 값으로 승인 여부를 본다. 영업 상태 · 휴업 쓰기는 이 잠금으로 한 줄로 선다(12-04 계약 9장).
+     * 잠그는 읽기가 첫 조회라 TiDB에서도 잠금 뒤 최신 값을 본다.
+     */
+    private Store lockedApprovedOwnStore(AccountPrincipal me) {
+        me.requireRole(AccountRole.OWNER);
+        if (me.storeId() == null) {
+            throw new ApiException(ErrorCode.FORBIDDEN_ROLE);
+        }
+        Store store = stores.findForUpdate(me.storeId()).orElseThrow(() -> new ApiException(ErrorCode.FORBIDDEN_ROLE));
+        if (!StoreJoinStatus.isParticipating(store.getJoinStatus())) {
+            throw new ApiException(ErrorCode.FORBIDDEN_ROLE);
+        }
+        return store;
     }
 
     /** 경로의 가게 ID가 내 가게가 아니면 존재를 숨기고 404 not_found(IDOR), 그다음 승인 확인. */

@@ -58,13 +58,16 @@ public class CouponStatusService {
     }
 
     /**
-     * 대상 가게가 운영 중단(휴업 · 중단) · 탈퇴하면 그 가게의 '다운로드됨' · '예약에 적용됨' 쿠폰을 '적용 취소'로(FR-CPN-07 #4).
+     * 대상 가게가 운영 중단(closed) · 최종 탈퇴하면 그 가게 쿠폰 중 앞으로 쓸 수 없는 미사용 쿠폰, 곧 예약에 이어지지 않은
+     * '다운로드됨'이고 아직 기한 안인 것만 '적용 취소'로(FR-CPN-07 #4, 05-policy 「가게 상태와 쿠폰」, E28 #492).
+     * '예약에 적용됨'(방문 전 확정 · 방문 처리 뒤 사용 확인 전)과 '사용 완료'는 그대로 둔다. 방문 할인 · 수수료 · 정정이 그 할인을
+     * 계속 읽고(F11), 방문 전 예약이 나중에 취소되면 기존 취소 규칙을 따른다. 휴업은 부르지 않는다.
+     * 여기서 적용 취소된 쿠폰(적용 취소 · 예약 연결 없음)만 30일 발급 제한에서 빠진다({@code CouponLimitRepository}).
      * 영업 상태 · 탈퇴를 바꾸는 곳(C)이 같은 트랜잭션에서 부른다. 바꾼 수를 돌려준다.
      */
     @Transactional
     public int cancelUnusedForStore(long storeId) {
-        return coupons.cancelForStore(storeId, List.of(CouponStatus.DOWNLOADED, CouponStatus.APPLIED),
-                CouponStatus.APPLY_CANCELED);
+        return coupons.cancelUnreservedForStore(storeId, CouponStatus.DOWNLOADED, CouponStatus.APPLY_CANCELED, now());
     }
 
     /** 자동 취소된 예약을 늦게 방문 처리하면(11-25 (5)) 적용 취소된 쿠폰을 '예약에 적용됨'으로 되돌린다. 사용 확인은 따로다. */

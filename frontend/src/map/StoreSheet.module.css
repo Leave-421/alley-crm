@@ -1,5 +1,4 @@
-/* 확정 목업 GuestAlley*.dc.html의 '가게 정보' 시트 값 그대로(목업 좌표계) */
-/* 목업 폭(390) 그대로. 넓은 화면에서는 아래 가운데 */
+/* 가게 정보 시트(폰) · 패널(넓은 화면). 목업 폭(390) 그대로, 넓은 화면에서는 아래 가운데 */
 .sheet {
   word-break: keep-all; /* 한글 단어 중간에서 줄이 끊기지 않게(가독성) */
   overflow-wrap: break-word;
@@ -13,15 +12,16 @@
   height: 600px;
   border-radius: 28px 28px 0 0;
   background: #fff;
-  box-shadow: 0 -10px 34px rgba(63, 36, 42, 0.2);
+  box-shadow: 0 -10px 34px rgba(47, 18, 64, 0.2);
   transition-property: transform;
   transition-timing-function: cubic-bezier(0.32, 0.72, 0, 1);
   will-change: transform;
 }
 
 .grip {
+  position: relative;
   flex: none;
-  padding: 8px 16px 12px;
+  padding: 8px 16px 14px;
   touch-action: none;
   cursor: grab;
 }
@@ -43,16 +43,17 @@
   height: 5px;
   margin: 0 auto;
   border-radius: 3px;
-  background: #d9c6d0;
+  background: #d6cce6;
 }
 
+/* ── 머리: 가게 이름 · 종류 · 예약 혜택 ── */
 .name {
   overflow: hidden;
   color: var(--color-ink-900);
-  font-size: 20px;
-  line-height: 27px;
+  font-size: 21px;
+  line-height: 28px;
   font-weight: 800;
-  letter-spacing: -0.3px;
+  letter-spacing: -0.4px;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
@@ -61,31 +62,37 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px 8px;
-  margin-top: 2px;
+  gap: 6px 8px;
+  margin-top: 3px;
   color: var(--color-ink-500);
   font-size: 13px;
-  line-height: 18px;
+  line-height: 20px;
   font-weight: 600;
 }
 
 /* 가게 시트의 '예약 혜택' 쿠폰 진입(추천 카드의 쿠폰 줄과 같은 색) */
 .couponChip {
-  padding: 0 8px;
+  padding: 0 10px;
   border-radius: 999px;
-  background: #fbe2e5;
-  color: #7a3a58;
+  background: #ebe0f4;
+  color: #5a2d78;
   font-size: 12px;
-  line-height: 20px;
+  line-height: 22px;
   font-weight: 800;
   text-decoration: none;
   white-space: nowrap;
+  transition: background var(--duration-fast, 120ms) ease-out;
 }
 
+.couponChip:hover {
+  background: #e0d0ee;
+}
+
+/* ── 다음 코스: 이 가게 다음에 많이 찾은 곳 3곳을 한 줄 타일로 ── */
 .nextRow {
   display: grid;
-  gap: 6px;
-  margin-top: 10px;
+  gap: 8px;
+  margin-top: 14px;
 }
 
 .nextHead {
@@ -98,82 +105,124 @@
 .nextLabel {
   flex: none;
   color: var(--color-ink-800);
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 800;
 }
 
-/* 칩 3개가 시트 폭을 똑같이 나눠 쓴다. 긴 이름은 잘리지 않고 말줄임 */
+/* 타일 3개가 시트 폭을 똑같이 나눠 쓴다. 긴 이름은 두 줄까지, 그 뒤는 말줄임 */
 .nextChips {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 6px;
+  gap: 8px;
 }
 
 .nextChip {
-  display: inline-flex;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  box-sizing: border-box;
   min-width: 0;
-  align-items: center;
-  gap: 6px;
-  height: 36px;
-  padding: 0 10px 0 9px;
-  border: 1.5px solid #e3d3dc;
-  border-radius: 999px;
-  background: #fff;
-  color: #130a0d;
+  min-height: 54px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 16px;
+  background: linear-gradient(180deg, #ffffff 0%, #f3ecfb 100%);
+  box-shadow:
+    inset 0 1.5px 0 #ffffff,
+    inset 0 -3px 0 rgba(127, 53, 104, 0.1),
+    0 0 0 1px rgba(127, 53, 104, 0.1),
+    3px 5px 10px rgba(85, 60, 120, 0.24);
+  color: var(--color-ink-900);
   font: inherit;
-  font-size: 12.5px;
-  font-weight: 800;
-  white-space: nowrap;
+  text-align: left;
   text-decoration: none;
   cursor: pointer;
+  transition:
+    background var(--duration-fast, 120ms) ease-out,
+    box-shadow var(--duration-fast, 120ms) ease-out,
+    transform var(--duration-fast, 120ms) ease-out;
 }
 
-/* 통합 순위 숫자 대신 점(11-29 정책 2). 색은 같은 골목 · 다른 골목(목업의 순위 원 색 그대로) */
-.nextDot,
-.recDot {
-  flex: none;
-  border-radius: 50%;
-  background: var(--color-ink-600);
+.nextChip:hover {
+  background: linear-gradient(180deg, #ffffff 0%, #ede2f8 100%);
+  box-shadow:
+    inset 0 1.5px 0 #ffffff,
+    inset 0 -3px 0 rgba(127, 53, 104, 0.14),
+    0 0 0 1px rgba(127, 53, 104, 0.18),
+    4px 8px 14px rgba(85, 60, 120, 0.3);
+  transform: translateY(-2px);
 }
 
-.nextDot {
-  width: 8px;
-  height: 8px;
-  margin-left: 4px;
+/* 누르면 눌린 모양: 그림자가 안쪽으로 들어가고 살짝 내려앉는다 */
+.nextChip:active {
+  background: #efe5f8;
+  box-shadow:
+    inset 2px 3px 7px rgba(85, 60, 120, 0.28),
+    0 0 0 1px rgba(127, 53, 104, 0.16);
+  transform: translateY(1px);
+}
+
+.nextChip:focus-visible {
+  outline: 2px solid var(--color-brand-500);
+  outline-offset: 2px;
+}
+
+.nextChipName {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: 13px;
+  line-height: 17px;
+  font-weight: 800;
+  letter-spacing: -0.2px;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.nextChipSub {
+  overflow: hidden;
+  color: var(--color-ink-500);
+  font-size: 11px;
+  line-height: 15px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .skeleton {
   display: block;
   height: 10px;
   border-radius: 5px;
-  background: #efe6ea;
+  background: #ece6f4;
 }
 
 .ctaRow {
   display: flex;
   gap: 8px;
-  margin-top: 12px;
+  margin-top: 14px;
 }
 
 .cta {
   flex: 1;
-  min-height: 48px;
+  min-height: 50px;
   text-decoration: none;
 }
 
+/* ── 몸: 사진 · 가게 정보 · 예약 시간 · 추천 ── */
 .body {
   flex: 1;
   min-height: 0;
-  padding: 0 16px 24px;
+  padding: 0 16px 28px;
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: none;
 }
 
+/* 머리와 몸 사이: 굵은 띠 대신 얇은 선 한 줄 */
 .divider {
-  height: 8px;
-  margin: 4px -16px 14px;
-  background: #f6f0f3;
+  height: 1px;
+  margin: 2px -16px 16px;
+  background: #ece6f4;
 }
 
 .photo {
@@ -181,10 +230,10 @@
   display: block;
   width: 100%;
   height: 150px;
-  margin: 0 0 12px;
+  margin: 0 0 4px;
   overflow: hidden;
   border-radius: 18px;
-  background: #e1d4db;
+  background: #ddd3ec;
 }
 
 .photoInner {
@@ -193,23 +242,27 @@
 }
 
 .sectionTitle {
-  margin: 18px 0 8px;
+  margin: 22px 0 10px;
   color: var(--color-ink-900);
   font-size: 15px;
   line-height: 21px;
   font-weight: 800;
 }
 
+/* 가게 정보: 연한 바탕 한 장에 줄 단위로 */
 .info {
   margin: 0;
+  padding: 2px 14px;
+  border-radius: 16px;
+  background: #f8f5fc;
 }
 
 .infoRow {
   display: flex;
   justify-content: space-between;
-  gap: 12px;
-  padding: 9px 0;
-  border-bottom: 1px solid #f1e8ec;
+  gap: 16px;
+  padding: 11px 0;
+  border-bottom: 1px solid #ece6f4;
   font-size: 13.5px;
   line-height: 19px;
 }
@@ -219,12 +272,14 @@
 }
 
 .infoRow dt {
+  flex: none;
   color: var(--color-ink-500);
   font-weight: 600;
 }
 
 .infoRow dd {
   margin: 0;
+  color: var(--color-ink-900);
   text-align: right;
   font-weight: 700;
 }
@@ -233,41 +288,75 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* ── 다음에 많이 찾은 곳 ── */
+.recHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 26px;
+}
+
 .recTitle {
-  margin: 18px 0 0;
-  font-size: 17px;
-  line-height: 24px;
+  margin: 0;
+  color: var(--color-ink-900);
+  font-size: 15px;
+  line-height: 21px;
   font-weight: 800;
 }
 
 .cap {
-  margin-top: 2px;
+  margin-top: 4px;
   color: var(--color-ink-500);
-  font-size: 13px;
+  font-size: 12.5px;
   line-height: 18px;
 }
 
-.recCard {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  box-sizing: border-box;
-  width: 100%;
-  margin-top: 10px;
-  padding: 12px;
-  border: 1.5px solid #e3d3dc;
-  border-radius: 20px;
-  background: #fff;
-  color: #130a0d;
+.recReroll,
+.recHide {
+  flex: none;
+  min-height: 32px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px #ded2ee;
+  color: var(--color-ink-800);
   font: inherit;
-  text-align: left;
-  text-decoration: none;
+  font-size: 12px;
+  font-weight: 700;
   cursor: pointer;
+  transition: background var(--duration-fast, 120ms) ease-out;
 }
 
-.recItem {
-  position: relative;
+.recReroll:hover,
+.recHide:hover {
+  background: #f4effa;
+}
+
+.recReroll:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.lockNote {
   margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: #f4effa;
+  color: var(--color-ink-500);
+  font-size: 12.5px;
+  line-height: 19px;
+  font-weight: 600;
+}
+
+/* 유형별 그룹 제목: '방문 데이터 기반 N곳' · '지역 인기 가게 N곳' */
+.recGroupTitle {
+  margin: 18px 0 8px;
+  color: var(--color-ink-500);
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 800;
 }
 
 /* 리롤 · 다른 가게를 열어 새 묶음이 오면 짧게 페이드업(바뀐 것을 알게). 자주 누르는 동작이라 160ms */
@@ -282,164 +371,70 @@
   }
 }
 
-/* 추천 제목 줄: 제목 + 리롤 */
-.recHead {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 8px;
+/* 카드 한 장: 가게 소개(누르면 이동) · 다음 코스 버튼 · 쿠폰 줄이 한 테두리 안에 */
+.recItem {
+  position: relative;
+  margin-top: 10px;
+  overflow: hidden;
+  border-radius: 20px;
+  background: #fff;
+  box-shadow: inset 0 0 0 1.5px #e6dcf4;
 }
 
-.recReroll,
-.recHide {
-  flex: none;
-  min-height: 32px;
-  padding: 0 12px;
+.recCard {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 14px 14px 12px;
   border: 0;
-  border-radius: 999px;
-  background: #fbf7f9;
-  box-shadow: inset 0 0 0 1px #d3c1cb;
-  color: #3f242a;
+  background: transparent;
+  color: var(--color-ink-900);
   font: inherit;
-  font-size: 12px;
-  font-weight: 700;
+  text-align: left;
+  text-decoration: none;
   cursor: pointer;
+  transition: background var(--duration-fast, 120ms) ease-out;
 }
 
-.recReroll:disabled {
-  opacity: 0.6;
-  cursor: default;
+.recCard:hover {
+  background: #fbf9fd;
 }
 
-/* 거절: 카드 오른쪽 위, 카드 이름이 밑으로 들어가지 않게 글 영역을 비운다 */
+.recCard:focus-visible {
+  outline: 2px solid var(--color-brand-500);
+  outline-offset: -2px;
+}
+
+/* 숨기기: 카드 오른쪽 위, 이름이 밑으로 들어가지 않게 글 영역을 비운다 */
 .recHide {
   position: absolute;
   z-index: 1;
   top: 10px;
-  right: 12px;
+  right: 10px;
   min-height: 28px;
   padding: 0 10px;
-}
-
-.recItem .recText {
-  padding-right: 64px;
-}
-
-.recItem > .recCard {
-  margin-top: 0;
-}
-
-/* 카드 밑에 '다음 코스로 예약하기' · 쿠폰 줄이 붙는다 */
-.recCardTop {
-  border-bottom-width: 0;
-  border-radius: 20px 20px 0 0;
-}
-
-.recNext {
-  padding: 0 12px 12px;
-  border: 1.5px solid #e3d3dc;
-  border-top: 0;
-  border-bottom-width: 0;
-  background: #fff;
-}
-
-.recNextButton {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  box-sizing: border-box;
-  width: 100%;
-  min-height: 40px;
-  border: 0;
-  border-radius: 14px;
-  background: #523344;
-  color: #fff;
-  font: inherit;
-  font-size: 13px;
-  font-weight: 800;
-  text-decoration: none;
-  cursor: pointer;
-}
-
-.recNextButton:disabled {
-  background: #f4eef1;
-  color: #a8949f;
-  cursor: not-allowed;
-}
-
-/* '예약 혜택' 카드 밑에 붙는 쿠폰 상세 진입 줄 */
-.recCoupon {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  min-height: 40px;
-  padding: 0 14px;
-  border: 1.5px solid #e3d3dc;
-  background: #fbe2e5;
-  color: #7a3a58;
-  font-size: 12.5px;
-  font-weight: 800;
-  text-decoration: none;
-}
-
-.recFooterLast {
-  border-bottom-width: 1.5px;
-  border-radius: 0 0 20px 20px;
-}
-
-.lockNote {
-  margin-top: 8px;
-  padding: 10px 12px;
-  border-radius: 14px;
-  background: #f4eef1;
-  color: #574050;
-  font-size: 12.5px;
-  line-height: 19px;
-  font-weight: 600;
-}
-
-.recDot {
-  align-self: flex-start;
-  width: 10px;
-  height: 10px;
-  margin-top: 6px;
-}
-
-/* 유형별 그룹 제목: '방문 데이터 기반 N곳' · '지역 인기 가게 N곳' */
-.recGroupTitle {
-  margin: 14px 0 -2px;
-  color: #574050;
-  font-size: 13px;
-  line-height: 18px;
-  font-weight: 800;
-}
-
-/* 목업: 같은 골목은 진한 색, 다른 골목(이동)은 분홍빛 */
-.rankSame {
-  background: #523344;
-}
-
-.rankOther {
-  background: #9c4a6b;
+  box-shadow: none;
+  color: var(--color-ink-500);
 }
 
 .recText {
   display: flex;
-  flex: 1;
   flex-direction: column;
   gap: 6px;
   min-width: 0;
+  padding-right: 58px;
 }
 
 .recName {
-  font-size: 15.5px;
-  line-height: 21px;
+  font-size: 16px;
+  line-height: 22px;
   font-weight: 800;
+  letter-spacing: -0.2px;
 }
 
 .recWhere {
-  margin-top: -6px;
-  color: #574050;
+  margin-top: -4px;
+  color: var(--color-ink-500);
   font-size: 13px;
   line-height: 18px;
   font-weight: 600;
@@ -452,56 +447,100 @@
 }
 
 .recBadge {
-  padding: 2px 8px;
+  padding: 2px 9px;
   border-radius: 999px;
   background: #f1e5eb;
-  color: #523344;
+  color: #7f3568;
   font-size: 11.5px;
   line-height: 17px;
   font-weight: 800;
 }
 
 .recBadgeLocal {
-  background: #f3edf1;
-  color: #8a6a7c;
+  background: #f1edf7;
+  color: #5c4a7a;
 }
 
 .recBadgeBenefit {
-  background: #fbe2e5;
-  color: #7a3a58;
+  background: #ebe0f4;
+  color: #5a2d78;
 }
 
 .recReason {
-  color: #574050;
+  color: var(--color-ink-800);
   font-size: 13px;
   line-height: 19px;
 }
 
-.recNotice {
-  margin: 10px 0 0;
-  color: var(--color-ink-500);
-  font-size: 12.5px;
-  line-height: 18px;
-}
-
-/* 연결선(FR-MAP-07): '다음 코스'(이 가게)에서 추천 칩으로 이어지는 점선 */
-.nextLink {
-  flex: none;
-  width: 18px;
-  border-top: 2px dashed #b69eab;
-}
-
 /* 도보 정보(FR-MAP-08): 경로 결과가 없으면 확인되지 않음 */
 .recWalk {
-  color: var(--color-text-muted, #8a6a7c);
+  color: #7a6a8e;
   font-size: 12px;
-  font-weight: 600;
+  line-height: 17px;
+  font-weight: 500;
 }
 
-.nextChipName {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.recNext {
+  padding: 10px 14px 14px;
+  border-top: 1px solid #f0eaf6;
+}
+
+.recNextButton {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 42px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--color-brand-500);
+  color: #fff;
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 800;
+  text-decoration: none;
+  cursor: pointer;
+  transition: filter var(--duration-fast, 120ms) ease-out;
+}
+
+.recNextButton:hover {
+  filter: brightness(1.08);
+}
+
+.recNextButton:disabled {
+  background: #f4effa;
+  color: #8c7aa3;
+  filter: none;
+  cursor: not-allowed;
+}
+
+/* '예약 혜택' 카드 밑에 붙는 쿠폰 상세 진입 줄 */
+.recCoupon {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 42px;
+  padding: 0 14px;
+  background: #ebe0f4;
+  color: #5a2d78;
+  font-size: 12.5px;
+  font-weight: 800;
+  text-decoration: none;
+  transition: background var(--duration-fast, 120ms) ease-out;
+}
+
+.recCoupon:hover {
+  background: #e0d0ee;
+}
+
+.recNotice {
+  margin: 16px 0 0;
+  padding-top: 12px;
+  border-top: 1px solid #ece6f4;
+  color: var(--color-ink-500);
+  font-size: 12px;
+  line-height: 18px;
 }
 
 /*
@@ -516,8 +555,8 @@
   height: auto;
   border-radius: 22px;
   box-shadow:
-    0 12px 40px rgba(63, 36, 42, 0.28),
-    0 0 0 1px rgba(63, 36, 42, 0.08);
+    0 12px 40px rgba(47, 18, 64, 0.28),
+    0 0 0 1px rgba(47, 18, 64, 0.08);
   transition-property: transform, opacity;
   transition-duration: 0.32s;
   will-change: transform;
@@ -550,71 +589,149 @@
   transform: translateX(calc(-100% - 24px));
 }
 
-.panelBar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  min-height: 28px;
-  margin-bottom: 4px;
+/* 패널 안에서는 시트처럼 접히지 않으니 손잡이 칸의 끌기 모양을 없앤다. 접기 버튼은 이름 줄 오른쪽 위에 얹는다 */
+.panel .grip {
+  padding-top: 18px;
+  cursor: default;
+  touch-action: auto;
 }
 
-.panelKicker {
-  color: var(--color-ink-500);
-  font-size: 12px;
-  font-weight: 700;
+.panel .name {
+  padding-right: 76px;
+}
+
+.panelBar {
+  position: absolute;
+  top: 16px;
+  right: 14px;
+  z-index: 1;
 }
 
 .panelClose {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  min-height: 28px;
-  padding: 0 10px;
-  border: 1px solid #d9c6d0;
+  min-height: 30px;
+  padding: 0 11px;
+  border: 0;
   border-radius: 999px;
-  background: #fff;
+  background: #f4effa;
   color: var(--color-ink-800);
   font: inherit;
   font-size: 12.5px;
   font-weight: 800;
   cursor: pointer;
+  transition: background var(--duration-fast, 120ms) ease-out;
 }
 
 .panelClose:hover {
-  background: #f6f0f3;
+  background: #ebe0f4;
 }
 
-/* 패널 안에서는 시트처럼 접히지 않으니 손잡이 칸의 끌기 모양을 없앤다 */
-.panel .grip {
-  cursor: default;
-  touch-action: auto;
-}
-
+/*
+ * 접힌 패널: 패널이 서 있던 자리(머리말 아래 모서리)에 머리 부분만 작은 카드로 남는다. 누르면 다시 펼친다.
+ * 왼쪽 패널은 '골목 둘러보기'(top 100 · 높이 44) 아래로 내려 겹치지 않게 한다.
+ */
 .panelTab {
   position: absolute;
-  top: 156px; /* '골목 둘러보기'(top 100 · 높이 44) 아래 — 왼쪽에 접어도 겹치지 않게 */
+  top: 68px;
   z-index: 11;
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  gap: 6px;
-  min-height: 40px;
-  padding: 0 14px;
+  gap: 14px;
+  width: 236px;
+  box-sizing: border-box;
+  padding: 10px 10px 10px 16px;
   border: 0;
+  border-radius: 18px;
   background: #fff;
-  box-shadow: 0 6px 20px rgba(63, 36, 42, 0.25);
+  box-shadow:
+    0 12px 40px rgba(47, 18, 64, 0.28),
+    0 0 0 1px rgba(47, 18, 64, 0.08);
   color: var(--color-ink-900);
   font: inherit;
-  font-size: 13px;
-  font-weight: 800;
+  text-align: left;
   cursor: pointer;
+  transition:
+    transform var(--duration-fast, 120ms) ease-out,
+    box-shadow var(--duration-fast, 120ms) ease-out;
+}
+
+.panelTab:hover {
+  transform: translateY(-1px);
+}
+
+.panelTab:focus-visible {
+  outline: 2px solid var(--color-brand-500);
+  outline-offset: 3px;
 }
 
 .panelTabRight {
-  right: 0;
-  border-radius: 999px 0 0 999px;
+  right: 12px;
 }
 
 .panelTabLeft {
-  left: 0;
-  border-radius: 0 999px 999px 0;
+  top: 156px;
+  left: 12px;
+  flex-direction: row-reverse;
+  padding: 10px 16px 10px 10px;
+}
+
+.panelTabText {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  gap: 1px;
+}
+
+.panelTabText strong {
+  overflow: hidden;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 800;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.panelTabText small {
+  color: var(--color-ink-500);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+}
+
+.panelTabIcon {
+  display: grid;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--color-brand-500);
+  color: #fff;
+  font-size: 22px;
+  line-height: 1;
+  padding-bottom: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nextChip,
+  .panelTab,
+  .recNextButton,
+  .recCard {
+    transition: none;
+  }
+
+  .nextChip:hover,
+  .nextChip:active {
+    transform: none;
+  }
+
+  .panelTab:hover {
+    transform: none;
+  }
+
+  .recBatch {
+    animation: none;
+  }
 }

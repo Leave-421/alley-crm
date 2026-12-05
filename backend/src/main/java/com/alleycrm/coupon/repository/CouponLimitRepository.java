@@ -14,13 +14,13 @@ import org.springframework.stereotype.Repository;
 /**
  * 쿠폰 발급 제한 판단에 쓰는 읽기(CONTRACTS_API 3.4). 시각은 UTC 값이다.
  *
- * <p>가게 표(C 영역)는 읽기만 한다: 손님에게 보이는지 · 탈퇴 신청 중인지 · 영업 중인지 · 영업 상태가 바뀐 시각(휴업 뒤 제한 해제).
+ * <p>가게 표(C 영역)는 읽기만 한다: 손님에게 보이는지 · 탈퇴 신청 중인지 · 영업 중인지.
  */
 @Repository
 public class CouponLimitRepository {
 
     /** 발급 제한 판단에 필요한 가게 값. */
-    public record TargetStore(long id, String joinStatus, String businessStatus, Instant businessStatusChangedAt) {
+    public record TargetStore(long id, String joinStatus, String businessStatus) {
 
         public boolean isOpen() {
             return "open".equals(businessStatus);
@@ -40,10 +40,18 @@ public class CouponLimitRepository {
     public record PastDownload(Instant downloadedAt, CouponStatus status) {
     }
 
+    /**
+     * 30일 발급 제한에 세는 쿠폰 조건(FR-CPN-04, 05-policy 「발급 제한」). 가게 운영 중단 · 최종 탈퇴로 실제 적용 취소된 쿠폰만 뺀다.
+     * 그 쿠폰은 '적용 취소'이면서 예약 연결이 없는 유일한 경우다: 예약 취소의 적용 취소는 연결을 남기고(늦은 방문 처리),
+     * 운영 중단 · 탈퇴는 예약에 이어지지 않은 '다운로드됨'만 바꾼다({@code CouponStatusService#cancelUnusedForStore}).
+     * 휴업 · 영업 재개 · 기간 · 공지 수정은 제한을 풀지 않는다.
+     */
+    static final String COUNTED_FOR_LIMIT = "NOT (status = 'apply_canceled' AND reservation_id IS NULL)";
+
     private static final String PAST_DOWNLOADS = """
             SELECT downloaded_at, status FROM coupon
-            WHERE customer_id = ? AND coupon_policy_id = ? AND (? IS NULL OR downloaded_at >= ?)
-            """;
+            WHERE customer_id = ? AND coupon_policy_id = ? AND %s
+            """.formatted(COUNTED_FOR_LIMIT);
 
     private static final RowMapper<PastDownload> PAST_DOWNLOAD = (rs, n) -> new PastDownload(
             utc(rs.getObject("downloaded_at", LocalDateTime.class)),
@@ -51,13 +59,12 @@ public class CouponLimitRepository {
                     .orElseThrow(() -> new IllegalStateException("알 수 없는 coupon.status")));
 
     private static final String VISIBLE_STORE = """
-            SELECT id, join_status, business_status, business_status_changed_at FROM store
+            SELECT id, join_status, business_status FROM store
             WHERE id = ? AND join_status IN ('approved', 'withdraw_requested')
             """;
 
     private static final RowMapper<TargetStore> TARGET_STORE = (rs, n) -> new TargetStore(rs.getLong("id"),
-            rs.getString("join_status"), rs.getString("business_status"),
-            utc(rs.getObject("business_status_changed_at", LocalDateTime.class)));
+            rs.getString("join_status"), rs.getString("business_status"));
 
     private final JdbcTemplate jdbc;
 
@@ -84,29 +91,24 @@ public class CouponLimitRepository {
     }
 
     /**
-     * 같은 회원 · 같은 행사에서 받은 쿠폰. {@code since}(영업 상태가 바뀐 시각, 없으면 null) 전에 받은 것은 뺀다.
-     * 쿠폰 상세 표시용(잠그지 않음).
+     * 같은 회원 · 같은 행사에서 받은 쿠폰(FR-CPN-04). 가게 운영 중단 · 최종 탈퇴로 실제 적용 취소된 쿠폰(적용 취소이고 예약 연결
+     * 없음, {@code CouponStatusService#cancelUnusedForStore}만 만든다)만 뺀다. 휴업 · 영업 재개 · 예약 받기 변경은 제한을 풀지 않는다
+     * (05-policy 「발급 제한」, E28 #492). 예약 취소로 적용 취소된 쿠폰은 예약 연결이 남아 계속 센다. 쿠폰 상세 표시용(잠그지 않음).
      */
-    public List<PastDownload> findPastDownloads(long customerId, long couponPolicyId, Instant since) {
-        LocalDateTime sinceUtc = utc(since);
-        return jdbc.query(PAST_DOWNLOADS, PAST_DOWNLOAD, customerId, couponPolicyId, sinceUtc, sinceUtc);
+    public List<PastDownload> findPastDownloads(long customerId, long couponPolicyId) {
+        return jdbc.query(PAST_DOWNLOADS, PAST_DOWNLOAD, customerId, couponPolicyId);
     }
 
     /**
      * {@link #findPastDownloads}의 잠그는 읽기. 다운로드 트랜잭션에서 발급 수 조건부 UPDATE 뒤에 불러,
      * 먼저 커밋된 같은 회원의 다운로드를 놓치지 않는다.
      */
-    public List<PastDownload> findPastDownloadsLocked(long customerId, long couponPolicyId, Instant since) {
-        LocalDateTime sinceUtc = utc(since);
-        return jdbc.query(PAST_DOWNLOADS + " FOR UPDATE", PAST_DOWNLOAD, customerId, couponPolicyId, sinceUtc, sinceUtc);
+    public List<PastDownload> findPastDownloadsLocked(long customerId, long couponPolicyId) {
+        return jdbc.query(PAST_DOWNLOADS + " FOR UPDATE", PAST_DOWNLOAD, customerId, couponPolicyId);
     }
 
     /** DB의 DATETIME 칸은 UTC 시각 그대로다(JdbcTemplate은 시간대를 바꾸지 않는다). */
     private static Instant utc(LocalDateTime value) {
         return value == null ? null : value.toInstant(ZoneOffset.UTC);
-    }
-
-    private static LocalDateTime utc(Instant value) {
-        return value == null ? null : LocalDateTime.ofInstant(value, ZoneOffset.UTC);
     }
 }

@@ -130,7 +130,7 @@ class CouponEventStopTest {
     }
 
     @Test
-    void 행사_중단은_받은_쿠폰을_그대로_두고_가게_휴업은_적용_취소한다_FR_CPN_11_1_FR_CPN_07_4() throws Exception {
+    void 행사_중단과_가게_휴업은_받은_쿠폰을_그대로_두고_운영_중단은_미예약_쿠폰만_적용_취소한다_FR_CPN_11_1_FR_CPN_07_4_7() throws Exception {
         long downloaded = coupon("downloaded", null);
         long applied = coupon("applied", reservation("confirmed"));
 
@@ -138,12 +138,21 @@ class CouponEventStopTest {
         assertThat(statusOf(downloaded)).isEqualTo("downloaded");
         assertThat(statusOf(applied)).isEqualTo("applied");
 
-        mvc.perform(put("/api/v1/owner/store/status").session(owner).with(TestCsrf.csrf(mvc))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"businessStatus\":\"paused\",\"reservationEnabled\":true}"))
-                .andExpect(status().isOk());
+        // 휴업은 쿠폰을 일괄 취소하지 않는다(E28 #492)
+        changeStatus("paused").andExpect(status().isOk());
+        assertThat(statusOf(downloaded)).isEqualTo("downloaded");
+        assertThat(statusOf(applied)).isEqualTo("applied");
+
+        // 운영 중단은 예약에 이어지지 않은 쿠폰만 적용 취소하고 확정 예약의 적용 쿠폰은 둔다(FR-CPN-07 #4 · #8)
+        changeStatus("closed").andExpect(status().isOk());
         assertThat(statusOf(downloaded)).isEqualTo("apply_canceled");
-        assertThat(statusOf(applied)).isEqualTo("apply_canceled");
+        assertThat(statusOf(applied)).isEqualTo("applied");
+    }
+
+    private ResultActions changeStatus(String businessStatus) throws Exception {
+        return mvc.perform(put("/api/v1/owner/store/status").session(owner).with(TestCsrf.csrf(mvc))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"businessStatus\":\"" + businessStatus + "\",\"reservationEnabled\":true}"));
     }
 
     // ---- 준비 ----

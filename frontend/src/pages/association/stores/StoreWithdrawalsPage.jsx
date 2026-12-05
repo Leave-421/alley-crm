@@ -7,6 +7,7 @@ import Button from '@/components/Button/Button.jsx';
 import styles from '@/pages/association/coupons/AssociationCoupons.module.css';
 import { formatDayLabel, toDateKey } from '@/pages/owner/reservations/reservationFormat.js';
 import WithdrawalFees from '@/pages/owner/withdrawal/WithdrawalFees.jsx';
+import ArrowLink from '@/components/ArrowLink/ArrowLink.jsx';
 
 const PAGE_SIZE = 20;
 
@@ -41,6 +42,9 @@ export default function StoreWithdrawalsPage() {
         <h1 className={styles.title}>탈퇴 처리</h1>
         <p className={styles.lead}>사장님이 신청한 가게 탈퇴를 처리해요. 신청 중인 가게는 새 예약 · 예약 변경 · 추천 노출 · 새 쿠폰 발급이 멈춰 있고, 기존 예약과 이미 발급된 쿠폰은 유지돼요.</p>
       </header>
+      <nav aria-label="탈퇴 처리 바로가기">
+        <ArrowLink to="/association/stores/manage">가게 관리</ArrowLink>
+      </nav>
 
       <p className={styles.warning}>
         탈퇴는 ① 신청 · 확정된 예약이 남아 있지 않고 ② 그 가게 예약이 있는 모든 달의 정산이 확정돼야 처리할 수 있어요. 마지막 예약 달은 다음 달 8일부터 확정할 수 있어서,
@@ -80,10 +84,6 @@ export default function StoreWithdrawalsPage() {
             ))}
           </ul>
         ))}
-
-      <nav aria-label="탈퇴 처리 바로가기">
-        <Link to="/association/stores/manage">가게 관리 ›</Link>
-      </nav>
     </main>
   );
 }

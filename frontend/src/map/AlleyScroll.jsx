@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { recordStoreClick } from '@/api/browsing.js';
 import AlleyCorridor from './AlleyCorridor.jsx';
@@ -69,6 +69,36 @@ export default function AlleyScroll({ alley, stores, initialSelectedId = null, p
   const widePanel = frameWidth >= WIDE_PANEL_MIN_WIDTH;
   const selectedIndex = selectedStore ? storesInAlley.findIndex((store) => store.id === selectedStore.id) : -1;
   const panelSide = selectedIndex % 2 === 0 ? 'right' : 'left';
+
+  // 접힌 가게 정보 탭을 고른 가게 건물 옆에 붙인다: 건물 화면 위치를 재서(카메라가 움직이는 동안 따라간다) 패널이 설 쪽 가장자리 좌표를 목업 px로 넘긴다
+  const [tabAnchor, setTabAnchor] = useState(null);
+  useEffect(() => {
+    const design = viewportRef.current?.firstElementChild;
+    if (!selectedStore || !widePanel || panelOpen || !design) {
+      setTabAnchor(null);
+      return undefined;
+    }
+    const label = `${selectedStore.name} 크게 보기`;
+    const started = performance.now();
+    let frame = 0;
+    const measure = () => {
+      const rect = [...design.querySelectorAll('[class*="facadeHit"]')]
+        .filter((element) => element.getAttribute('aria-label') === label)
+        .map((element) => element.getBoundingClientRect())
+        .filter((box) => box.width > 0)
+        .sort((a, b) => b.width - a.width)[0];
+      if (rect) {
+        const box = design.getBoundingClientRect();
+        const edge = panelSide === 'left' ? rect.left : rect.right;
+        const centerY = (rect.top + rect.height * 0.42 - box.top) / scale;
+        const next = { x: Math.round((edge - box.left) / scale), y: Math.round(Math.min(frameHeight - 96, Math.max(HEADER_HEIGHT + 12, centerY - 31))) };
+        setTabAnchor((prev) => (prev && prev.x === next.x && prev.y === next.y ? prev : next));
+      }
+      if (performance.now() - started < 1400) frame = requestAnimationFrame(measure);
+    };
+    frame = requestAnimationFrame(measure);
+    return () => cancelAnimationFrame(frame);
+  }, [selectedStore, widePanel, panelOpen, panelSide, scale, frameHeight]);
 
   const changeDepth = useCallback(
     (depth, nextDuration) => {
@@ -176,6 +206,7 @@ export default function AlleyScroll({ alley, stores, initialSelectedId = null, p
             layout={widePanel ? 'panel' : 'sheet'}
             panelSide={panelSide}
             panelOpen={panelOpen}
+            tabAnchor={tabAnchor}
             onPanelToggle={() => setPanelOpen((open) => !open)}
           />
       </div>

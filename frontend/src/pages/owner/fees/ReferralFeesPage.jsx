@@ -76,7 +76,7 @@ export default function ReferralFeesPage() {
         <>
           <section className={styles.summary} aria-label={`${monthLabel(month)} 소개 수수료`}>
             <div className={styles.summaryLabel}>{monthLabel(month)} 소개 수수료</div>
-            <div className={`${styles.summaryValue} ${styles.num}`}>₩{data.totalFee.toLocaleString('ko-KR')}</div>
+            <div className={`${styles.summaryValue} ${styles.num}`}>{data.totalFee.toLocaleString('ko-KR')}원</div>
             <div className={`${styles.summarySub} ${styles.num}`}>
               소개 {data.count}건 · {statusLabel(data.settlementStatus)}
             </div>
@@ -86,7 +86,7 @@ export default function ReferralFeesPage() {
           <section className={`${styles.card} ${styles.rows}`}>
             <div className={styles.row}>
               <span className={styles.muted}>쿠폰 비용 (내가 부담)</span>
-              <b className={styles.num}>₩{data.totalCouponCost.toLocaleString('ko-KR')}</b>
+              <b className={styles.num}>{data.totalCouponCost.toLocaleString('ko-KR')}원</b>
             </div>
             <div className={styles.row}>
               <span className={styles.muted}>보낸 손님 수수료</span>
