@@ -200,8 +200,8 @@ C2 ~ C21. 로그인 · 회원가입 · 역할 · 비회원 조회, 가게 가입
 - 역할: 상인회. 자기 권역 가게만(다른 권역 가게는 `404`). 사장님 · 손님은 `403 forbidden_role`. `X-XSRF-TOKEN` 필요. 요청 본문 없음. 신청 목록은 `GET /api/v1/store-joins?status=withdraw_requested`.
 - `withdraw_requested`인 가게만 `withdrawn`으로 바꾼다. 위 「최종 탈퇴 조건」을 확인해 하나라도 안 맞으면 거절한다(FR-STO-03 #1).
 - 같은 트랜잭션에서:
-  - 그 가게 미사용 쿠폰을 `apply_canceled`로 바꾼다(`CouponStatusService.cancelUnusedForStore`, FR-CPN-07 #4).
-  - `store.business_status_changed_at`을 지금 시각으로 남겨 30일 제한을 푼다(3.4 「휴업 뒤 제한 해제」와 같은 칸).
+  - 그 가게의 앞으로 쓸 수 없는 미사용 쿠폰(예약에 이어지지 않은 `downloaded`)을 `apply_canceled`로 바꾼다(`CouponStatusService.cancelUnusedForStore`, FR-CPN-07 #4, 3.6). 방문한 예약의 `applied` · `used`는 그대로다(E28 #492).
+  - `store.business_status_changed_at`을 지금 시각으로 남긴다. 30일 제한은 이 시각이 아니라 실제로 적용 취소된 쿠폰만 풀린다(3.4 「운영 중단 · 탈퇴 뒤 제한 해제」).
 - 탈퇴한 가게는 목록 · 지도 · 예약 · 추천 후보에서 빠지고 사장님 기능은 `403`이다. 방문 이력 · 수수료 기록은 지우지 않는다(집계에만 남음, FR-STO-03 #2). 이미 받은 예약은 바꾸지 않는다.
 - 응답 `200`: `StoreJoin`(`joinStatus: "withdrawn"`)
 - 실패: `not_found` · `conflict`(탈퇴 신청 상태가 아님 · 남은 예약 있음 · 정산 확정 안 된 달 있음) · `unauthorized` · `forbidden_role` · `csrf_invalid`
@@ -267,8 +267,8 @@ C2 ~ C21. 로그인 · 회원가입 · 역할 · 비회원 조회, 가게 가입
 
 - 요청: `{ "businessStatus": "paused", "reservationEnabled": true }` — 둘 다 필수. `businessStatus`는 `CONTRACTS.md` 「3」 `store.businessStatus`(`open` · `paused` · `closed`).
 - 바뀐 값은 바로 반영된다: 추천 후보 · 예약 신청(단계 30) · 예약 가능 시간 · 쿠폰 발급이 모두 `businessStatus = open`이고 `reservationEnabled = true`인 가게만 받는다(FR-STO-02 #1 · #2). 이미 받은 예약은 그대로 둔다.
-- `businessStatus`가 실제로 바뀌면 `store.business_status_changed_at`에 지금 시각(서버 시계)을 남긴다. 쿠폰 30일 제한 해제(3.4 「휴업 뒤 제한 해제」)가 이 시각 전 다운로드를 뺀다. 같은 값이면 시각을 바꾸지 않는다.
-- `businessStatus`가 실제로 바뀌면 같은 트랜잭션(커밋 전)에서 `StoreBusinessStatusChangedEvent(storeId, businessStatus)`를 내보낸다. 휴업 · 운영 중단 때 그 가게 미사용 쿠폰의 적용 취소(FR-STO-02 #1, FR-CPN-07 #4)는 E14가 `@EventListener`로 받아 처리한다. 예약 받기만 멈춘 것은 이벤트가 없고 쿠폰도 그대로다(FR-STO-02 #2).
+- `businessStatus`가 실제로 바뀌면 `store.business_status_changed_at`에 지금 시각(서버 시계)을 남긴다(휴업 중 자동 취소 판단, 3.5). 쿠폰 30일 제한은 이 시각으로 풀지 않는다(3.4 「운영 중단 · 탈퇴 뒤 제한 해제」, E28 #492). 같은 값이면 시각을 바꾸지 않는다.
+- `businessStatus`가 실제로 바뀌면 같은 트랜잭션(커밋 전)에서 `StoreBusinessStatusChangedEvent(storeId, businessStatus)`를 내보낸다. 운영 중단(`closed`) 때 그 가게 미사용 쿠폰의 적용 취소(FR-STO-02 #1, FR-CPN-07 #4)는 E14가 `@EventListener`로 받아 처리한다(3.6). 휴업(`paused`) · 영업 재개는 쿠폰을 바꾸지 않는다(E28 #492). 예약 받기만 멈춘 것은 이벤트가 없고 쿠폰 · 발급도 그대로다(FR-STO-02 #2, FR-CPN-07 #10).
 - 실패: `invalid` · `unauthorized` · `forbidden_role` · `csrf_invalid`
 
 #### `PUT /api/v1/owner/store/hours` — 영업시간 · 휴무일
@@ -2073,7 +2073,7 @@ DB가 막지 않는 것(유형별 필수 칸, 확정 뒤 변경 금지, 중단�
 
 #### 원자 처리 (서버 내부)
 
-- 맨 먼저 대상 가게 행을 **공유 잠금으로 읽는다**(`SELECT … FROM store … FOR SHARE`). 그래서 다운로드가 커밋하기 전에는 그 가게의 탈퇴 신청 · 최종 탈퇴(미사용 쿠폰 적용 취소, 3.6) · 휴업이 끝나지 않는다. 끝난 뒤의 적용 취소가 방금 발급한 쿠폰까지 보므로, 탈퇴 · 휴업한 가게에 미사용 쿠폰이 남지 않는다. 반대로 가게 상태를 바꾸는 중이면 그 커밋을 기다려 바뀐 상태로 판단한다(#367).
+- 맨 먼저 대상 가게 행을 **공유 잠금으로 읽는다**(`SELECT … FROM store … FOR SHARE`). 그래서 다운로드가 커밋하기 전에는 그 가게의 탈퇴 신청 · 최종 탈퇴 · 휴업 · 운영 중단(최종 탈퇴 · 운영 중단은 미사용 쿠폰 적용 취소, 3.6)이 끝나지 않는다. 끝난 뒤의 적용 취소가 방금 발급한 쿠폰까지 보므로, 탈퇴 · 운영 중단한 가게에 미예약 미사용 쿠폰이 남지 않는다. 반대로 가게 상태를 바꾸는 중이면 그 커밋을 기다려 바뀐 상태로 판단한다(#367).
   - 쿠폰 저장(외래 키 확인)도 같은 가게 행에 공유 잠금을 잡으므로, 잠금 종류는 같고 잡는 시점만 앞당긴 것이다.
   - 잠금 순서는 가게 행 → 행사 행 → 쿠폰 행이다. 가게 행을 바꾸는 쪽(예약 신청 · 변경, 영업 상태 변경, 탈퇴 처리)도 가게 행을 먼저 잡고 쿠폰을 나중에 바꿔 순서가 같다.
 - 한 트랜잭션에서 **발급 수 조건부 UPDATE를 먼저** 한다(3.2 「다른 이슈가 쓰는 규칙」): `UPDATE coupon_policy SET issued_count = issued_count + 1 WHERE id = ? AND stopped_at IS NULL AND issued_count < total_quantity`. 바뀐 행이 0이면 `409`. 이 UPDATE가 행사 행을 잠가, 같은 행사의 다운로드가 커밋까지 한 줄로 선다.
@@ -2189,7 +2189,7 @@ DB가 막지 않는 것(유형별 필수 칸, 확정 뒤 변경 금지, 중단�
 | 항목 | 정한 것 | 근거 |
 | --- | --- | --- |
 | 30일 | 30 × 24시간. 같은 회원 · 같은 행사의 가장 최근 `downloaded_at`부터 | FR-CPN-04 "다운로드 시각부터 30일", 05-policy 설정값 '쿠폰 재발급 제한'(정해진 값) |
-| 휴업 뒤 제한 해제 | 가게의 `business_status_changed_at` 전에 받은 쿠폰은 30일 · 미사용 적용 계산에서 뺀다 | 06-data COUPON, FR-CPN-04 #5 |
+| 운영 중단 · 탈퇴 뒤 제한 해제 | 운영 중단 · 최종 탈퇴로 실제 적용 취소된 쿠폰(`apply_canceled`이고 `reservation_id`가 NULL — 3.6 가게 상태 적용 취소만 만든다)만 30일 · 미사용 적용 계산에서 뺀다. 휴업 · 영업 재개 · 기간 · 공지 수정 · 예약 받기 변경은 풀지 않는다(`business_status_changed_at`은 보지 않음). 예약 취소로 적용 취소된 쿠폰(연결 유지)은 계속 센다. 쿠폰 상세 · 다운로드 · 내 쿠폰 재다운로드가 같은 조건(E28 #492) | FR-CPN-04 #5 · #9 · #10, 05-policy 「발급 제한」 |
 | 출처 | 쿠폰에 추천 출처를 남기지 않는다(E23 #361). 과거 쿠폰의 값은 그대로 | FR-CPN-10, 3.1 R-12, #361 |
 
 #### 구현 기준 (정책에 명시 없음 — 관련 담당 확인 요청)
@@ -2305,6 +2305,7 @@ DB가 막지 않는 것(유형별 필수 칸, 확정 뒤 변경 금지, 중단�
 | 기한 판단 | 신청 시각 < `expiresAt` | FR-CPN-05 "판단 시점은 신청 시각" |
 | 기본 선택 없음 | 목록은 순서만 정하고 서버가 고르지 않는다 | FR-CPN-06 · 11-25 (3) |
 | 남의 쿠폰 | `404`(존재 숨김), 다른 가게 · 상태 · 기한은 `409` | D2 실패 코드 「없는 … 쿠폰(남의 것 포함)」 · 「쓸 수 없는 쿠폰」 |
+| 취소 사유별 되돌리기 후보(서버 내부, **아직 미사용**) | `CouponCancelRestoreRule.isRestoreCandidate(status, cancelReason)`: `canceled`이면서 `customer_canceled` · `store_rejected`(사장님 확정 취소 · 휴업 취소 · 휴업 · 운영 중단 중 자동 취소 · 옛 신청 전환)면 후보, `auto_canceled`(일반 미방문, 늦은 방문 처리용)와 그 밖은 아니다. 후보여도 기한(지금 ≥ `expiresAt`)이 지났거나 대상 가게가 운영 중단 · 탈퇴했으면 되돌리지 않는다. 지금 어떤 취소 경로도 이 판단으로 쿠폰을 되돌리지 않으므로 위 동작(적용 취소 · 연결 유지)은 그대로다. 되돌리기는 E32(#534) 이력 · 해제가 들어간 뒤 D30(#491)이 기금 보정 다음에 연결한다(E28 #492) | 12-04 최종 계약 6장, FR-CPN-05 · 07 #1 |
 
 #### 미확정 (3.5)
 
@@ -2324,7 +2325,7 @@ DB가 막지 않는 것(유형별 필수 칸, 확정 뒤 변경 금지, 중단�
 | `downloaded` | 만료 시각이 지남 | `expired` | 만료 작업 (아래) |
 | `applied` | 방문 처리된 예약을 사장님이 사용 확인 | `used` | 사용 확인 API (아래) |
 | `applied` | 방문 전 취소 (손님 취소 · 가게 거절 · 자동 거절 · 자동 취소) | `apply_canceled` | 3.5 (E13) |
-| `downloaded` · `applied` | 대상 가게 운영 중단 · 탈퇴 | `apply_canceled` | 가게 상태 변경 (아래) |
+| `downloaded`(예약 연결 없음 · 기한 안) | 대상 가게 운영 중단 · 최종 탈퇴 | `apply_canceled` | 가게 상태 변경 (아래). `applied` · `used`는 그대로(E28 #492) |
 | `apply_canceled` | 자동 취소된 예약을 늦게 방문 처리 (11-25 (5)) | `applied` | 늦은 방문 처리 (아래) |
 
 - 방문 처리만으로 `used`가 되지 않는다. 방문 처리 때는 실제 할인액만 기록한다(FR-CPN-08).
@@ -2367,9 +2368,11 @@ DB가 막지 않는 것(유형별 필수 칸, 확정 뒤 변경 금지, 중단�
 
 ### 가게 운영 중단 · 탈퇴 → 적용 취소 (서버 내부)
 
-- `CouponStatusService.cancelUnusedForStore(long storeId)`: 그 가게가 대상인 `downloaded` · `applied` 쿠폰을 `apply_canceled`로 바꾼다(FR-CPN-07 #4). 30일 제한 해제는 `business_status_changed_at`으로 이미 처리된다(3.4).
-- **휴업 · 운영 중단**: C22(#116)가 영업 상태를 바꾼 트랜잭션 안에서 내보내는 `StoreBusinessStatusChangedEvent(storeId, businessStatus)`를 E14가 `@EventListener`로 받아, `businessStatus`가 `paused` · `closed`면 위 메서드를 부른다(FR-STO-02 #1). 예약 받기 '잠시 멈춤'(이벤트 없음)이나 쿠폰 행사 중단(FR-CPN-11)에는 바뀌지 않는다.
-- **탈퇴**: 상인회 탈퇴 처리(C7 `POST /api/v1/store-joins/{storeId}/withdraw`)가 같은 트랜잭션에서 위 메서드를 부르고, `business_status_changed_at`도 남긴다.
+- `CouponStatusService.cancelUnusedForStore(long storeId)`: 그 가게가 대상인 쿠폰 중 **예약에 이어지지 않은 `downloaded`이고 `expires_at` > 지금**인 것만 `apply_canceled`로 바꾼다(FR-CPN-07 #4, E28 #492). 연결은 원래 없으므로 `reservation_id`는 NULL 그대로다. 30일 제한은 이렇게 적용 취소된 쿠폰만 풀린다(3.4).
+- 그대로 두는 것: `applied`(방문 전 확정 예약 · 방문 처리 뒤 사용 확인 전 — 방문 할인 · 수수료 · 금액 정정이 그 할인을 계속 읽는다, F11), `used`, `expired`, 이미 `apply_canceled`(예약 취소 · 늦은 방문 처리용 연결 유지), 기한이 지났지만 만료 작업 전인 `downloaded`(만료 작업이 `expired`로), 다른 가게 쿠폰, 상인회 쿠폰(대상 가게 없음, FR-CPN-14). 방문 전 확정 예약이 나중에 취소되면 3.5 취소 규칙대로 적용 취소된다.
+- **운영 중단**: C22(#116)가 영업 상태를 바꾼 트랜잭션 안에서 내보내는 `StoreBusinessStatusChangedEvent(storeId, businessStatus)`를 E14가 `@EventListener`로 받아, `businessStatus`가 `closed`면 위 메서드를 부른다(FR-STO-02 #1). 잠금 순서는 가게 행(영업 상태 UPDATE) → 쿠폰이다(다운로드 · 예약 신청과 같은 순서).
+- **휴업**(`paused`) · 영업 재개(`open`)는 쿠폰 · 이력 · 30일 제한을 바꾸지 않는다(FR-CPN-07 #7, 05-policy 「가게 상태와 쿠폰」, E28 #492). 휴업 가게의 새 발급은 영업 중이 아니라서 막힌다(3.4). 예약 받기 끔(이벤트 없음)이나 쿠폰 행사 중단(FR-CPN-11)에도 바뀌지 않는다.
+- **최종 탈퇴**: 상인회 탈퇴 처리(C7 `POST /api/v1/store-joins/{storeId}/withdraw`)가 같은 트랜잭션에서 위 메서드를 부르고, `business_status_changed_at`도 남긴다. 최종 탈퇴는 남은 신청 · 확정 예약이 없을 때만 되므로 남는 `applied`는 방문 처리된 예약의 것이다(방문 이력 · 할인 · 수수료 보존, FR-CPN-07 #9).
 - **탈퇴 신청**(`withdraw_requested`)만으로는 쿠폰을 바꾸지 않는다. 새 발급만 막는다(3.4). 받은 · 적용된 쿠폰은 최종 탈퇴 처리 전까지 그대로이고, 기존 예약의 방문 할인 · 사용 확인 · 취소에 따른 적용 취소는 지금 규칙대로다.
 
 ### 쿠폰 상태 알림 (서버 내부, E14 → C14)
@@ -2389,7 +2392,7 @@ DB가 막지 않는 것(유형별 필수 칸, 확정 뒤 변경 금지, 중단�
 | --- | --- | --- |
 | 할인 계산을 서비스로도 제공 | D15가 이벤트 순서와 상관없이 같은 값을 쓴다 | D11 이벤트 표(E14 · D15 모두 `@EventListener`) |
 | 사용 확인 응답 | 쿠폰 요약만. 예약 전체는 D 응답 | 사용 확인은 쿠폰 상태 변경 |
-| 운영 중단 쿠폰 | `downloaded`도 `apply_canceled` | 05-policy 「상태와 전이」 |
+| 운영 중단 · 최종 탈퇴 쿠폰 | 예약에 이어지지 않은 기한 안 `downloaded`만 `apply_canceled`. `applied` · `used`는 보존(E28 #492) | FR-CPN-07 #4 · #8 · #9, 05-policy 「가게 상태와 쿠폰」 |
 
 #### 미확정 (3.6)
 

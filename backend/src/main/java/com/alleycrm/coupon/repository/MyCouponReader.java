@@ -22,7 +22,7 @@ import org.springframework.stereotype.Repository;
 public class MyCouponReader {
 
     /** 쿠폰에 붙일 가게 값과 재다운로드 판단 값. */
-    public record StoreRow(long id, String name, String joinStatus, String businessStatus, Instant businessStatusChangedAt) {
+    public record StoreRow(long id, String name, String joinStatus, String businessStatus) {
     }
 
     /** 쿠폰이 이어진 예약(저장값 그대로). */
@@ -45,11 +45,10 @@ public class MyCouponReader {
             return Map.of();
         }
         return named.query("""
-                        SELECT id, name, join_status, business_status, business_status_changed_at FROM store WHERE id IN (:ids)
+                        SELECT id, name, join_status, business_status FROM store WHERE id IN (:ids)
                         """, new MapSqlParameterSource("ids", ids),
                         (rs, n) -> new StoreRow(rs.getLong("id"), rs.getString("name"), rs.getString("join_status"),
-                                rs.getString("business_status"),
-                                utc(rs.getObject("business_status_changed_at", LocalDateTime.class))))
+                                rs.getString("business_status")))
                 .stream().collect(Collectors.toMap(StoreRow::id, Function.identity()));
     }
 
@@ -70,7 +69,10 @@ public class MyCouponReader {
                 .stream().collect(Collectors.toMap(ReservationRow::id, Function.identity()));
     }
 
-    /** 이 회원이 그 행사들에서 받은 쿠폰 전부(상태 상관없음). 재다운로드 제한 계산용(CouponLimitRepository와 같은 행). */
+    /**
+     * 이 회원이 그 행사들에서 받은 쿠폰 중 30일 제한에 세는 것. 재다운로드 제한 계산용({@link CouponLimitRepository#COUNTED_FOR_LIMIT},
+     * 쿠폰 상세와 같은 행).
+     */
     public List<PastDownloadRow> pastDownloads(long customerId, Collection<Long> couponPolicyIds) {
         if (couponPolicyIds.isEmpty()) {
             return List.of();
@@ -78,7 +80,9 @@ public class MyCouponReader {
         return named.query("""
                         SELECT coupon_policy_id, downloaded_at, status FROM coupon
                         WHERE customer_id = :customerId AND coupon_policy_id IN (:policyIds)
-                        """, new MapSqlParameterSource("customerId", customerId).addValue("policyIds", couponPolicyIds),
+                          AND %s
+                        """.formatted(CouponLimitRepository.COUNTED_FOR_LIMIT),
+                        new MapSqlParameterSource("customerId", customerId).addValue("policyIds", couponPolicyIds),
                 (rs, n) -> new PastDownloadRow(rs.getLong("coupon_policy_id"),
                         utc(rs.getObject("downloaded_at", LocalDateTime.class)),
                         CouponStatus.fromCode(rs.getString("status"))

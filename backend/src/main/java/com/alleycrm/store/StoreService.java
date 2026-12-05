@@ -87,7 +87,8 @@ public class StoreService {
 
     /**
      * 사장님: 영업 상태 · 예약 받기를 바꾼다(FR-STO-02 #1 · #2). 추천 후보 · 예약 신청 · 쿠폰 발급은 이 칸을 읽어 바로 반영한다.
-     * 영업 상태가 실제로 바뀌면 바뀐 시각을 남기고(쿠폰 30일 제한 해제 기준) 같은 트랜잭션에서 이벤트를 내보낸다.
+     * 영업 상태가 실제로 바뀌면 바뀐 시각을 남기고(휴업 중 자동 취소 판단) 같은 트랜잭션에서 이벤트를 내보낸다.
+     * 운영 중단이면 쿠폰 쪽이 미사용 가게 쿠폰을 적용 취소한다(휴업은 쿠폰을 그대로 둔다, E28 #492).
      */
     @Transactional
     public Store changeStatus(AccountPrincipal me, String businessStatus, boolean reservationEnabled) {

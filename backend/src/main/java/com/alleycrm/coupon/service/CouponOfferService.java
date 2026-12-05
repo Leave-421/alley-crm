@@ -64,7 +64,7 @@ public class CouponOfferService {
             result = new DownloadLimit.Result(DownloadStatus.LOGIN_REQUIRED, null);
         } else {
             result = DownloadLimit.check(
-                    limits.findPastDownloads(customerId, event.getId(), store.businessStatusChangedAt()), now);
+                    limits.findPastDownloads(customerId, event.getId()), now);
         }
         List<Coupon> mine = customerId == null ? List.of() : heldCoupons(customerId, storeId, now);
         return CouponOfferResponse.of(storeId, event, result.status(), result.nextDownloadableAt(), mine);
@@ -98,7 +98,7 @@ public class CouponOfferService {
         }
         Instant now = now();
         DownloadLimit.Result limit = DownloadLimit.check(
-                limits.findPastDownloadsLocked(customerId, event.getId(), store.businessStatusChangedAt()), now);
+                limits.findPastDownloadsLocked(customerId, event.getId()), now);
         if (limit.status() != DownloadStatus.AVAILABLE) {
             throw notIssuable();
         }

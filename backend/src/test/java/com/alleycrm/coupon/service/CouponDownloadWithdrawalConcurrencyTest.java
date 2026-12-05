@@ -1,7 +1,6 @@
 package com.alleycrm.coupon.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doAnswer;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -109,7 +108,7 @@ class CouponDownloadWithdrawalConcurrencyTest {
             paused.countDown();
             assertThat(resume.await(30, TimeUnit.SECONDS)).isTrue();
             return invocation.callRealMethod();
-        }).when(limits).findPastDownloadsLocked(anyLong(), anyLong(), any());
+        }).when(limits).findPastDownloadsLocked(anyLong(), anyLong());
 
         ExecutorService pool = Executors.newFixedThreadPool(2);
         try {

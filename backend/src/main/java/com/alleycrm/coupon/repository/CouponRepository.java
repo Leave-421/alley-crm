@@ -60,9 +60,15 @@ public interface CouponRepository extends JpaRepository<Coupon, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     List<Coupon> findWithLockByStatusAndExpiresAtLessThanEqualOrderByIdAsc(CouponStatus status, Instant now);
 
-    /** 가게가 대상인 쿠폰 중 그 상태들을 '적용 취소'로(운영 중단 · 탈퇴). 바뀐 행 수. */
+    /**
+     * 가게가 대상인 쿠폰 중 예약에 이어지지 않은 '다운로드됨'이고 아직 기한 안인 것만 '적용 취소'로(운영 중단 · 최종 탈퇴, E28).
+     * '예약에 적용됨' · '사용 완료' · 이미 만료 · 적용 취소된 쿠폰은 건드리지 않는다. 바뀐 행 수.
+     */
     @Modifying(flushAutomatically = true)
-    @Query("UPDATE Coupon c SET c.status = :canceled WHERE c.targetStoreId = :storeId AND c.status IN :statuses")
-    int cancelForStore(@Param("storeId") Long storeId, @Param("statuses") Collection<CouponStatus> statuses,
-            @Param("canceled") CouponStatus canceled);
+    @Query("""
+            UPDATE Coupon c SET c.status = :canceled
+            WHERE c.targetStoreId = :storeId AND c.status = :downloaded AND c.reservationId IS NULL AND c.expiresAt > :now
+            """)
+    int cancelUnreservedForStore(@Param("storeId") Long storeId, @Param("downloaded") CouponStatus downloaded,
+            @Param("canceled") CouponStatus canceled, @Param("now") Instant now);
 }

@@ -141,7 +141,7 @@ public class MyCouponService {
     /**
      * 가게 쿠폰이 있는 가게마다 지금 그 가게 쿠폰을 받을 수 있는지. 3.4 {@code CouponOfferService.offer}와 같은 순서로 판단한다:
      * 손님에게 안 보이는 가게(탈퇴 등) · 진행 중 행사 없음 · 수량 끝 · 영업 중 아님 · 탈퇴 신청 중이면 {@code unavailable},
-     * 아니면 그 행사의 지난 다운로드(영업 상태가 바뀐 뒤 것만)로 {@link DownloadLimit}.
+     * 아니면 그 행사의 지난 다운로드(운영 중단 · 최종 탈퇴로 적용 취소된 것은 빼고, 읽을 때 뺀다)로 {@link DownloadLimit}.
      */
     private List<StoreDownload> downloads(long customerId, Set<Long> storeIds, Map<Long, StoreRow> stores, Instant now) {
         if (storeIds.isEmpty()) {
@@ -153,16 +153,14 @@ public class MyCouponService {
                 .collect(Collectors.groupingBy(PastDownloadRow::couponPolicyId));
         return storeIds.stream().sorted().map(storeId -> {
             StoreRow row = stores.get(storeId);
-            TargetStore store = new TargetStore(row.id(), row.joinStatus(), row.businessStatus(), row.businessStatusChangedAt());
+            TargetStore store = new TargetStore(row.id(), row.joinStatus(), row.businessStatus());
             CouponPolicy event = active.get(storeId);
             DownloadLimit.Result result;
             if (!StoreJoinStatus.isParticipating(row.joinStatus()) || event == null || !event.isBenefitAvailable()
                     || !store.acceptsNewDownloads()) {
                 result = new DownloadLimit.Result(DownloadStatus.UNAVAILABLE, null);
             } else {
-                Instant since = store.businessStatusChangedAt();
                 List<PastDownload> history = past.getOrDefault(event.getId(), List.of()).stream()
-                        .filter(d -> since == null || !d.downloadedAt().isBefore(since))
                         .map(d -> new PastDownload(d.downloadedAt(), d.status()))
                         .toList();
                 result = DownloadLimit.check(history, now);
