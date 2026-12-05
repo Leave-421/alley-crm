@@ -118,8 +118,8 @@ class ClosureCancelTest {
         assertThat(states.closureTargets(store, START, null)).extracting(ClosureTarget::reservationId)
                 .containsExactly(first, m, last, after); // 무기한
         assertThat(statusOf(before)).isEqualTo("confirmed");
-        assertThat(count("SELECT COUNT(*) FROM reservation WHERE status = 'confirmed'")).isEqualTo(6);
-        assertThat(count("SELECT COUNT(*) FROM wallet_tx WHERE type = 'deposit_refunded'")).isZero();
+        assertThat(count("SELECT COUNT(*) FROM reservation r JOIN store s ON s.id = r.store_id WHERE r.status = 'confirmed' AND s.region_id = " + region)).isEqualTo(6);
+        assertThat(refunds("")).isZero();
     }
 
     @Test
@@ -147,14 +147,14 @@ class ClosureCancelTest {
         assertThat(row(free).get("refund_amount")).isEqualTo(0); // 돌려줄 돈이 없으면 0(null 아님)
         assertThat(statusOf(out)).isEqualTo("confirmed");
         assertThat(wallets.balance(WalletOwner.customer(member))).isEqualTo(memberBalance + 20_000);
-        assertThat(count("SELECT COUNT(*) FROM wallet_tx WHERE type = 'deposit_refunded' AND guest_phone = '01011112222' AND amount = 10000")).isEqualTo(1);
-        assertThat(count("SELECT COUNT(*) FROM wallet_tx WHERE type = 'deposit_refunded'")).isEqualTo(2);
+        assertThat(refunds(" AND t.guest_phone = '01011112222' AND t.amount = 10000")).isEqualTo(1);
+        assertThat(refunds("")).isEqualTo(2);
 
         // 같은 범위를 다시 처리하면 이미 취소된 예약은 건너뛴다: 0건 · 0원, 환불 거래도 늘지 않는다
         ClosureCancelResult again = tx.execute(t -> states.cancelForClosure(store, START, END));
         assertThat(again.canceledCount()).isZero();
         assertThat(again.totalRefund()).isZero();
-        assertThat(count("SELECT COUNT(*) FROM wallet_tx WHERE type = 'deposit_refunded'")).isEqualTo(2);
+        assertThat(refunds("")).isEqualTo(2);
         assertThat(row(m).get("refund_amount")).isEqualTo(20_000);
     }
 
@@ -194,8 +194,8 @@ class ClosureCancelTest {
         assertThat(row(m).get("cancel_detail")).isNull();
         assertThat(row(m).get("refund_amount")).isNull();
         assertThat(wallets.balance(WalletOwner.customer(member))).isEqualTo(memberBalance);
-        assertThat(count("SELECT COUNT(*) FROM wallet_tx WHERE type = 'deposit_refunded'")).isZero();
-        assertThat(count("SELECT COUNT(*) FROM notification")).isZero(); // 커밋 뒤 알림도 나가지 않는다
+        assertThat(refunds("")).isZero();
+        assertThat(count("SELECT COUNT(*) FROM notification WHERE JSON_UNQUOTE(JSON_EXTRACT(payload, '$.reservationId')) IN ('" + m + "', '" + broken + "')")).isZero(); // 커밋 뒤 알림도 나가지 않는다
     }
 
     @Test
@@ -208,7 +208,7 @@ class ClosureCancelTest {
         })).isInstanceOf(IllegalStateException.class);
 
         assertThat(statusOf(m)).isEqualTo("confirmed");
-        assertThat(count("SELECT COUNT(*) FROM wallet_tx WHERE type = 'deposit_refunded'")).isZero();
+        assertThat(refunds("")).isZero();
     }
 
     @Test
@@ -234,7 +234,7 @@ class ClosureCancelTest {
                 .cause().extracting(e -> ((ApiException) e).errorCode()).isEqualTo(ErrorCode.CONFLICT);
         assertThat(row(m).get("cancel_detail")).isEqualTo("closure");
         assertThat(row(m).get("refund_amount")).isEqualTo(20_000);
-        assertThat(count("SELECT COUNT(*) FROM wallet_tx WHERE type = 'deposit_refunded'")).isEqualTo(1);
+        assertThat(refunds("")).isEqualTo(1);
     }
 
     @Test
@@ -262,7 +262,7 @@ class ClosureCancelTest {
         assertThat(result.totalRefund()).isEqualTo(10_000);
         assertThat(row(m).get("cancel_reason")).isEqualTo("customer_canceled");
         assertThat(row(m).get("cancel_detail")).isNull();
-        assertThat(count("SELECT COUNT(*) FROM wallet_tx WHERE type = 'deposit_refunded' AND reservation_id = " + m)).isEqualTo(1);
+        assertThat(refunds(" AND t.reservation_id = " + m)).isEqualTo(1);
     }
 
     @Test
@@ -299,7 +299,7 @@ class ClosureCancelTest {
         assertThat(row(n)).containsEntry("cancel_reason", "auto_canceled");
         assertThat(row(n).get("refund_amount")).isNull();
         assertThat(row(n).get("cancel_detail")).isNull();
-        assertThat(count("SELECT COUNT(*) FROM wallet_tx WHERE type = 'deposit_refunded' AND reservation_id = " + n)).isZero();
+        assertThat(refunds(" AND t.reservation_id = " + n)).isZero();
     }
 
     @Test
@@ -379,6 +379,12 @@ class ClosureCancelTest {
 
     private String statusOf(long id) {
         return jdbc.queryForObject("SELECT status FROM reservation WHERE id = ?", String.class, id);
+    }
+
+    /** 이 테스트 권역 예약의 환불 거래 수(다른 테스트가 남긴 행은 세지 않는다). extra는 wallet_tx 별칭 t 기준 추가 조건 */
+    private long refunds(String extra) {
+        return count("SELECT COUNT(*) FROM wallet_tx t JOIN reservation r ON r.id = t.reservation_id JOIN store s ON s.id = r.store_id"
+                + " WHERE t.type = 'deposit_refunded' AND s.region_id = " + region + extra);
     }
 
     private long count(String sql) {
