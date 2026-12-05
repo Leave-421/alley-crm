@@ -3,7 +3,7 @@ package com.alleycrm.reservation;
 import java.time.Instant;
 
 /**
- * 계약 CONTRACTS_API 「예약 응답 Reservation」. cancelNote는 사장님 확정 취소 사유(D28, 없으면 null).
+ * 계약 CONTRACTS_API 「예약 응답 Reservation」. cancelNote는 사장님 확정 취소 사유(D28, 없으면 null). cancelDetail은 휴업으로 인한 취소면 closure(D30), refundAmount는 손님 취소 · 가게 측 취소의 환불액(일반 미방문 · 옛 가게 측 취소는 null).
  * pendingStartAt · pendingPartySize는 D28부터 늘 null이다(다음 정리 때 뺀다). 손님 이름 · 전화번호와 보낸 가게는 넣지 않는다(FR-CUS-05).
  */
 public record ReservationResponse(
@@ -14,6 +14,7 @@ public record ReservationResponse(
         int partySize,
         String status,
         String cancelReason,
+        String cancelDetail,
         String cancelNote,
         Instant requestedAt,
         String requestNote,
@@ -53,6 +54,7 @@ public record ReservationResponse(
                 r.getPartySize(),
                 r.getStatus(),
                 r.getCancelReason(),
+                r.getCancelDetail(),
                 r.getCancelNote(),
                 r.getRequestedAt(),
                 r.getRequestNote(),

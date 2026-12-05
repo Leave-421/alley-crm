@@ -74,9 +74,16 @@ public class Reservation {
     @Column(name = "visited_at")
     private Instant visitedAt;
 
-    /** 돌려준(돌려줄) 예약금. 손님 취소 때 정한다(D6) */
+    /**
+     * 돌려준(돌려줄) 예약금. 손님 취소는 취소 때 정한 금액(D6), 가게 측 취소(사장님 확정 취소 · 휴업 취소 · 휴업 중 자동 취소)는
+     * 실제로 돌려준 금액(돌려줄 돈이 없으면 0, D30 #491). 일반 미방문 · 이 변경 전의 가게 측 취소는 null
+     */
     @Column(name = "refund_amount")
     private Integer refundAmount;
+
+    /** 취소 상세({@link CancelDetail}). 휴업으로 인한 가게 측 취소만 closure, 그 밖은 null(D30 #491) */
+    @Column(name = "cancel_detail", length = 20)
+    private String cancelDetail;
 
     /** 방문 처리 때 사장님이 넣은 결제 금액(쿠폰 할인 전) */
     @Column(name = "visit_amount")
@@ -99,6 +106,7 @@ public class Reservation {
         visit(amount, now);
         this.settlementMonth = ServiceTime.month(this.startAt); // 늦은 방문은 원래 예약 달(11-29)
         this.cancelReason = null;
+        this.cancelDetail = null;
         this.canceledAt = null;
     }
 
@@ -132,6 +140,23 @@ public class Reservation {
     void cancelByStore(String note, Instant now) {
         cancel(CancelReason.STORE_REJECTED, now);
         this.cancelNote = note;
+    }
+
+    /**
+     * 휴업으로 인한 취소(D30 #491, 12-04 최종 계약 1-4): 확정 → 취소(가게 측 취소 store_rejected, 취소 상세 closure).
+     * 휴업 확정 · 연장 · 시작 전 변경과 휴업 중 자동 취소가 쓴다. 사장님 사유는 없다. 전액 환불 · 쿠폰 적용 취소는 이벤트를 받는 쪽이 한다
+     */
+    void cancelByClosure(Instant now) {
+        cancel(CancelReason.STORE_REJECTED, now);
+        this.cancelDetail = CancelDetail.CLOSURE;
+    }
+
+    /**
+     * 가게 측 취소로 실제 돌려준 예약금을 남긴다(D30 #491, {@link DepositRefundListener}). 같은 취소에서 두 번 불려도
+     * 두 번째는 돌려준 금액이 0이라 합이 바뀌지 않는다
+     */
+    void recordStoreRefund(long refunded) {
+        this.refundAmount = Math.toIntExact((refundAmount == null ? 0 : refundAmount) + refunded);
     }
 
     /**

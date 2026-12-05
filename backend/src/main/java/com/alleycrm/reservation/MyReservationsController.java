@@ -50,7 +50,7 @@ class MyReservationsController {
         Instant now = Instant.now(clock);
         List<MyReservation> rows = jdbc.query("""
                 SELECT r.id, r.reservation_no, r.store_id, s.name AS store_name, r.start_at, r.party_size, r.status,
-                       r.cancel_reason, r.cancel_note, r.requested_at, r.deposit_amount, r.refund_amount,
+                       r.cancel_reason, r.cancel_detail, r.cancel_note, r.requested_at, r.deposit_amount, r.refund_amount,
                 """ + CurrentVisitAmount.SQL + """
                         AS visit_amount, r.visited_at, r.course_root_id
                 FROM reservation r JOIN store s ON s.id = r.store_id
@@ -78,6 +78,7 @@ class MyReservationsController {
                     rs.getInt("party_size"),
                     status,
                     rs.getString("cancel_reason"),
+                    rs.getString("cancel_detail"),
                     rs.getString("cancel_note"),
                     instant(rs.getObject("requested_at", LocalDateTime.class)),
                     deposit,
@@ -116,6 +117,7 @@ class MyReservationsController {
      * 내 예약 한 건. 보낸 가게 · 수수료는 손님에게 보여주지 않는다(FR-CUS-05, 11-25 (5)).
      *
      * @param cancelNote 사장님 확정 취소 사유(D28, 없으면 null)
+     * @param cancelDetail 휴업으로 인한 취소면 closure, 아니면 null(D30)
      * @param cancelable 지금 취소할 수 있는지(신청 · 확정이고 가게 취소 마감 전)
      * @param refundIfCanceled 지금 취소하면 돌려받는 예약금(취소할 수 없으면 null, D6 규칙)
      */
@@ -128,6 +130,7 @@ class MyReservationsController {
             int partySize,
             String status,
             String cancelReason,
+            String cancelDetail,
             String cancelNote,
             Instant requestedAt,
             int depositAmount,
