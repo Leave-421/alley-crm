@@ -46,8 +46,8 @@ class AvailabilityStep implements ReservationRequestStep {
         // 예약 가능 기간: 운영 시간대 기준 오늘 포함 booking_window_days일(FR-RSV-01 #4, FR-RSV-05 #4 · #5, D30 12-04 1-8)
         LocalDate today = LocalDate.ofInstant(ctx.getRequestedAt(), SlotRules.SERVICE_ZONE);
         LocalDate day = LocalDate.ofInstant(ctx.getStartAt(), SlotRules.SERVICE_ZONE);
-        // 영업 상태 · 예약 받기 · 탈퇴 신청(D25)은 슬롯 조회 · 변경과 같은 판단(D30)
-        if (!slots.acceptsOn(store, day)) {
+        // 가입 · 예약 받기 · 휴업 · 운영 중단은 슬롯 조회 · 변경 · 가게 reservable과 같은 판단(C26 · D30)
+        if (!slots.acceptsOn(store, today, day)) {
             throw slotUnavailable();
         }
         if (!ctx.getStartAt().isAfter(ctx.getRequestedAt())) {

@@ -15,6 +15,9 @@ record StoreClosureState(String businessStatus, LocalDate startDate, LocalDate e
     static final String OPEN = "open";
     static final String PAUSED = "paused";
     static final String CLOSED = "closed";
+    static final String SCHEDULED = "scheduled";
+    static final String ACTIVE = "active";
+    static final String OVERDUE = "overdue";
 
     /** 오늘(KST) 실제 상태. closed &gt; paused &gt; open 순으로 본다 */
     String status(LocalDate today) {
@@ -22,6 +25,17 @@ record StoreClosureState(String businessStatus, LocalDate startDate, LocalDate e
         if (PAUSED.equals(businessStatus)) return PAUSED;
         if (startDate != null && !today.isBefore(startDate)) return PAUSED;
         return OPEN;
+    }
+
+    /**
+     * 휴업 단계(12-04 계약 1-1): {@code scheduled} 시작 전 · {@code active} 휴업 중 · {@code overdue} 종료 예정일이 지났지만 직접
+     * 재개하지 않음(종료 예정일 다음 날 KST 00:00부터). 일정이 없거나 운영 중단이면 null(응답의 {@code closure: null}).
+     */
+    String phase(LocalDate today) {
+        if (CLOSED.equals(businessStatus) || startDate == null) return null;
+        if (today.isBefore(startDate)) return SCHEDULED;
+        if (expectedEndDate != null && today.isAfter(expectedEndDate)) return OVERDUE;
+        return ACTIVE;
     }
 
     /**

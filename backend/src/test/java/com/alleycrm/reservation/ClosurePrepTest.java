@@ -52,16 +52,16 @@ class ClosurePrepTest {
     @Test
     void 영업_중_예약_받기_켜짐_탈퇴_신청_아님일_때만_받는다() {
         LocalDate day = LocalDate.of(2026, 12, 6);
-        assertThat(slots.acceptsOn(slots.read(store).orElseThrow(), day)).isTrue();
+        assertThat(slots.acceptsOn(slots.read(store).orElseThrow(), day.minusDays(1), day)).isTrue();
 
         jdbc.update("UPDATE store SET business_status = 'paused' WHERE id = ?", store);
-        assertThat(slots.acceptsOn(slots.read(store).orElseThrow(), day)).isFalse();
+        assertThat(slots.acceptsOn(slots.read(store).orElseThrow(), day.minusDays(1), day)).isFalse();
 
         jdbc.update("UPDATE store SET business_status = 'open', reservation_enabled = FALSE WHERE id = ?", store);
-        assertThat(slots.acceptsOn(slots.read(store).orElseThrow(), day)).isFalse();
+        assertThat(slots.acceptsOn(slots.read(store).orElseThrow(), day.minusDays(1), day)).isFalse();
 
         jdbc.update("UPDATE store SET reservation_enabled = TRUE, join_status = 'withdraw_requested' WHERE id = ?", store);
-        assertThat(slots.acceptsOn(slots.read(store).orElseThrow(), day)).isFalse();
+        assertThat(slots.acceptsOn(slots.read(store).orElseThrow(), day.minusDays(1), day)).isFalse();
     }
 
     @Test

@@ -224,11 +224,28 @@ Map<Long, Boolean> closedOn(Collection<Long> storeIds, LocalDate date) // 그 �
 
 - **시각**: 서버 Clock(`AppClock`)의 지금, KST 날짜. 추천 점수 등의 기준 시각과 따로다.
 - **상태 판정**(`effectiveStatus(es)`): `closed`(운영 중단) > `paused`(휴업 중: 사장님이 바꾼 휴업, 또는 휴업 일정의 시작일 KST 00:00부터. 종료 예정일이 지나도 직접 재개 전까지 `paused`) > `open`. 휴업 예정(시작 전)은 `open`.
-- **날짜 판정**(`closedOn`): 운영 중단이면 모든 날 `true`. 휴업 일정이 있으면 시작일 ~ 종료 예정일(양 끝 포함) `true`, 종료 예정일 다음 날부터 `false`. 단 종료 예정일이 이미 지났는데 재개하지 않았거나(`overdue`) 무기한이면 시작일 뒤 모든 날 `true`. 일정 없이 휴업인 기존 행은 무기한으로 본다. **영업시간 · 휴무 요일 · 예약 받기 · 예약 가능 기간은 보지 않는다**(날짜 접수 최종 판단은 `StoreSlotReader.acceptsOn`이 이것과 함께 본다). 오늘 이후 날짜의 신규 접수 · 예약 목적 추천용이며, 지난 예약 당시 휴업이었는지는 비영업 구간 이력으로 따로 판정한다.
+- **날짜 판정**(`closedOn`): 운영 중단이면 모든 날 `true`. 휴업 일정이 있으면 시작일 ~ 종료 예정일(양 끝 포함) `true`, 종료 예정일 다음 날부터 `false`. 단 종료 예정일이 이미 지났는데 재개하지 않았거나(`overdue`) 무기한이면 시작일 뒤 모든 날 `true`. 일정 없이 휴업인 기존 행은 무기한으로 본다. **영업시간 · 휴무 요일 · 예약 받기 · 예약 가능 기간은 보지 않는다**(날짜 접수 최종 판단은 아래 「날짜 접수 판단」의 `StoreDayRule`이 이것과 함께 본다). 오늘 이후 날짜의 신규 접수 · 예약 목적 추천용이며, 지난 예약 당시 휴업이었는지는 비영업 구간 이력으로 따로 판정한다.
 - **ID 규칙**(두 일괄 메서드 같음): 빈 목록이면 SQL 없이 빈 `Map`. 같은 ID는 한 번. **없는 ID는 `Map`에 넣지 않는다** — 호출 쪽은 키가 없으면 후보에서 뺀다(`getOrDefault(id, "closed")` · `getOrDefault(id, true)`처럼 막힌 쪽으로 다룬다).
 - **가입 상태는 섞지 않는다**: 참여 가게(`approved` · `withdraw_requested`) 거르기는 호출 쪽 기존 조건 그대로.
 - **잠금**: 일반 조회라 쓰기 경합 판단(쿠폰 복원 · 휴업 저장 직후 재확인 등)에는 쓰지 않는다. 그런 경로는 가게 행 `FOR UPDATE`로 직접 다시 읽는다(9장 잠금 순서).
 - **데이터**(`V202612051400`): 가게 행 `closure_start_date` · `closure_expected_end_date` · `closure_notice` · `closure_version`, 이력 표 `store_closure_period(store_id, type paused|closed, start_at, end_at)` — `[start_at, end_at)` UTC, 끝이 비면 진행 중. 기존 `PUT /owner/store/status`로 영업 상태가 바뀌면 진행 중 구간을 그 시각에 닫고 같은 시각에 새 구간을 연다(공백 없음). 휴업은 오늘 시작 · 무기한 일정, 그 밖은 일정을 비우고 `closure_version`을 올린다. 마이그레이션은 참여 가게의 지금 휴업 · 운영 중단에만 `business_status_changed_at`부터의 열린 구간을 백필한다(최종 탈퇴 제외).
+
+#### 서버 내부: 날짜 접수 판단 (C26 #490 · D30 #491)
+
+12-04 최종 계약 1-2 · 1-3 · 4장 「날짜 판단 공통화」. 그 날짜(KST)에 새 예약 · 예약 변경을 받는지는 `com.alleycrm.store.StoreDayRule` **하나**로 정한다. 예약 신청(단계 30) · 예약 변경 · `available-slots`의 `acceptingReservations` · 가게 응답 `reservable`이 모두 이것을 쓴다.
+
+```java
+boolean acceptsOn(Facts store, LocalDate today, LocalDate day)          // 가입 · 예약 받기 · 휴업 · 운영 중단(기간 제외)
+boolean withinBookingWindow(int bookingWindowDays, LocalDate today, LocalDate day) // 오늘 ~ 오늘 + (N − 1)일
+boolean acceptsNewOn(Facts store, LocalDate today, LocalDate day)       // 위 둘 다 = acceptingReservations
+boolean reservable(Facts store, LocalDate today)                        // 기간 안에 acceptsNewOn인 날이 하루라도
+```
+
+- 받는 조건: `joinStatus = approved`(탈퇴 신청 중은 받지 않음, D25) · `reservationEnabled` · 그날 `closedOn`이 아님(운영 중단은 모든 날, 휴업은 시작일 ~ 종료 예정일 양 끝 포함, 무기한 · 재개 지연은 시작일 뒤 모든 날, 일정 없이 휴업인 기존 행은 무기한) · 예약 가능 기간 안.
+- 유한 휴업 중이면 종료 예정일 다음 날부터 받는다. 종료 예정일이 지나도 직접 재개하지 않으면(`overdue`) 그 자정부터 모든 날을 막는다.
+- 예약 변경: 같은 날 시각 · 인원 변경은 기간을 보지 않는다(기존 확정 장기 예약 보호, D30). 다른 날로 옮기면 기간도 본다. 휴업 · 운영 중단 · 예약 받기 · 가입 조건은 언제나 본다.
+- 보지 않는 것: 영업시간 · 휴무 요일 · 슬롯 정원(슬롯 계산 D5가 본다). 휴무 요일에는 `slots: []`이고 `acceptingReservations`는 그대로다(계약 13장 「휴무일을 넣는지」 — 넣지 않는다).
+- 서버 검증이 최종이다: 화면에 접수 가능으로 보였어도 신청 · 변경 순간 판단이 바뀌면 `slot_unavailable`.
 
 ### 가게 목록 · 위치 (C6)
 
@@ -241,14 +258,20 @@ Map<Long, Boolean> closedOn(Collection<Long> storeIds, LocalDate date) // 그 �
   "id": "string", "regionId": "string", "name": "string", "category": "cafe", "alley": "center",
   "mapX": 30.0, "mapY": 30.0, "realLat": null, "realLng": null, "address": "string | null",
   "openTime": "10:00", "closeTime": "22:00", "closedDays": ["mon"],
-  "businessStatus": "open", "reservationEnabled": true, "reservable": true, "joinStatus": "approved"
+  "businessStatus": "open", "reservationEnabled": true, "reservable": true,
+  "closure": { "phase": "scheduled", "startDate": "2026-12-10", "expectedEndDate": "2026-12-14", "notice": "내부 공사로 쉬어요" },
+  "joinStatus": "approved"
 }
 ```
 
 - `category` · `alley` · `closedDays` · `businessStatus` · `joinStatus`: `CONTRACTS.md` 「3」 `store.*`.
 - `mapX` · `mapY`: 골목 안 표시 좌표(비어 있으면 `null`). `realLat` · `realLng`: 검증된 실제 좌표만, 아니면 `null`.
 - `openTime` · `closeTime`: `HH:mm`(Asia/Seoul 벽시계). 승인 전 값이 없으면 `null`.
-- `reservable`: 지금 예약을 받는 가게인지 — `businessStatus`가 `open`이고 `reservationEnabled`가 `true`. 저장하지 않고 계산한다. 슬롯 · 영업시간 계산은 D5.
+- `businessStatus`: 서버 시계 기준 **지금 실제** 영업 상태(`open` · `paused` · `closed`). 저장된 값이 아니라 휴업 일정까지 보고 판정한다 — 휴업 예정(시작 전)은 `open`, 시작일 KST 00:00부터는 `paused`(종료 예정일이 지나도 직접 재개 전까지 `paused`). (C26 #490, 12-04 계약 1-2)
+- `reservationEnabled`: 사장님이 정한 예약 받기 값 그대로.
+- `closure`: 휴업 일정 `{ "phase", "startDate", "expectedEndDate", "notice" }` 또는 `null`(일정이 없거나 운영 중단). `phase`는 `scheduled` 시작 전 · `active` 휴업 중 · `overdue` 종료 예정일이 지났지만 직접 재개하지 않음(종료 예정일 다음 날 KST 00:00부터). `startDate` · `expectedEndDate`는 KST `YYYY-MM-DD`, 둘 다 휴업에 포함, 무기한이면 `expectedEndDate: null`. `notice`는 일반 텍스트(줄바꿈 포함, HTML로 해석하지 않음), 없으면 `null`. `scheduled`는 `businessStatus: open`, `active` · `overdue`는 `paused`다. (12-04 계약 1-1)
+- `reservable`: 오늘 포함 가게별 N일(예약 가능 기간) 안에 **날짜 접수 판단**(아래 「서버 내부: 날짜 접수 판단」)을 통과하는 날이 하루라도 있으면 `true`. 빈 슬롯을 보장하지 않는다(그날 시간대가 모두 찼거나 휴무 요일이어도 바뀌지 않는다). 예: 유한 휴업 중이라도 종료 예정일 다음 날이 기간 안이면 `true`, 무기한 · 재개 지연 · 운영 중단 · 예약 받기 꺼짐 · 탈퇴 신청 중이면 `false`. 저장하지 않고 계산한다(12-04 계약 1-2).
+- 목록(`GET /api/v1/stores`)은 휴업 일정 · 접수 재료를 SQL 한 번으로 읽는다(가게마다 따로 읽지 않는다). 날짜별 슬롯은 D5 `available-slots`로 고른 가게 하나만 부른다.
 
 #### `GET /api/v1/regions` — 권역 목록
 
@@ -314,6 +337,38 @@ Map<Long, Boolean> closedOn(Collection<Long> storeIds, LocalDate date) // 그 �
 - 요청: `{ "openTime": "10:00", "closeTime": "22:00", "closedDays": ["mon"] }` — 규칙은 가게 가입 신청의 `StoreJoinInfo`와 같다(`openTime` < `closeTime`, `closedDays` 생략 가능 · 같은 요일 중복 불가). 휴무일은 요일 순서(mon → sun)로 저장 · 응답한다.
 - 예약 가능 시간(D5 「슬롯 계산」)과 예약 신청 검사가 바뀐 값을 바로 쓴다(FR-STO-02 #4). 이미 받은 예약은 그대로 둔다.
 - 실패: `invalid` · `unauthorized` · `forbidden_role` · `csrf_invalid`
+
+### 휴업 일정 (C26)
+
+사장님이 휴업 기간 · 공지를 정한다(O-03, FR-STO-02 #5 ~ #9 · #14 ~ #16, 12-04 최종 계약 1-5 ~ 1-7). 가게는 세션 계정에서만 정한다.
+
+- 역할: 사장님, 참여 가게(승인 · 탈퇴 신청 중)만(`StoreService.requireApprovedOwnStore`). 손님 · 상인회 · 승인 전 가게의 사장님은 `403 forbidden_role`, 로그인 안 하면 `401 unauthorized`. 쓰기(`POST` · `PUT` · `DELETE`)는 `X-XSRF-TOKEN` 필요(없으면 `403 csrf_invalid`).
+- 날짜는 KST `YYYY-MM-DD`, 시작일 · 종료 예정일 둘 다 휴업에 포함. 무기한이면 `expectedEndDate: null`. 종료 예정일은 공지용이고 자동 재개는 없다(지나면 `overdue`).
+- `closure`는 §1 `Store`의 `closure`와 같은 객체(일정이 없거나 운영 중단이면 `null`), `businessStatus`는 실제 상태.
+- `targetsVersion`: 서버가 만드는 불투명 문자열(요청 날짜 · 저장 일정 · 단계 · 실제 상태 · 일정 변경 횟수 · ID순 대상의 ID · 상태 · 시작 · 인원 · 환불액의 해시). 화면은 비교 · 전달만 한다.
+- 오류 코드는 기존 것만 쓴다(`invalid` · `forbidden_role` · `conflict` · `unauthorized` · `csrf_invalid`). `409` 응답에 새 대상 · 새 버전이 들어 있다고 가정하지 않는다.
+
+#### `GET /api/v1/owner/store/closure` — 지금 휴업 일정
+
+- 응답 `200`: `{ "closure": {…} | null, "businessStatus": "open", "targetsVersion": "…", "conflicts": [{ "reservationId": "41", "startAt": "2026-12-11T03:00:00Z", "partySize": 2, "maskedName": "김*수", "status": "confirmed" }] }`
+- `conflicts`: 휴업 기간(시작일 ~ 종료 예정일, 무기한이면 끝 없음)과 겹치는데 아직 시작하지 않은 확정 예약, ID순. 이름은 사장님 예약 목록과 같은 마스킹. 일정이 없으면 `[]`. 정상 저장 뒤에는 보통 비어 있다(예: 이 기능 전에 휴업으로 바꾼 가게에서 넘어온 예약).
+- `targetsVersion`: 저장된 날짜를 그대로 다시 보낼 때의 버전이다. 날짜를 그대로 두고 공지만 바꾸는 저장에 그대로 쓸 수 있다.
+- 실패: `unauthorized` · `forbidden_role`
+
+#### `POST /api/v1/owner/store/closure/preview` — 취소 대상 미리보기
+
+- 요청: `{ "startDate": "2026-12-10", "expectedEndDate": "2026-12-14" | null }`
+- 응답 `200`: `{ "targets": [{ "reservationId": "41", "startAt": "…Z", "partySize": 2, "maskedName": "김*수", "depositAmount": 20000, "refundAmount": 20000 }], "targetCount": 1, "totalRefund": 20000, "targetsVersion": "…" }` — 대상이 없으면 `targets: []` · `0` · `0`. `refundAmount`는 예상 환불액(남은 예약금 전액).
+- 저장 · 취소 · 버전 변경이 없다(예약 · DB를 바꾸지 않음).
+- 대상: 이 날짜로 저장하면 **새로** 휴업에 들어오는 날짜 범위의 확정 예약 중 아직 시작하지 않은 것(D30 `ReservationStateService.closureTargets`). 예약 가능 기간과 무관하다(기간을 줄이기 전에 받은 장기 예약도 대상). 새로 들어오는 범위: 일정이 없으면 요청 기간 전체, 늘리면 늘어난 앞 · 뒤 조각(둘 다면 두 조각, 같은 예약은 한 번), 줄이기 · 공지만 수정은 없음(이미 취소된 예약은 되살리지 않는다).
+- 날짜 검사(아래 순서):
+  1. 운영 중단(`businessStatus: closed`) → `409 conflict`
+  2. 날짜 형식 · 시작일 없음 → `400 invalid`
+  3. 시작한 휴업(`active` · `overdue`)의 시작일 변경 → `409 conflict`
+  4. 새 일정 · 시작 전 일정의 시작일이 오늘보다 앞 → `400 invalid`(오늘은 허용). 시작한 휴업은 저장된 과거 시작일 그대로 보낸다
+  5. 종료 예정일 < 시작일 → `400 invalid`
+  6. 시작한 휴업의 종료 예정일을 오늘보다 앞으로 바꾸기 → `400 invalid`(곧바로 재개 지연이 되므로 영업 재개를 쓴다. 저장된 종료 예정일 그대로는 허용 — 계약 13장 C 선택)
+- 실패: `invalid` · `conflict` · `unauthorized` · `forbidden_role` · `csrf_invalid`
 
 ### 고객 목록 · 고객 카드 · 손님 등급 (C9 · C10)
 
@@ -1105,7 +1160,7 @@ D2 ~ D18 · D28. 예약 신청(바로 확정) · 상태 · 사장님 확정 취�
 ```
 
   - `slots`: 그 영업일의 모든 슬롯(휴무일이면 빈 목록). `available`은 예약 받는 중 · 예약 가능 기간 안 · 지금 이후 · 자리 남음일 때 `true`.
-  - `acceptingReservations`: 영업 상태가 `open`이고 예약 받기가 켜져 있고 **탈퇴 신청 중이 아니고** `date`가 예약 가능 기간(오늘 포함 N일) 안이면 `true`. `false`면 모든 슬롯이 `available: false`(D30 #491에서 기간 조건을 더함).
+  - `acceptingReservations`: 요청한 `date`에 예약 접수가 가능한지 — 가게 응답 `reservable`과 같은 **날짜 접수 판단**(§1 「서버 내부: 날짜 접수 판단」)으로, 승인된 가게(탈퇴 신청 중이 아님) · 예약 받기 켜짐 · 그날이 휴업 · 운영 중단이 아님(휴업 시작일 ~ 종료 예정일 양 끝 포함, 무기한 · 재개 지연은 시작일 뒤 모든 날) · 예약 가능 기간(오늘 포함 N일) 안이면 `true`. `false`면 모든 슬롯이 `available: false`. 한 날짜의 시간대가 모두 찼어도 접수 가능한 날이면 `true`로 남는다(C26 #490 · D30 #491, 12-04 계약 1-3).
   - 탈퇴 신청 중(`withdraw_requested`)인 가게는 새 예약 신청 · 예약 변경을 `slot_unavailable`로 거절한다. 기존 예약은 그대로 지금 규칙(방문 · 취소 · 환불 · 자동 처리)으로 끝난다(D25, 11-29 협의).
   - `maxPartySize`: `null`이면 제한 없음. 화면은 인원 선택 상한으로 쓴다.
   - 보였던 슬롯도 신청 순간 자리가 차면 신청이 `slot_unavailable`이 될 수 있다.

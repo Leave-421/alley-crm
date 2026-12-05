@@ -101,8 +101,8 @@ class ReservationChangeService {
         // 예약 가능 기간은 다른 날짜로 옮길 때만 새 기간으로 본다. 같은 날 시각 · 인원 변경은 기간이 줄었다는 이유로 막지 않는다
         // (기존 확정 예약은 그대로 둔다, D30 #491 · 12-04 계약 5장)
         boolean sameDay = day.equals(LocalDate.ofInstant(r.getStartAt(), ServiceTime.ZONE));
-        // 영업 상태 · 예약 받기 · 탈퇴 신청(D25)은 슬롯 조회 · 신규 예약과 같은 판단(D30)
-        if (!slots.acceptsOn(store, day) || !start.isAfter(now)
+        // 가입 · 예약 받기 · 휴업 · 운영 중단은 슬롯 조회 · 신규 예약 · 가게 reservable과 같은 판단(C26 · D30)
+        if (!slots.acceptsOn(store, today, day) || !start.isAfter(now)
                 || (!sameDay && !store.withinBookingWindow(today, day))
                 || !SlotRules.isSlotStart(store, start) || taken) {
             throw new ApiException(ErrorCode.SLOT_UNAVAILABLE);

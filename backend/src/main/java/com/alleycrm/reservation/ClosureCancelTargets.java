@@ -32,7 +32,7 @@ class ClosureCancelTargets {
 
     private static final String TARGET_COLUMNS = """
             SELECT id, reservation_no, start_at, party_size, deposit_amount, customer_id FROM reservation
-            WHERE store_id = ? AND status = ? AND start_at > ? AND start_at >= ?
+            WHERE store_id = ? AND status = ? AND start_at > ?
             """;
 
     private final JdbcTemplate jdbc;
@@ -49,16 +49,29 @@ class ClosureCancelTargets {
      * @param expectedEndDate 종료 예정일(그날 포함). null이면 무기한
      */
     List<ClosureTarget> read(long storeId, LocalDate startDate, LocalDate expectedEndDate, Instant now, boolean lock) {
-        if (startDate == null || (expectedEndDate != null && expectedEndDate.isBefore(startDate))) {
-            throw new IllegalArgumentException("휴업 범위가 올바르지 않다: " + startDate + " ~ " + expectedEndDate);
+        return read(storeId, List.of(new ClosureRange(startDate, expectedEndDate)), now, lock);
+    }
+
+    /**
+     * 여러 날짜 범위의 대상을 한 번에(ID 오름차순, 겹친 범위여도 한 번씩). 범위가 없으면 SQL 없이 빈 목록.
+     * 앞뒤로 함께 넓힌 휴업처럼 두 범위여도 잠그는 읽기는 한 번이라 예약 잠금이 한 묶음으로 잡힌다.
+     */
+    List<ClosureTarget> read(long storeId, List<ClosureRange> ranges, Instant now, boolean lock) {
+        if (ranges.isEmpty()) {
+            return List.of();
         }
-        List<Object> args = new ArrayList<>(List.of(storeId, ReservationStatus.CONFIRMED, utc(now),
-                utc(startDate.atStartOfDay(ServiceTime.ZONE).toInstant())));
-        String sql = TARGET_COLUMNS;
-        if (expectedEndDate != null) {
-            sql += " AND start_at < ?";
-            args.add(utc(expectedEndDate.plusDays(1).atStartOfDay(ServiceTime.ZONE).toInstant()));
+        List<Object> args = new ArrayList<>(List.of(storeId, ReservationStatus.CONFIRMED, utc(now)));
+        List<String> conditions = new ArrayList<>();
+        for (ClosureRange range : ranges) {
+            args.add(utc(range.startDate().atStartOfDay(ServiceTime.ZONE).toInstant()));
+            if (range.endDate() == null) {
+                conditions.add("start_at >= ?");
+            } else {
+                conditions.add("(start_at >= ? AND start_at < ?)");
+                args.add(utc(range.endDate().plusDays(1).atStartOfDay(ServiceTime.ZONE).toInstant()));
+            }
         }
+        String sql = TARGET_COLUMNS + " AND (" + String.join(" OR ", conditions) + ")";
         sql += " ORDER BY id" + (lock ? " FOR UPDATE" : "");
         List<Row> rows = jdbc.query(sql, (rs, n) -> new Row(rs.getLong("id"), rs.getString("reservation_no"),
                 instant(rs.getObject("start_at", LocalDateTime.class)), rs.getInt("party_size"),

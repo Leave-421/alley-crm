@@ -145,14 +145,26 @@ public class ReservationStateService {
         return closureTargets.read(storeId, startDate, expectedEndDate, now(), false);
     }
 
+    /** {@link #closureTargets}를 여러 범위에(C26 PUT의 새로 포함되는 범위, 앞뒤로 넓히면 둘). ID 오름차순 한 번씩, 범위가 없으면 빈 목록 */
+    @Transactional(readOnly = true)
+    public List<ClosureTarget> closureTargets(long storeId, List<ClosureRange> ranges) {
+        return closureTargets.read(storeId, ranges, now(), false);
+    }
+
     /**
      * {@link #closureTargets}와 같은 대상을 휴업 저장 트랜잭션 안에서 잠그고 최신 값으로 읽는다(가게 → 예약 ID 오름차순, 9장).
      * C26 PUT이 대상 버전을 다시 계산할 때 쓴다. 가게 행을 이미 잠갔어도 다시 잠근다(같은 트랜잭션이면 그대로 통과).
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public List<ClosureTarget> lockClosureTargets(long storeId, LocalDate startDate, LocalDate expectedEndDate) {
+        return lockClosureTargets(storeId, List.of(new ClosureRange(startDate, expectedEndDate)));
+    }
+
+    /** {@link #lockClosureTargets}를 여러 범위에. 잠그는 읽기는 한 번(예약 잠금이 한 묶음) */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public List<ClosureTarget> lockClosureTargets(long storeId, List<ClosureRange> ranges) {
         lockStore(storeId);
-        return closureTargets.read(storeId, startDate, expectedEndDate, now(), true);
+        return closureTargets.read(storeId, ranges, now(), true);
     }
 
     /**
@@ -170,7 +182,19 @@ public class ReservationStateService {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public ClosureCancelResult cancelForClosure(long storeId, LocalDate startDate, LocalDate expectedEndDate) {
-        List<Long> ids = lockClosureTargets(storeId, startDate, expectedEndDate).stream().map(ClosureTarget::reservationId).toList();
+        return cancelForClosure(storeId, List.of(new ClosureRange(startDate, expectedEndDate)));
+    }
+
+    /**
+     * {@link #cancelForClosure}를 여러 범위에 한 번에(C26 PUT이 앞뒤로 함께 넓힐 때). 대상을 한 번에 모아 잠그므로 같은 예약이 두 번
+     * 처리되지 않고, 잠금 순서(가게 → 예약 → 쿠폰 → 행사 → 지갑)도 한 묶음으로 지킨다. 범위가 없으면 0건.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public ClosureCancelResult cancelForClosure(long storeId, List<ClosureRange> ranges) {
+        if (ranges.isEmpty()) {
+            return new ClosureCancelResult(List.of(), 0);
+        }
+        List<Long> ids = lockClosureTargets(storeId, ranges).stream().map(ClosureTarget::reservationId).toList();
         if (ids.isEmpty()) {
             return new ClosureCancelResult(List.of(), 0);
         }

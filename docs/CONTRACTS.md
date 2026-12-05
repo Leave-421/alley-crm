@@ -30,7 +30,8 @@ D1(#12)에서 정한 enum 값의 **유일한 목록**이다. DB에는 이 문자
 | 가게 업종 `store.category` | `restaurant` 음식점 · `cafe` 카페 · `dessert` 디저트 · `pub` 주점 · `workshop` 공방 · `bookstore` 서점 · `gift_shop` 소품샵 · `stationery` 문구점 |
 | 소속 골목 `store.alley` | `front_gate` 정문 앞 · `center` 중앙 · `back_street` 뒷길 |
 | 가게 가입 상태 `store.joinStatus` | `requested` 신청 · `approved` 승인 · `rejected` 거절 · `withdraw_requested` 탈퇴 신청 · `withdrawn` 탈퇴 |
-| 영업 상태 `store.businessStatus` | `open` 영업 · `paused` 휴업 · `closed` 운영 중단 (사장님이 바꿈) |
+| 영업 상태 `store.businessStatus` | `open` 영업 · `paused` 휴업 · `closed` 운영 중단. 응답은 서버 시계 기준 실제 상태(휴업 일정 시작일부터 `paused`, C26 #490) |
+| 휴업 단계 `closure.phase` | `scheduled` 휴업 예정(시작 전) · `active` 휴업 중 · `overdue` 종료 예정일이 지났지만 직접 재개하지 않음 (C26 #490, `CONTRACTS_API.md` §1 `Store`) |
 | 휴무일 `store.closedDays` | `mon` · `tue` · `wed` · `thu` · `fri` · `sat` · `sun`의 목록. 빈 목록이면 연중무휴 |
 | 역할 `account.role` | `customer` 손님(회원) · `owner` 사장님 · `association` 상인회 (「2. 역할」) |
 | 손님 종류 `customer.type` | `member` 회원 · `guest` 비회원 |
