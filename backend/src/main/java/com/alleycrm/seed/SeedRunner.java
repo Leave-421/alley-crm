@@ -88,6 +88,8 @@ class SeedRunner {
         log.info("[seed] 공공데이터 기본값 {}행 ({})", publicStatRows, PublicStatFile.LOCATION);
 
         if (mode == SeedSafetyGuard.Mode.DRY_RUN) {
+            SeedMenuData menus = SeedMenuDataLoader.load(regionStores);
+            log.info("[seed] 대표 메뉴 입력 검증: 가게 {}곳", menus.stores().size());
             log.info("[seed] dry-run: 검사만 했고 DB는 바꾸지 않았습니다. 다시 넣으려면 --seed.confirm={} 를 주세요.",
                     SeedSafetyGuard.CONFIRM_TOKEN);
             return;
@@ -95,6 +97,7 @@ class SeedRunner {
         SeedLoader.Result result = loader.resetAndLoad(regionStores);
         log.info("[seed] 지운 표 {}개 {}", result.clearedTables().size(), result.clearedTables());
         log.info("[seed] 권역 1개, 가게 {}곳을 넣었습니다.", result.regionStores().storeIdsByCode().size());
+        log.info("[seed] 대표 메뉴: 가게 {}곳", result.menuStores());
         log.info("[seed] 시연 계정 {}", result.demoAccounts());
         log.info("[seed] 공공데이터 기본값 {}행", result.publicStats());
         DemoPeriod period = result.period();
