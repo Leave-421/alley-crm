@@ -425,6 +425,57 @@ class MyCouponApiTest {
         assertThat(storesById(mine()).get(id(storeF)).get("downloadStatus").asString()).isEqualTo("unavailable");
     }
 
+    @Test
+    void 재다운로드는_실제_영업_상태로_판단하고_받아_둔_쿠폰은_그대로_E28() throws Exception {
+        // 지금 = 11-30 12:00 KST. 모두 30일 넘게 지난 만료 쿠폰만 있어 영업 상태만 판단을 가른다
+        long held = storeCoupon(customer, eventA, storeA, NOW_UTC.minusDays(2), "downloaded", null);
+        String heldExpiresAt = itemsById(mine()).get(id(held)).get("expiresAt").asString();
+        storeCoupon(customer, eventA, storeA, NOW_UTC.minusDays(40), "expired", null);
+        // A: 저장값은 open인데 오늘부터 휴업 일정 → 실제 paused
+        jdbc.update("UPDATE store SET closure_start_date = '2026-11-30', closure_expected_end_date = '2026-12-02' WHERE id = ?",
+                storeA);
+        // B: 12-03부터 휴업 예정, 지금은 영업 중
+        storeCoupon(customer, eventB, storeB, NOW_UTC.minusDays(40), "expired", null);
+        jdbc.update("UPDATE store SET closure_start_date = '2026-12-03', closure_expected_end_date = '2026-12-05' WHERE id = ?",
+                storeB);
+        // C: 종료 예정일이 지났는데 재개하지 않음(재개 지연)
+        long storeC = store("책갈피");
+        long eventC = activeEvent(storeC, 1000);
+        storeCoupon(customer, eventC, storeC, NOW_UTC.minusDays(40), "expired", null);
+        jdbc.update("UPDATE store SET business_status = 'paused', closure_start_date = '2026-11-20', "
+                + "closure_expected_end_date = '2026-11-25' WHERE id = ?", storeC);
+        // D: 무기한 휴업
+        long storeD = store("국수");
+        long eventD = activeEvent(storeD, 1000);
+        storeCoupon(customer, eventD, storeD, NOW_UTC.minusDays(40), "expired", null);
+        jdbc.update("UPDATE store SET business_status = 'paused', closure_start_date = '2026-11-28' WHERE id = ?", storeD);
+        // E: 영업 중 + 예약 받기만 끔 → 발급은 계속
+        long storeE = store("꽃집");
+        long eventE = activeEvent(storeE, 1000);
+        storeCoupon(customer, eventE, storeE, NOW_UTC.minusDays(40), "expired", null);
+        jdbc.update("UPDATE store SET reservation_enabled = FALSE WHERE id = ?", storeE);
+        // 상인회 쿠폰은 가게 영업 상태로 막지 않는다(stores에 넣지 않음)
+        long association = associationCoupon(associationEvent(), NOW_UTC.minusDays(1), "downloaded", null);
+
+        Map<String, JsonNode> mineStores = storesById(mine());
+        Map<Long, String> expected = Map.of(storeA, "unavailable", storeB, "available", storeC, "unavailable",
+                storeD, "unavailable", storeE, "available");
+        assertThat(mineStores).hasSize(expected.size());
+        for (Map.Entry<Long, String> e : expected.entrySet()) {
+            JsonNode offer = body(mvc.perform(get("/api/v1/coupon-offers/" + e.getKey()).session(member)));
+            JsonNode listed = mineStores.get(id(e.getKey()));
+            assertThat(listed.get("downloadStatus").asString()).as("store " + e.getKey()).isEqualTo(e.getValue());
+            assertThat(listed.get("downloadStatus")).as("store " + e.getKey()).isEqualTo(offer.get("downloadStatus"));
+        }
+
+        // 휴업이 시작된 가게의 받아 둔 쿠폰은 상태 · 기한 그대로(연장 · 취소 없음), 상인회 쿠폰도 그대로
+        Map<String, JsonNode> items = itemsById(mine());
+        assertThat(items.get(id(held)).get("status").asString()).isEqualTo("downloaded");
+        assertThat(items.get(id(held)).get("expiresAt").asString()).isEqualTo(heldExpiresAt);
+        assertThat(statusOf(held)).isEqualTo("downloaded");
+        assertThat(items.get(id(association)).get("status").asString()).isEqualTo("downloaded");
+    }
+
     // ---- 필터 ----
 
     @Test

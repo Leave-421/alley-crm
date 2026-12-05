@@ -23,6 +23,7 @@ import com.alleycrm.coupon.repository.MyCouponReader.ReservationRow;
 import com.alleycrm.coupon.repository.MyCouponReader.StoreRow;
 import com.alleycrm.customer.CustomerService;
 import com.alleycrm.store.StoreJoinStatus;
+import com.alleycrm.store.StoreService;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -46,29 +47,33 @@ import org.springframework.transaction.annotation.Transactional;
  *       {@code applied}는 기한이 지나도 그대로다(FR-CPN-05 #3).</li>
  *   <li>필터는 이 화면 기준 상태 · 발급 주체로 건다. 재다운로드 판단({@code stores})은 필터와 상관없이 전체 쿠폰 · 전체 발급 이력으로
  *       한다.</li>
- *   <li>재다운로드: 3.4 쿠폰 상세와 같은 규칙({@link DownloadLimit}, 진행 중 행사 · 수량 · 가게 영업 · 탈퇴 신청). 상인회 쿠폰은 행사당
- *       1장이라 넣지 않는다.</li>
+ *   <li>재다운로드: 3.4 쿠폰 상세와 같은 규칙({@link DownloadLimit}, 진행 중 행사 · 수량 · 가게 영업 · C26 실제 영업 상태 · 탈퇴 신청).
+ *       상인회 쿠폰은 행사당 1장이라 넣지 않는다.</li>
  * </ul>
- * 쿼리는 쿠폰 수와 상관없이 고정이다: 쿠폰, 가게 행사, 상인회 행사, 가게, 예약, 진행 중 행사, 지난 다운로드 각 1번.
+ * 쿼리는 쿠폰 수와 상관없이 고정이다: 쿠폰, 가게 행사, 상인회 행사, 가게, 예약, 진행 중 행사, 지난 다운로드, 실제 영업 상태 각 1번.
  */
 @Service
 public class MyCouponService {
+
+    private static final String OPEN = "open";
 
     private final CouponRepository coupons;
     private final CouponPolicyRepository events;
     private final AssociationCouponEventRepository associationEvents;
     private final MyCouponReader reader;
     private final CustomerService customers;
+    private final StoreService storeStatuses;
     private final Clock clock;
 
     public MyCouponService(CouponRepository coupons, CouponPolicyRepository events,
             AssociationCouponEventRepository associationEvents, MyCouponReader reader, CustomerService customers,
-            Clock clock) {
+            StoreService storeStatuses, Clock clock) {
         this.coupons = coupons;
         this.events = events;
         this.associationEvents = associationEvents;
         this.reader = reader;
         this.customers = customers;
+        this.storeStatuses = storeStatuses;
         this.clock = clock;
     }
 
@@ -140,7 +145,7 @@ public class MyCouponService {
 
     /**
      * 가게 쿠폰이 있는 가게마다 지금 그 가게 쿠폰을 받을 수 있는지. 3.4 {@code CouponOfferService.offer}와 같은 순서로 판단한다:
-     * 손님에게 안 보이는 가게(탈퇴 등) · 진행 중 행사 없음 · 수량 끝 · 영업 중 아님 · 탈퇴 신청 중이면 {@code unavailable},
+     * 손님에게 안 보이는 가게(탈퇴 등) · 진행 중 행사 없음 · 수량 끝 · 영업 중 아님(C26 실제 영업 상태 포함) · 탈퇴 신청 중이면 {@code unavailable},
      * 아니면 그 행사의 지난 다운로드(운영 중단 · 최종 탈퇴로 적용 취소된 것은 빼고, 읽을 때 뺀다)로 {@link DownloadLimit}.
      */
     private List<StoreDownload> downloads(long customerId, Set<Long> storeIds, Map<Long, StoreRow> stores, Instant now) {
@@ -151,13 +156,14 @@ public class MyCouponService {
         Map<Long, List<PastDownloadRow>> past = reader
                 .pastDownloads(customerId, active.values().stream().map(CouponPolicy::getId).toList()).stream()
                 .collect(Collectors.groupingBy(PastDownloadRow::couponPolicyId));
+        Map<Long, String> effective = storeStatuses.effectiveStatuses(storeIds);
         return storeIds.stream().sorted().map(storeId -> {
             StoreRow row = stores.get(storeId);
             TargetStore store = new TargetStore(row.id(), row.joinStatus(), row.businessStatus());
             CouponPolicy event = active.get(storeId);
             DownloadLimit.Result result;
             if (!StoreJoinStatus.isParticipating(row.joinStatus()) || event == null || !event.isBenefitAvailable()
-                    || !store.acceptsNewDownloads()) {
+                    || !store.acceptsNewDownloads() || !OPEN.equals(effective.get(storeId))) {
                 result = new DownloadLimit.Result(DownloadStatus.UNAVAILABLE, null);
             } else {
                 List<PastDownload> history = past.getOrDefault(event.getId(), List.of()).stream()
