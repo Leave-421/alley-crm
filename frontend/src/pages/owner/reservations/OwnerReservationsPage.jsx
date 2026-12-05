@@ -127,10 +127,13 @@ export default function OwnerReservationsPage() {
   function handleDecided(reservation, message) {
     setNotice(message);
     if (!reservation) return;
-    const { id, status, cancelReason, cancelNote = null, visitAmount = null, visitedAt = null, coupon = null, referralConfirmed = false, referralFee = null } = reservation;
+    // cancelDetail · refundAmount(D30 #540): 취소 표시 · 실제 환불액도 응답 그대로 반영한다
+    const { id, status, cancelReason, cancelDetail = null, cancelNote = null, refundAmount = null, visitAmount = null, visitedAt = null, coupon = null, referralConfirmed = false, referralFee = null } = reservation;
     setResult((previous) => ({
       ...previous,
-      items: previous.items.map((item) => (item.id === id ? { ...item, status, cancelReason, cancelNote, visitAmount, visitedAt, coupon, referralConfirmed, referralFee } : item)),
+      items: previous.items.map((item) =>
+        item.id === id ? { ...item, status, cancelReason, cancelDetail, cancelNote, refundAmount, visitAmount, visitedAt, coupon, referralConfirmed, referralFee } : item,
+      ),
     }));
   }
 

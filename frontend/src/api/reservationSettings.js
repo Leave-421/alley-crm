@@ -9,7 +9,7 @@ export const SETTINGS_LIMITS = Object.freeze({
   slotMinutes: { min: 10, max: 240, step: 10 },
   capacityPerSlot: { min: 1, max: 50 },
   maxPartySize: { min: 1, max: 100 }, // null = 제한 없음
-  bookingWindowDays: { min: 1, max: 60, default: 30 },
+  bookingWindowDays: { min: 1, max: 7, default: 7 }, // 오늘 포함 N일(D30 #491, 12-04 최종 계약 1-8)
   cancelDeadlineHours: { min: 0, max: 24 }, // 24시간 전보다 이르게 못 잡음(FR-RSV-05 #1)
   lateCancelRefundRate: { min: 0, max: 1, scale: 3 }, // null = 권역 설정값
   depositPerPerson: { min: 0, max: 1_000_000 },

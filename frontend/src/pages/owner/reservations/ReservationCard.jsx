@@ -2,7 +2,7 @@ import { useId, useState } from 'react';
 import { Link } from 'react-router';
 import { ApiError } from '@/api/client.js';
 import {
-  CANCEL_REASON_LABELS,
+  describeCancel,
   cancelOwnerReservation,
   confirmCouponUse,
   RESERVATION_STATUS_LABELS,
@@ -54,13 +54,7 @@ export default function ReservationCard({ reservation, referralFeeRate, nowMs, o
         </p>
       )}
 
-      {canceled && cancelReason && (
-        <p className={styles.cancelReason}>
-          취소 사유: {CANCEL_REASON_LABELS[cancelReason] ?? cancelReason}
-          {/* 사장님 취소 때 적은 사유(D28, cancelNote). 손님에게도 같은 사유가 알림으로 간다 */}
-          {reservation.cancelNote && ` · ${reservation.cancelNote}`}
-        </p>
-      )}
+      {canceled && cancelReason && <CancelInfo reservation={reservation} />}
 
       <p className={styles.cardMeta}>
         {details.join(' · ')} · {/* O-13 예약 상세(A27): 예약 번호 · 진행 단계 · 취소 환불 기준 */}
@@ -137,6 +131,18 @@ function ConfirmedActions({ reservation, referralFeeRate, nowMs, onDecided, onOu
   );
 }
 
+/** 취소 사유 한 줄(describeCancel): 휴업 취소 · 가게 측 취소(+사장님이 적은 사유) · 자동 취소 · 손님 취소, 서버 refundAmount 기준 환불 */
+function CancelInfo({ reservation }) {
+  const { label, note, refund } = describeCancel(reservation);
+  return (
+    <p className={styles.cancelReason}>
+      취소 사유: {label}
+      {note && ` · ${note}`}
+      {refund && ` · ${refund}`}
+    </p>
+  );
+}
+
 /**
  * 사장님 확정 예약 취소(D28 #460, '가게 측 취소'): 불가피한 사유를 적고(1 ~ 200자) 한 번 더 확인한다.
  * 예약금은 100% 환불되고 적용 쿠폰은 적용 취소돼 손님이 다시 쓸 수 있다. 손님에게 사유와 함께 취소 알림이 간다.
@@ -169,7 +175,9 @@ function StoreCancelAction({ reservation, onDecided, onOutdated, onClose }) {
     setError(null);
     try {
       const result = await cancelOwnerReservation(reservation.id, trimmed);
-      onDecided(result, `${who} 예약을 취소했어요 · 가게 측 취소 · ${refund}. 손님에게 사유와 함께 알림이 가요.`);
+      // 실제 환불액은 응답 refundAmount(서버 기준). 없으면 금액 없이 안내한다
+      const refunded = describeCancel(result).refund;
+      onDecided(result, `${who} 예약을 취소했어요 · 가게 측 취소${refunded ? ` · ${refunded}` : ''}. 손님에게 사유와 함께 알림이 가요.`);
     } catch (caught) {
       if (caught instanceof ApiError && (caught.code === 'conflict' || caught.code === 'not_found')) {
         onOutdated(`${who} 예약은 확정 상태가 아니거나 예약 시각이 지나 취소할 수 없어요. 목록을 다시 불러왔어요.`);

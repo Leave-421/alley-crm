@@ -238,14 +238,18 @@ function rejectNonOwner() {
 const MOCK_DAY = [
   { time: '17:30', partySize: 2, status: 'visited', cancelReason: null, customerType: 'member', maskedName: '이*우', fromRecommendation: false, requestNote: null, depositAmount: 0 },
   { time: '18:00', partySize: 3, status: 'confirmed', cancelReason: null, customerType: 'member', maskedName: '김*연', fromRecommendation: true, requestNote: null, depositAmount: 15000 },
-  { time: '18:30', partySize: 2, status: 'canceled', cancelReason: 'customer_canceled', customerType: 'member', maskedName: '박*율', fromRecommendation: false, requestNote: null, depositAmount: 10000 },
+  { time: '18:30', partySize: 2, status: 'canceled', cancelReason: 'customer_canceled', customerType: 'member', maskedName: '박*율', fromRecommendation: false, requestNote: null, depositAmount: 10000, refundAmount: 10000 },
   { time: '19:00', partySize: 2, status: 'confirmed', cancelReason: null, customerType: 'guest', maskedName: '김*코', fromRecommendation: false, requestNote: '창가 자리면 좋겠어요', depositAmount: 0 },
+  // refundAmount 칸이 생기기 전 가게 측 취소 행은 null일 수 있다(1-4)
   { time: '19:30', partySize: 4, status: 'canceled', cancelReason: 'store_rejected', customerType: 'guest', maskedName: '정*늘', fromRecommendation: true, requestNote: null, depositAmount: 20000 },
   { time: '20:00', partySize: 1, status: 'canceled', cancelReason: 'auto_canceled', customerType: 'guest', maskedName: null, fromRecommendation: false, requestNote: null, depositAmount: 0 },
   { time: '20:30', partySize: 2, status: 'confirmed', cancelReason: null, customerType: 'member', maskedName: '최*아', fromRecommendation: true, requestNote: '아이 의자 1개', depositAmount: 10000 },
   { time: '21:30', partySize: 3, status: 'confirmed', cancelReason: null, customerType: 'guest', maskedName: '한*름', fromRecommendation: false, requestNote: null, depositAmount: 0 },
   // 사장님이 예약 시각 전에 취소한 예약(D28 #460): 가게 측 취소 + 사유
-  { time: '21:00', partySize: 2, status: 'canceled', cancelReason: 'store_rejected', cancelNote: '재료 소진으로 영업을 일찍 마쳐요', customerType: 'member', maskedName: '송*비', fromRecommendation: false, requestNote: null, depositAmount: 10000 },
+  { time: '21:00', partySize: 2, status: 'canceled', cancelReason: 'store_rejected', cancelNote: '재료 소진으로 영업을 일찍 마쳐요', customerType: 'member', maskedName: '송*비', fromRecommendation: false, requestNote: null, depositAmount: 10000, refundAmount: 10000 },
+  // 휴업으로 취소된 예약(D30 #540, cancelDetail closure): 예약금 전액 환불 · 예약금이 없으면 환불 0원
+  { time: '16:30', partySize: 2, status: 'canceled', cancelReason: 'store_rejected', cancelDetail: 'closure', customerType: 'member', maskedName: '윤*호', fromRecommendation: false, requestNote: null, depositAmount: 20000, refundAmount: 20000 },
+  { time: '16:00', partySize: 1, status: 'canceled', cancelReason: 'store_rejected', cancelDetail: 'closure', customerType: 'guest', maskedName: '서*진', fromRecommendation: false, requestNote: null, depositAmount: 0, refundAmount: 0 },
 ];
 
 // 사장님 취소(D28 #460) · 방문 처리(D11)로 바뀐 칸. 예약 id → { status, cancelReason, cancelNote?, visitAmount?, visitedAt? }.
@@ -313,6 +317,9 @@ function mockOwnerReservations(date) {
     const status = changed.status ?? item.status;
     const cancelReason = changed.status ? changed.cancelReason : item.cancelReason;
     const cancelNote = changed.status ? (changed.cancelNote ?? null) : (item.cancelNote ?? null);
+    // 휴업 취소 표시 · 실제 환불액(12-04 최종 계약 1-4). 일반 미방문 · 예전 가게 측 취소 행은 null
+    const cancelDetail = changed.status ? (changed.cancelDetail ?? null) : (item.cancelDetail ?? null);
+    const refundAmount = changed.status ? (changed.refundAmount ?? null) : (item.refundAmount ?? null);
     // 처음부터 방문인 목 예약은 방문 금액 30,000원으로 본다
     const visitAmount = changed.visitAmount ?? (item.status === 'visited' ? 30000 : null);
     const visitedAt = changed.visitedAt ?? (item.status === 'visited' ? startAt.toISOString() : null);
@@ -327,7 +334,9 @@ function mockOwnerReservations(date) {
       expectedArrivalAt: status === 'confirmed' && MOCK_DELAY_MINUTES[index] ? new Date(startAt.getTime() + MOCK_DELAY_MINUTES[index] * 60_000).toISOString() : null,
       status,
       cancelReason,
+      cancelDetail,
       cancelNote,
+      refundAmount,
       requestedAt: new Date(startAt.getTime() - 26 * 3_600_000).toISOString(),
       requestNote: item.requestNote,
       depositAmount: item.depositAmount,
@@ -375,9 +384,9 @@ async function cancelOwnerReservation(info) {
   if (!found) return errorResponse(404, 'not_found', '예약을 찾을 수 없어요.');
   if (found.status !== 'confirmed') return errorResponse(409, 'conflict', '확정된 예약만 취소할 수 있어요.');
   if (Date.parse(found.startAt) <= Date.now() + offsetMs) return errorResponse(409, 'conflict', '예약 시각이 지나 취소할 수 없어요.');
-  const next = { status: 'canceled', cancelReason: 'store_rejected', cancelNote: reason };
+  const next = { status: 'canceled', cancelReason: 'store_rejected', cancelDetail: null, cancelNote: reason, refundAmount: found.depositAmount };
   decided.set(found.id, next);
-  return HttpResponse.json(toReservation({ ...found, ...next, coupon: null, refundAmount: found.depositAmount }));
+  return HttpResponse.json(toReservation({ ...found, ...next, coupon: null }));
 }
 
 export const reservationHandlers = [

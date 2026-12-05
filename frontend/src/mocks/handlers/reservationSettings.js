@@ -11,7 +11,7 @@ let settings = {
   slotMinutes: 60,
   capacityPerSlot: 2,
   maxPartySize: null,
-  bookingWindowDays: 30,
+  bookingWindowDays: 7, // 기본 7, 오늘 포함 N일(D30)
   cancelDeadlineHours: 3,
   lateCancelRefundRate: null,
   depositPerPerson: 0,
@@ -35,7 +35,7 @@ function isValid(body) {
     isIntIn(body.capacityPerSlot, 1, 50) &&
     'maxPartySize' in body &&
     (body.maxPartySize === null || isIntIn(body.maxPartySize, 1, 100)) &&
-    isIntIn(body.bookingWindowDays, 1, 60) &&
+    isIntIn(body.bookingWindowDays, 1, 7) &&
     isIntIn(body.cancelDeadlineHours, 0, 24) &&
     'lateCancelRefundRate' in body &&
     (rate === null || (typeof rate === 'number' && rate >= 0 && rate <= 1 && Math.abs(Math.round(rate * 1000) - rate * 1000) < 1e-6)) &&
