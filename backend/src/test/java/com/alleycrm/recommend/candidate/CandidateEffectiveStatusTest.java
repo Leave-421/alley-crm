@@ -6,7 +6,7 @@ import com.alleycrm.TestcontainersConfiguration;
 import com.alleycrm.account.AccountPrincipal;
 import com.alleycrm.account.AccountRole;
 import com.alleycrm.common.time.AppClock;
-import com.alleycrm.store.StoreService;
+import com.alleycrm.store.StoreClosureService;
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -36,7 +36,7 @@ class CandidateEffectiveStatusTest {
     @Autowired
     CandidateService service;
     @Autowired
-    StoreService stores;
+    StoreClosureService closures;
     @Autowired
     AppClock clock;
     @Autowired
@@ -126,7 +126,7 @@ class CandidateEffectiveStatusTest {
         long paused = store("휴업 중", "paused", LocalDate.of(2026, 12, 1), null);
         assertThat(service.findCandidates(base, NOW, CandidateRequester.UNIDENTIFIED)).doesNotContain(paused);
 
-        stores.changeStatus(owner(paused), "open", true); // C26 직접 재개: 일정이 비워진다
+        closures.resume(owner(paused)); // C26 직접 재개(휴업 API): 일정이 비워진다. 상태 API로 실제 휴업 → 영업은 409
         em.flush(); // 테스트 트랜잭션 안이라 커밋 대신 반영
 
         assertThat(service.findCandidates(base, NOW, CandidateRequester.UNIDENTIFIED)).containsExactly(open, paused);
