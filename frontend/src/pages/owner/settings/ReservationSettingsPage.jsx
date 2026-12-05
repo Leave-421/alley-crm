@@ -11,7 +11,7 @@ import styles from './ReservationSettings.module.css';
 /**
  * O-03 가게 · 예약 설정(B10). 기준: 07-screens O-03, FR-STO-02, FR-RSV-05 · 06 · 08,
  * CONTRACTS_API.md 「사장님 내 가게 (C22)」 · 「예약 운영 설정 · 슬롯 (D5)」.
- * 위쪽은 영업 상태 · 예약 받기(C22), 그 아래 휴업 기간 · 공지(B32 초안, 계약 전이라 화면 안에서만), 아래쪽은 예약 운영 설정(D5). 영업시간 · 휴무일은 O-12(B24)에서 정한다.
+ * 위쪽은 영업 상태 · 예약 받기(C22), 그 아래 휴업 기간 · 공지(B32, C26 휴업 API), 아래쪽은 예약 운영 설정(D5). 영업시간 · 휴무일은 O-12(B24)에서 정한다.
  */
 export default function ReservationSettingsPage() {
   const [reloadCount, setReloadCount] = useState(0);
@@ -70,7 +70,7 @@ export default function ReservationSettingsPage() {
       {state.status === 'ready' && (
         <>
           <StoreStatusForm key={`${state.store.businessStatus}-${state.store.reservationEnabled}`} store={state.store} onSaved={handleStoreSaved} />
-          <ClosurePlanForm businessStatus={state.store.businessStatus} />
+          <ClosurePlanForm storeStatus={`${state.store.businessStatus}-${state.store.reservationEnabled}`} onChanged={() => setReloadCount((count) => count + 1)} />
           <ReservationSettingsForm settings={state.settings} onSaved={handleSettingsSaved} />
         </>
       )}

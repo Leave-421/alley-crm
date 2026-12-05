@@ -10,6 +10,9 @@ import { MOCK_STORES } from '@/map/storeCatalog.js';
 // 시연용 시각 조작(D18). 목은 시연 도구가 켜진 서버처럼 동작한다. 새로고침하면 실제 시각으로 돌아간다.
 let offsetMs = 0;
 
+/** 시연 시계가 반영된 목의 지금(ms). 다른 목(휴업 C26 등)이 날짜 판단에 쓴다 */
+export const mockNowMs = () => Date.now() + offsetMs;
+
 /** 한 요청 안에서는 같은 '지금'을 쓴다(맞춘 시각이 밀리초 차이로 1분 전으로 보이지 않게). */
 function clockResponse(realNowMs = Date.now()) {
   return HttpResponse.json({

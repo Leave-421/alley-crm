@@ -213,3 +213,18 @@
   flex-direction: column;
   gap: var(--space-2);
 }
+
+/* 휴업 공지: 줄바꿈 그대로(HTML은 해석하지 않는다, 글자 그대로) */
+.preLine {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+/* 휴업으로 취소될 예약 목록 */
+.targetList {
+  margin: 0;
+  padding-left: 1.2em;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}

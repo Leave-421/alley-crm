@@ -22,6 +22,7 @@ import { analyticsHandlers } from './analytics.js'; // 1의 상인회 방문 흐
 import { storePerformanceHandlers } from './storePerformance.js'; // 1의 상인회 가게 성과 비교(C19)
 import { extraMetricsHandlers } from './extraMetrics.js'; // 1의 추가 지표 · 쿠폰 지표(C21)
 import { reservationStatsHandlers } from './reservationStats.js'; // 1의 사장님 예약 · 취소 분석(#394)
+import { ownerClosureHandlers } from './ownerClosure.js'; // 사장님 휴업 API(C26 #490, 12-04 최종 계약 1-5)
 
 // 목 핸들러는 CONTRACTS_API.md 절(담당)별 파일로 나눈다. 이 파일은 합치기만 한다.
 // account.js = 1의 계정(C2), store.js = 1의 가게 가입 · 목록 · 위치(C5 · C6).
@@ -51,4 +52,5 @@ export const handlers = [
   ...storePerformanceHandlers,
   ...extraMetricsHandlers,
   ...reservationStatsHandlers,
+  ...ownerClosureHandlers,
 ];
