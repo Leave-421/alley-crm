@@ -121,7 +121,7 @@ export default function ReservationSettingsForm({ settings, onSaved }) {
         inputMode="numeric"
         value={draft.bookingWindowDays}
         onChange={update('bookingWindowDays')}
-        hint="오늘부터 며칠 뒤까지 예약을 받을지. 1 ~ 60일, 기본 30일"
+        hint="오늘 포함 며칠 동안 예약을 받을지(7이면 오늘 ~ 6일 뒤). 1 ~ 7일, 기본 7일. 줄여도 이미 받은 예약은 그대로예요."
         error={errors.bookingWindowDays}
       />
 

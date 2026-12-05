@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import buttonStyles from '@/components/Button/Button.module.css';
 import { ApiError } from '@/api/client.js';
-import { CANCEL_REASON_LABELS, RESERVATION_STATUS_LABELS, getOwnerReservation } from '@/api/ownerReservations.js';
+import { describeCancel, RESERVATION_STATUS_LABELS, getOwnerReservation } from '@/api/ownerReservations.js';
 import { getReservationSettings } from '@/api/reservationSettings.js';
 import { formatTime, formatWon, toDateKey } from '@/pages/owner/reservations/reservationFormat.js';
 import { describeAppliedCoupon } from '@/pages/owner/reservations/visitPreview.js';
@@ -84,7 +84,9 @@ export default function OwnerReservationDetailPage() {
   const delayMinutes = reservation.expectedArrivalAt ? Math.max(0, Math.round((Date.parse(reservation.expectedArrivalAt) - Date.parse(reservation.startAt)) / 60_000)) : null;
   const perPerson = reservation.partySize > 0 ? Math.round(reservation.depositAmount / reservation.partySize) : 0;
   const lateRate = settings?.lateCancelRefundRate ?? REGION_LATE_REFUND_RATE;
-  const statusText = status === 'canceled' ? `취소${CANCEL_REASON_LABELS[reservation.cancelReason] ? ` · ${CANCEL_REASON_LABELS[reservation.cancelReason]}` : ''}` : (RESERVATION_STATUS_LABELS[status] ?? status);
+  // 취소 표시는 O-01 카드와 같은 규칙(describeCancel: 휴업 취소 → 가게 측 취소 → 자동 취소 → 손님 취소, 환불은 서버 refundAmount)
+  const cancel = status === 'canceled' ? describeCancel(reservation) : null;
+  const statusText = cancel ? `취소 · ${cancel.label}` : (RESERVATION_STATUS_LABELS[status] ?? status);
 
   return (
     <main className={styles.page}>
@@ -144,8 +146,9 @@ export default function OwnerReservationDetailPage() {
           <p className={styles.stepCanceled}>
             {statusText}. 취소된 예약은 방문 처리 · 쿠폰 사용 확인을 하지 않아요.
           </p>
-          {/* 사장님이 확정 예약을 취소할 때 적은 사유(D28 #460). 손님 알림에도 같은 사유가 간다 */}
-          {reservation.cancelNote && <p className={styles.cap}>취소 사유: {reservation.cancelNote}</p>}
+          {/* 사장님이 확정 예약을 취소할 때 적은 사유(D28 #460, 휴업 취소는 없음). 손님 알림에도 같은 사유가 간다 */}
+          {cancel.note && <p className={styles.cap}>취소 사유: {cancel.note}</p>}
+          {cancel.refund && <p className={styles.cap}>환불: {cancel.refund}</p>}
         </section>
       ) : (
         <ol className={`${styles.card} ${styles.steps}`}>

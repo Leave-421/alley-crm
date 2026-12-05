@@ -21,6 +21,27 @@ export const CANCEL_REASON_LABELS = Object.freeze({
   auto_canceled: '자동 취소',
 });
 
+const won = (amount) => `${amount.toLocaleString('ko-KR')}원`;
+
+/**
+ * 취소된 예약의 표시(12-04 최종 계약 1-4, D30 #540). O-01 카드와 O-13 상세가 같이 쓴다.
+ * 판단 순서: cancelDetail "closure"(가게 휴업으로 취소) → store_rejected(가게 측 취소 + cancelNote) → auto_canceled(일반 미방문) → customer_canceled.
+ * 휴업 여부를 cancelNote나 공지 문자열로 추정하지 않는다. 환불은 서버 refundAmount만 쓴다(depositAmount를 환불액으로 보지 않음):
+ * 양수면 그 금액, 0이면 '돌려줄 예약금 없음', null이면 금액 없이(예전 가게 측 취소 행 · 일반 미방문).
+ * @returns {{ label: string, note: string | null, refund: string | null }}
+ */
+export function describeCancel(reservation) {
+  const { cancelDetail, cancelReason, cancelNote, refundAmount } = reservation;
+  let label = CANCEL_REASON_LABELS[cancelReason] ?? cancelReason ?? '취소';
+  let note = null;
+  if (cancelDetail === 'closure') label = '가게 휴업으로 취소';
+  else if (cancelReason === 'store_rejected') note = cancelNote || null;
+  else if (cancelReason === 'auto_canceled') label = '자동 취소(방문 처리 · 취소 없이 다음 날)';
+  let refund = null;
+  if (typeof refundAmount === 'number') refund = refundAmount > 0 ? `예약금 ${won(refundAmount)} 환불` : '돌려줄 예약금 없음';
+  return { label, note, refund };
+}
+
 /**
  * 날짜별 예약 목록(D4). date는 운영 시간대(Asia/Seoul) 'YYYY-MM-DD'. 시각 순, 하루치 전부.
  * @returns {Promise<{ date: string, items: object[] }>}
