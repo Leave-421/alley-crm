@@ -93,10 +93,23 @@ class OwnerStoreApiTest {
     }
 
     @Test
-    void FR_STO_02_1_휴업으로_바꾸면_예약을_안_받고_바뀐_시각과_이벤트가_남는다() throws Exception {
+    void 새_휴업은_상태_API로_정할_수_없어_409이고_아무것도_바뀌지_않는다_C26() throws Exception {
+        // 휴업은 기간과 함께 휴업 일정 API(PUT /owner/store/closure)로 정한다(12-04 계약 4장 「상태 API 연동」)
         changeStatus(login(ownerLogin), Map.of("businessStatus", "paused", "reservationEnabled", true))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("conflict"));
+
+        assertThat(jdbc.queryForObject("SELECT business_status FROM store WHERE id = ?", String.class, storeId)).isEqualTo("open");
+        assertThat(jdbc.queryForObject("SELECT business_status_changed_at FROM store WHERE id = ?", LocalDateTime.class, storeId)).isNull();
+        assertThat(events.stream(StoreBusinessStatusChangedEvent.class)).isEmpty();
+        slots().andExpect(jsonPath("$.acceptingReservations").value(true));
+    }
+
+    @Test
+    void FR_STO_02_1_운영_중단으로_바꾸면_예약을_안_받고_바뀐_시각과_이벤트가_남는다() throws Exception {
+        changeStatus(login(ownerLogin), Map.of("businessStatus", "closed", "reservationEnabled", true))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.businessStatus").value("paused"))
+                .andExpect(jsonPath("$.businessStatus").value("closed"))
                 .andExpect(jsonPath("$.reservable").value(false));
 
         // 쿠폰 30일 제한 해제(CouponLimitRepository)가 이 시각 전 다운로드를 뺀다. DB에는 UTC 벽시계로 들어간다.
@@ -105,7 +118,7 @@ class OwnerStoreApiTest {
         assertThat(changedAt.toInstant(ZoneOffset.UTC)).isBetween(NOW, NOW.plusSeconds(60));
         // 미사용 쿠폰 적용 취소(E14)가 이 이벤트를 받는다.
         assertThat(events.stream(StoreBusinessStatusChangedEvent.class))
-                .containsExactly(new StoreBusinessStatusChangedEvent(storeId, "paused"));
+                .containsExactly(new StoreBusinessStatusChangedEvent(storeId, "closed"));
         // 추천 후보(CandidateRepository) · 예약 신청(AvailabilityStep)과 같은 기준
         slots().andExpect(jsonPath("$.acceptingReservations").value(false))
                 .andExpect(jsonPath("$.slots[*].available").value(Matchers.everyItem(Matchers.is(false))));

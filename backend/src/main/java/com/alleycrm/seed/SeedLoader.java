@@ -36,12 +36,13 @@ class SeedLoader {
     private final DemoCourseSeeder demoCourses;
     private final DemoCouponSeeder demoCoupons;
     private final DemoUpcomingSeeder demoUpcoming;
+    private final DemoClosureSeeder demoClosures;
     private final Clock clock;
 
     SeedLoader(JdbcTemplate jdbc, SeedTableCleaner cleaner, RegionStoreSeeder regionStores, DemoMenuSeeder demoMenus,
             DemoAccountSeeder demoAccounts,
             PublicStatSeeder publicStats, DemoReservationSeeder demoReservations, DemoCourseSeeder demoCourses,
-            DemoCouponSeeder demoCoupons, DemoUpcomingSeeder demoUpcoming, Clock clock) {
+            DemoCouponSeeder demoCoupons, DemoUpcomingSeeder demoUpcoming, DemoClosureSeeder demoClosures, Clock clock) {
         this.jdbc = jdbc;
         this.cleaner = cleaner;
         this.regionStores = regionStores;
@@ -52,12 +53,14 @@ class SeedLoader {
         this.demoCourses = demoCourses;
         this.demoCoupons = demoCoupons;
         this.demoUpcoming = demoUpcoming;
+        this.demoClosures = demoClosures;
         this.clock = clock;
     }
 
     record Result(List<String> clearedTables, RegionStoreSeeder.Result regionStores, int menuStores, List<String> demoAccounts,
             int publicStats, DemoReservationSeeder.Result demoReservations, DemoCourseSeeder.Result demoCourses,
-            DemoCouponSeeder.Result demoCoupons, DemoPeriod period, DemoUpcomingSeeder.Result demoUpcoming) {
+            DemoCouponSeeder.Result demoCoupons, DemoPeriod period, DemoUpcomingSeeder.Result demoUpcoming,
+            DemoClosureSeeder.Result demoClosures) {
     }
 
     @Transactional
@@ -76,8 +79,10 @@ class SeedLoader {
             DemoCourseSeeder.Result courses = demoCourses.insert(regionStoreData, stores, reservations);
             DemoCouponSeeder.Result coupons = demoCoupons.insert(regionStoreData, stores, reservations, courses);
             DemoUpcomingSeeder.Result upcoming = demoUpcoming.insert(regionStoreData, stores, reservations, now);
+            // 휴업 · 운영 중단 사례는 마지막에 실제 서비스 경로로(다가올 예약 · 쿠폰이 모두 있어야 취소 · 환불 · 되돌림이 운영과 같다)
+            DemoClosureSeeder.Result closures = demoClosures.insert(stores, now);
             return new Result(cleared, stores, menuData.stores().size(), accounts, stats, reservations, courses,
-                    coupons, period, upcoming);
+                    coupons, period, upcoming, closures);
         } finally {
             releaseLock();
         }

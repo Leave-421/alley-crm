@@ -22,9 +22,6 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Store {
 
-    /** 영업 상태 `store.businessStatus` 값 중 영업(CONTRACTS.md 「3」) */
-    static final String BUSINESS_OPEN = "open";
-
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -138,16 +135,16 @@ public class Store {
         return true;
     }
 
+    /** 예약 받기만 바꾼다(영업 상태가 요청과 이미 같을 때, C26). 휴업 일정 · 공지는 건드리지 않는다 */
+    void changeReservationEnabled(boolean reservationEnabled) {
+        this.reservationEnabled = reservationEnabled;
+    }
+
     /** 사장님이 영업시간 · 휴무일을 바꾼다(C22). 예약 가능 시간(D5)이 이 칸을 읽는다. */
     void changeHours(LocalTime openTime, LocalTime closeTime, String closedDays) {
         this.openTime = openTime;
         this.closeTime = closeTime;
         this.closedDays = closedDays;
-    }
-
-    /** 지금 예약을 받는 가게: 영업 중이고 예약 받기가 켜져 있음(FR-STO-02). 저장하지 않고 계산한다. */
-    boolean isReservable() {
-        return BUSINESS_OPEN.equals(businessStatus) && reservationEnabled;
     }
 
     private void applyInfo(StoreJoinInfo info) {

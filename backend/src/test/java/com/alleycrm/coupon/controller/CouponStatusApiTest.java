@@ -344,7 +344,7 @@ class CouponStatusApiTest {
         long otherStores = coupon(event(otherStore, "'fixed_discount', 3000, NULL, NULL, NULL"), otherStore,
                 NOW_UTC.minusDays(1), "downloaded", null);
 
-        changeStatus("paused", true).andExpect(status().isOk());
+        pauseFromToday(); // 휴업은 휴업 일정으로만 정한다(C26, 상태 API의 새 휴업은 409). 오늘 시작한 일정 = 실제 휴업
 
         assertThat(statusOf(downloaded)).isEqualTo("downloaded");
         assertThat(statusOf(applied)).isEqualTo("applied");
@@ -502,6 +502,12 @@ class CouponStatusApiTest {
     }
 
     /** 사장님 영업 상태 · 예약 받기 변경(C22). */
+    /** 오늘(KST) 시작한 휴업 일정: 저장값은 open이고 실제 상태는 휴업(C26) */
+    private void pauseFromToday() {
+        jdbc.update("UPDATE store SET closure_start_date = ? WHERE id = ?",
+                java.time.LocalDate.ofInstant(NOW, java.time.ZoneId.of("Asia/Seoul")), store);
+    }
+
     private ResultActions changeStatus(String businessStatus, boolean reservationEnabled) throws Exception {
         return mvc.perform(put("/api/v1/owner/store/status").session(owner).with(TestCsrf.csrf(mvc))
                 .contentType(MediaType.APPLICATION_JSON)

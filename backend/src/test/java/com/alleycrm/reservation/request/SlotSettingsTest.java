@@ -231,7 +231,7 @@ class SlotSettingsTest {
     @Test
     void 자정을_넘겨_영업하면_새벽_슬롯도_전날_영업일() {
         StoreSnapshot pub = new StoreSnapshot(1, 1, "approved", "open", true,
-                LocalTime.of(18, 0), LocalTime.of(2, 0), "sat", 60, 1, 30, 0, null);
+                LocalTime.of(18, 0), LocalTime.of(2, 0), "sat", 60, 1, 30, 0, null, null, null);
         // 금 영업일(11-27): 18:00 ~ 01:00 시작 슬롯 8개
         List<Instant> fri = SlotRules.slotsOf(pub, java.time.LocalDate.of(2026, 11, 27));
         assertThat(fri).hasSize(8);

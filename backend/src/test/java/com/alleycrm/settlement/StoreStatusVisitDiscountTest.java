@@ -98,7 +98,7 @@ class StoreStatusVisitDiscountTest {
         long r = visitedWithCoupon("applied");
         long coupon = couponOf(r);
 
-        changeStatus("paused").andExpect(status().isOk());
+        pauseFromToday(); // 휴업은 휴업 일정으로만 정한다(C26, 상태 API의 새 휴업은 409). 오늘 시작한 일정 = 실제 휴업
 
         correctTo(r, 13000).andExpect(status().isOk()).andExpect(jsonPath("$.feeDifference").value(40));
         assertKeptWithDiscount(coupon, "applied");
@@ -216,6 +216,12 @@ class StoreStatusVisitDiscountTest {
     private void assertKeptWithDiscount(long coupon, String expectedStatus) {
         assertThat(statusOf(coupon)).isEqualTo(expectedStatus);
         assertThat(jdbc.queryForObject("SELECT discount_applied FROM coupon WHERE id = ?", Integer.class, coupon)).isEqualTo(3000);
+    }
+
+    /** 오늘(KST) 시작한 휴업 일정: 저장값은 open이고 실제 상태는 휴업(C26) */
+    private void pauseFromToday() {
+        jdbc.update("UPDATE store SET closure_start_date = ? WHERE id = ?",
+                java.time.LocalDate.ofInstant(NOW, java.time.ZoneId.of("Asia/Seoul")), storeB);
     }
 
     private ResultActions changeStatus(String businessStatus) throws Exception {
