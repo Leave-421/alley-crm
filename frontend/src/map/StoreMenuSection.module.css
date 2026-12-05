@@ -1,0 +1,66 @@
+.section {
+  margin: 0 0 4px;
+}
+
+.title {
+  margin: 18px 0 8px;
+  color: var(--color-ink-900);
+  font-size: 15px;
+  line-height: 21px;
+  font-weight: 800;
+}
+
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* 사진 · 이름 · 가격을 한 줄에. 사진이 없으면 칸을 비워 두지 않고 글자만 왼쪽에 붙는다 */
+.item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--color-gray-100);
+}
+
+.item:last-child {
+  border-bottom: 0;
+}
+
+.photo {
+  flex: none;
+  width: 56px;
+  height: 56px;
+  border-radius: 14px;
+  background: var(--color-gray-100);
+  object-fit: cover;
+}
+
+.name {
+  min-width: 0;
+  flex: 1;
+  color: var(--color-ink-900);
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.price {
+  flex: none;
+  color: var(--color-ink-800);
+  font-size: 13.5px;
+  line-height: 19px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.note {
+  margin: 4px 0 0;
+  color: var(--color-ink-500);
+  font-size: 12px;
+  line-height: 17px;
+}
