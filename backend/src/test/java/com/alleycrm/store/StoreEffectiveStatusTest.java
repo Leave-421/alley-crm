@@ -139,15 +139,14 @@ class StoreEffectiveStatusTest {
 
     @Test
     void 상태_API로_바꾸면_구간을_닫고_공백_없이_새로_열며_일정과_버전이_따라간다() throws Exception {
-        long id = store("approved", "open", null, null);
+        // 이 기능 전에 상태 API로 휴업한 가게(백필된 열린 구간 · 오늘 시작 무기한 일정). 새 휴업은 상태 API로 걸 수 없다(C26 409)
+        long id = store("approved", "paused", LocalDate.of(2026, 12, 9), null);
+        jdbc.update("INSERT INTO store_closure_period (store_id, type, start_at) VALUES (?, 'paused', ?)", id,
+                LocalDateTime.ofInstant(BEFORE_MIDNIGHT.minusSeconds(3600), ZoneOffset.UTC));
         String owner = "effowner" + System.nanoTime();
         accountService.createOwner(id, owner, PASSWORD);
         MockHttpSession session = login(owner);
-
-        changeStatus(session, "paused", true);
         assertThat(stores.effectiveStatus(id)).isEqualTo("paused");
-        assertThat(schedule(id)).containsEntry("closure_start_date", java.sql.Date.valueOf(LocalDate.of(2026, 12, 9)))
-                .containsEntry("closure_expected_end_date", null).containsEntry("closure_version", 1);
 
         clock.setTo(BEFORE_MIDNIGHT.plusSeconds(3600));
         changeStatus(session, "closed", true);
@@ -160,13 +159,13 @@ class StoreEffectiveStatusTest {
         assertThat(periods.get(0).get("end_at")).isEqualTo(periods.get(1).get("start_at")); // 공백 없이 이어짐
         LocalDateTime reopened = LocalDateTime.ofInstant(BEFORE_MIDNIGHT.plusSeconds(7200), ZoneOffset.UTC); // AppClock은 정한 시각부터 흐른다
         assertThat((LocalDateTime) periods.get(1).get("end_at")).isBetween(reopened, reopened.plusSeconds(60));
-        assertThat(schedule(id)).containsEntry("closure_start_date", null).containsEntry("closure_version", 3);
+        assertThat(schedule(id)).containsEntry("closure_start_date", null).containsEntry("closure_version", 2);
         assertThat(stores.effectiveStatus(id)).isEqualTo("open");
 
         // 예약 받기만 바꾸면 구간 · 일정 · 버전이 그대로다
         changeStatus(session, "open", false);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM store_closure_period WHERE store_id = ?", Integer.class, id)).isEqualTo(2);
-        assertThat(schedule(id)).containsEntry("closure_version", 3);
+        assertThat(schedule(id)).containsEntry("closure_version", 2);
     }
 
     @Test
