@@ -396,9 +396,8 @@ class CouponOfferApiTest {
                 + "WHERE id = ?", today.minusDays(1), storeB);
         mvc.perform(download(storeB).session(member)).andExpect(status().isConflict());
 
-        mvc.perform(put("/api/v1/owner/store/status").session(owner).with(csrf())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"businessStatus\":\"open\",\"reservationEnabled\":true}"))
+        // 직접 재개는 휴업 API(C26). 상태 API로 실제 휴업 → 영업은 409
+        mvc.perform(post("/api/v1/owner/store/closure/resume").session(owner).with(csrf()))
                 .andExpect(status().isOk());
         em.flush(); // 테스트 트랜잭션 안이라 커밋 대신 반영(가게 영업 상태는 JPA, 휴업 일정은 JDBC로 바뀐다)
 
