@@ -3,10 +3,15 @@ package com.alleycrm.store;
 import com.alleycrm.account.AccountPrincipal;
 import com.alleycrm.store.StoreClosureService.ClosurePreviewRequest;
 import com.alleycrm.store.StoreClosureService.ClosurePreviewResponse;
+import com.alleycrm.store.StoreClosureService.ClosurePutRequest;
 import com.alleycrm.store.StoreClosureService.ClosureStatusResponse;
+import com.alleycrm.store.StoreClosureService.ClosureSummaryResponse;
+import com.alleycrm.store.StoreClosureService.ClosureWriteResponse;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -28,5 +33,20 @@ class OwnerClosureController {
     @PostMapping("/api/v1/owner/store/closure/preview")
     ClosurePreviewResponse preview(@AuthenticationPrincipal AccountPrincipal me, @RequestBody ClosurePreviewRequest body) {
         return closures.preview(me, body);
+    }
+
+    @PutMapping("/api/v1/owner/store/closure")
+    ClosureWriteResponse put(@AuthenticationPrincipal AccountPrincipal me, @RequestBody ClosurePutRequest body) {
+        return closures.put(me, body);
+    }
+
+    @DeleteMapping("/api/v1/owner/store/closure")
+    ClosureSummaryResponse delete(@AuthenticationPrincipal AccountPrincipal me) {
+        return closures.delete(me);
+    }
+
+    @PostMapping("/api/v1/owner/store/closure/resume")
+    ClosureSummaryResponse resume(@AuthenticationPrincipal AccountPrincipal me) {
+        return closures.resume(me);
     }
 }

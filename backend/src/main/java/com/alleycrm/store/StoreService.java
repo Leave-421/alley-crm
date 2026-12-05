@@ -96,19 +96,52 @@ public class StoreService {
     }
 
     /**
-     * 사장님: 영업 상태 · 예약 받기를 바꾼다(FR-STO-02 #1 · #2). 추천 후보 · 예약 신청 · 쿠폰 발급은 이 칸을 읽어 바로 반영한다.
-     * 영업 상태가 실제로 바뀌면 바뀐 시각을 남기고(휴업 중 자동 취소 판단) 같은 트랜잭션에서 이벤트를 내보낸다.
-     * 운영 중단이면 쿠폰 쪽이 미사용 가게 쿠폰을 적용 취소한다(휴업은 쿠폰을 그대로 둔다, E28 #492).
+     * 사장님: 영업 상태 · 예약 받기를 바꾼다(FR-STO-02 #1 · #2, C22 · C26 #490 12-04 계약 4장 「상태 API 연동」).
+     * 비교는 저장값이 아니라 가게 행을 잠근 뒤 다시 읽은 <b>실제</b> 상태로 한다.
+     * <ul>
+     *   <li>새 휴업(실제 상태가 휴업이 아닌데 {@code paused}) → 409. 휴업은 휴업 일정 API(PUT /owner/store/closure)로 정한다</li>
+     *   <li>실제 휴업 중 {@code open}(예정 휴업이 시작돼 저장값은 open인 가게 포함) → 409. 영업 재개는 POST /owner/store/closure/resume</li>
+     *   <li>요청 상태가 실제 상태와 같으면 예약 받기만 바꾼다(휴업 일정 · 공지 · 바뀐 시각 · 이벤트 그대로)</li>
+     *   <li>운영 중단 전환 · 해제는 그대로: 바뀐 시각 · 비영업 구간 · 일정 정리 · 이벤트(운영 중단이면 미사용 가게 쿠폰 적용 취소, E28)</li>
+     * </ul>
      */
     @Transactional
     public Store changeStatus(AccountPrincipal me, String businessStatus, boolean reservationEnabled) {
         Store store = lockedApprovedOwnStore(me);
         Instant now = Instant.now(clock);
+        String actual = lockedClosureRow(store.getId()).status(today(now));
+        if (StoreClosureState.PAUSED.equals(businessStatus) && !StoreClosureState.PAUSED.equals(actual)) {
+            throw new ApiException(ErrorCode.CONFLICT, "휴업은 휴업 일정에서 기간과 함께 정해 주세요.");
+        }
+        if (StoreClosureState.OPEN.equals(businessStatus) && StoreClosureState.PAUSED.equals(actual)) {
+            throw new ApiException(ErrorCode.CONFLICT, "휴업 중인 가게는 휴업 일정의 영업 재개로 다시 열어 주세요.");
+        }
+        if (businessStatus.equals(actual)) {
+            store.changeReservationEnabled(reservationEnabled);
+            return store;
+        }
         if (store.changeStatus(businessStatus, reservationEnabled, now)) {
             recordStatusChange(store.getId(), businessStatus, now);
             events.publishEvent(new StoreBusinessStatusChangedEvent(store.getId(), businessStatus));
         }
         return store;
+    }
+
+    /** 휴업 쓰기용: 사장님 가게 행을 먼저 잠그고(FOR UPDATE) 참여 가게인지 본다. 가게 ID */
+    long lockApprovedOwnStore(AccountPrincipal me) {
+        return lockedApprovedOwnStore(me).getId();
+    }
+
+    /** 휴업 재개용: 저장값이 휴업이면 영업으로 바꾸고 바뀐 시각을 남긴다(예약 받기는 그대로). 저장값이 바뀌었으면 true */
+    boolean reopenStored(long storeId, Instant now) {
+        Store store = stores.findById(storeId).orElseThrow();
+        if (!StoreClosureState.PAUSED.equals(store.getBusinessStatus())) {
+            return false;
+        }
+        store.changeStatus(StoreClosureState.OPEN, store.isReservationEnabled(), now);
+        stores.flush();
+        events.publishEvent(new StoreBusinessStatusChangedEvent(storeId, StoreClosureState.OPEN));
+        return true;
     }
 
     /**
