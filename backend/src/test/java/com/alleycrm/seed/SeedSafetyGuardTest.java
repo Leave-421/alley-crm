@@ -57,4 +57,15 @@ class SeedSafetyGuardTest {
         assertThatThrownBy(() -> SeedSafetyGuard.decide(List.of("seed"), SeedSafetyGuard.CONFIRM_TOKEN, "???"))
                 .isInstanceOf(IllegalStateException.class);
     }
+
+    @Test
+    void 대상_DB는_host_port_DB이름만_보여_주고_사용자_정보와_쿼리_문자열은_뺀다() {
+        assertThat(SeedSafetyGuard.describeTarget("jdbc:mysql://127.0.0.1:13306/alley_crm?user=root&password=secret&useSSL=false"))
+                .isEqualTo("127.0.0.1:13306/alley_crm");
+        assertThat(SeedSafetyGuard.describeTarget("jdbc:mysql://root:secret@localhost/alley_crm"))
+                .isEqualTo("localhost:3306/alley_crm").doesNotContain("secret").doesNotContain("root");
+        assertThat(SeedSafetyGuard.describeTarget("jdbc:mysql://mysql:3306/")).isEqualTo("mysql:3306/(DB 이름 없음)");
+        assertThat(SeedSafetyGuard.describeTarget(null)).isEqualTo("(주소를 읽지 못함)");
+        assertThat(SeedSafetyGuard.describeTarget("???")).isEqualTo("(주소를 읽지 못함)");
+    }
 }
