@@ -254,9 +254,24 @@ public final class DemoReservationPlanner {
 
     // ---- 취소 · 방문 ----
 
+    /**
+     * 예약일 {@code startDay}를 받을 수 있는 가장 이른 신청 시각: 예약 가능 기간이 오늘 포함 N일이라 신청일이 예약일 − (N − 1)일 이후여야 한다
+     * (그날 00:00, 운영 시간대). D30 #491 · 서버 {@code StoreSnapshot.withinBookingWindow}와 같은 뜻.
+     */
+    static Instant earliestRequest(SeedRegionData.Store store, LocalDate startDay) {
+        return startDay.minusDays(store.bookingWindowDays() - 1L).atStartOfDay(SERVICE_ZONE).toInstant();
+    }
+
+    /** 신청 시각 {@code requestedAt}에 받을 수 있는 마지막 날의 다음 날 00:00(배타): 신청일 + N일 00:00. */
+    static Instant lastBookableDayEnd(SeedRegionData.Store store, Instant requestedAt) {
+        return LocalDateTime.ofInstant(requestedAt, SERVICE_ZONE).toLocalDate().plusDays(store.bookingWindowDays())
+                .atStartOfDay(SERVICE_ZONE).toInstant();
+    }
+
     private Reservation outcome(Customer customer, SeedRegionData.Store store, Instant startAt, int party, String no) {
-        // 신청은 예약 시각 1시간 ~ 예약 가능 기간(최대 7일) 전
-        long maxLeadMinutes = Duration.ofDays(Math.min(7, store.bookingWindowDays())).toMinutes();
+        // 신청은 예약 시각 1시간 전 ~ 예약일이 예약 가능 기간(오늘 포함 N일) 안에 드는 가장 이른 날 00:00
+        long maxLeadMinutes = Math.max(60, Duration.between(
+                earliestRequest(store, LocalDateTime.ofInstant(startAt, SERVICE_ZONE).toLocalDate()), startAt).toMinutes());
         Instant requestedAt = startAt.minus(between(60, maxLeadMinutes), ChronoUnit.MINUTES);
         return outcome(customer, store, startAt, party, no, requestedAt);
     }
@@ -706,12 +721,12 @@ public final class DemoReservationPlanner {
                 return null;
             }
             Instant earliest = sameDay ? base.startAt().plus(Duration.ofMinutes(1)) : requestedAt.plus(Duration.ofHours(1));
-            Instant latest = requestedAt.plus(Duration.ofDays(Math.min(7, store.bookingWindowDays())));
+            Instant latest = lastBookableDayEnd(store, requestedAt);
             List<LocalTime> free = slotStarts(store).stream()
                     .filter(t -> {
                         Instant at = LocalDateTime.of(day, t).atZone(SERVICE_ZONE).toInstant();
                         return at.isAfter(earliest) && at.isAfter(requestedAt.plus(Duration.ofHours(1)))
-                                && !at.isAfter(latest) && hasRoom(store, LocalDateTime.of(day, t));
+                                && at.isBefore(latest) && hasRoom(store, LocalDateTime.of(day, t));
                     })
                     .toList();
             if (free.isEmpty()) {

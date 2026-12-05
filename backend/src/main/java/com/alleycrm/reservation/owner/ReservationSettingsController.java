@@ -2,6 +2,7 @@ package com.alleycrm.reservation.owner;
 
 import com.alleycrm.common.error.ApiException;
 import com.alleycrm.common.error.ErrorCode;
+import com.alleycrm.reservation.request.StoreSnapshot;
 import com.alleycrm.setting.SettingKey;
 import com.alleycrm.setting.SettingService;
 import java.math.BigDecimal;
@@ -73,7 +74,8 @@ class ReservationSettingsController {
         boolean ok = r.slotMinutes() != null && r.slotMinutes() >= 10 && r.slotMinutes() <= 240 && r.slotMinutes() % 10 == 0
                 && r.capacityPerSlot() != null && r.capacityPerSlot() >= 1 && r.capacityPerSlot() <= 50
                 && (r.maxPartySize() == null || (r.maxPartySize() >= 1 && r.maxPartySize() <= 100))
-                && r.bookingWindowDays() != null && r.bookingWindowDays() >= 1 && r.bookingWindowDays() <= 60
+                && r.bookingWindowDays() != null && r.bookingWindowDays() >= 1
+                && r.bookingWindowDays() <= StoreSnapshot.MAX_BOOKING_WINDOW_DAYS
                 // 취소 마감은 예약 시각 24시간 전보다 이르게 못 잡는다(FR-RSV-05 #1)
                 && r.cancelDeadlineHours() != null && r.cancelDeadlineHours() >= 0 && r.cancelDeadlineHours() <= 24
                 && (r.lateCancelRefundRate() == null

@@ -40,7 +40,7 @@ import tools.jackson.databind.ObjectMapper;
 class OwnerApiRegressionTest {
     static final String PASSWORD = "password1";
     static final String SETTINGS = """
-            {"slotMinutes":30,"capacityPerSlot":7,"maxPartySize":8,"bookingWindowDays":14,
+            {"slotMinutes":30,"capacityPerSlot":7,"maxPartySize":8,"bookingWindowDays":7,
              "cancelDeadlineHours":12,"lateCancelRefundRate":0.5,"depositPerPerson":1000}
             """;
     static final String COUPON = """
