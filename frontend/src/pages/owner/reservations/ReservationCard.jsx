@@ -145,7 +145,8 @@ function CancelInfo({ reservation }) {
 
 /**
  * 사장님 확정 예약 취소(D28 #460, '가게 측 취소'): 불가피한 사유를 적고(1 ~ 200자) 한 번 더 확인한다.
- * 예약금은 100% 환불되고 적용 쿠폰은 적용 취소돼 손님이 다시 쓸 수 있다. 손님에게 사유와 함께 취소 알림이 간다.
+ * 예약금은 100% 환불된다. 적용 쿠폰은 유효기간이 남아 있고 다시 쓸 수 있는 조건이면 같은 쿠폰으로 손님에게 되돌려지고(D30 #541),
+ * 만료됐거나 다시 쓸 수 없는 쿠폰은 돌아가지 않는다(판단은 서버). 손님에게 사유와 함께 취소 알림이 간다.
  * 화면 검사(trim)는 입력 편의용이고 서버가 최종 기준(400 invalid). 확정이 아니거나 예약 시각이 지났으면(409 · 404) 목록을 다시 읽는다.
  */
 function StoreCancelAction({ reservation, onDecided, onOutdated, onClose }) {
@@ -157,7 +158,7 @@ function StoreCancelAction({ reservation, onDecided, onOutdated, onClose }) {
   const who = honorific(reservation.maskedName);
   const trimmed = reason.trim();
   const refund = reservation.depositAmount > 0 ? `예약금 ${formatWon(reservation.depositAmount)}은 100% 환불돼요` : '예약금은 없어요';
-  const coupon = reservation.coupon ? ' 적용된 쿠폰은 적용 취소돼 손님이 다시 쓸 수 있어요.' : '';
+  const coupon = reservation.coupon ? ' 적용된 쿠폰은 유효기간이 남아 있고 다시 쓸 수 있으면 손님에게 되돌아가요(만료됐거나 다시 쓸 수 없는 쿠폰은 돌아가지 않아요).' : '';
 
   function start(event) {
     event.preventDefault();
@@ -193,7 +194,7 @@ function StoreCancelAction({ reservation, onDecided, onOutdated, onClose }) {
     return (
       <div className={styles.decision}>
         <p className={styles.warning}>
-          {who} 예약을 가게 측 취소할까요? {refund}.{coupon} 사유 ‘{trimmed}’가 손님에게 알림으로 가고, 되돌릴 수 없어요.
+          {who} 예약을 가게 측 취소할까요? {refund}.{coupon} 손님에게 취소 알림과 사유(‘{trimmed}’)가 가고, 되돌릴 수 없어요.
         </p>
         {error && (
           <p className={styles.error} role="alert">
