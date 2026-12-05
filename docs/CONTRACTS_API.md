@@ -1194,8 +1194,8 @@ D2 ~ D18 · D28. 예약 신청(바로 확정) · 상태 · 사장님 확정 취�
 - 역할: 사장님(내 가게 예약). `X-XSRF-TOKEN` 필요.
 - 요청: `{ "reason": "재료가 떨어져 예약을 받을 수 없습니다" }` — 필수. 앞뒤 공백을 뺀 1 ~ 200자, 아니면 `invalid`.
 - `confirmed`이고 지금 < `startAt`일 때만 → `canceled`, `cancelReason: "store_rejected"`(가게 측 취소, 손님 취소 `customer_canceled`와 구분). 사유는 앞뒤 공백을 빼고 `cancelNote`로 남는다.
-- 예약금 100% 환불 · 쿠폰 적용 취소 · 상인회 행사 예산 반환은 상태 변경 이벤트를 받는 쪽이 같은 트랜잭션에서 한다(하나라도 실패하면 취소도 되돌아간다). 잠금 순서는 예약 → 쿠폰 → 행사 → 지갑. 커밋 뒤 손님에게 `reservation_canceled`(`cancelNote` 포함) 알림.
-- 응답 `200`: `Reservation`(`coupon`은 적용 취소되어 `null`, `refundAmount`는 실제로 돌려준 금액 — 예약금이 없으면 `0`, D30 #491).
+- 예약금 100% 환불 · 쿠폰 적용 취소 · 상인회 행사 예산 반환은 상태 변경 이벤트를 받는 쪽이 같은 트랜잭션에서 한다(하나라도 실패하면 취소도 되돌아간다). 그다음 같은 트랜잭션에서 기한 안의 쿠폰을 같은 쿠폰으로 되돌린다(3.5 「쿠폰 적용 이력」 해제, D30 #491). 잠금 순서는 가게 → 예약 → 쿠폰 → 행사 → 지갑. 커밋 뒤 손님에게 `reservation_canceled`(`cancelNote` 포함) 알림.
+- 응답 `200`: `Reservation`(`coupon`은 `null` — 되돌렸거나 적용 취소, `refundAmount`는 실제로 돌려준 금액 — 예약금이 없으면 `0`, D30 #491).
 - 실패: `invalid`(사유 없음 · 빈 값 · 200자 초과) · `not_found`(없거나 다른 가게 예약) · `conflict`(확정이 아님 · 예약 시각이 지남) · `unauthorized` · `forbidden_role` · `csrf_invalid`
 
 `POST /api/v1/owner/reservations/{id}/confirm` · `/reject`(신청 승인 · 거절)는 D28에서 없앴다(`404`).
@@ -1218,7 +1218,7 @@ D2 ~ D18 · D28. 예약 신청(바로 확정) · 상태 · 사장님 확정 취�
 | --- | --- | --- |
 | `closureTargets(storeId, startDate, expectedEndDate)` | 읽기 전용, 잠그지 않음 | 대상 목록 `ClosureTarget(reservationId, reservationNo, startAt, partySize, maskedName, depositAmount, refundAmount)`, ID 오름차순. `refundAmount`는 예상 환불액(남은 예약금 전액). preview · GET 안내용 |
 | `lockClosureTargets(storeId, startDate, expectedEndDate)` | 기존 트랜잭션 필수(`MANDATORY`) | 같은 대상을 가게 → 예약(ID 오름차순) 잠금 읽기로 최신 값으로 읽는다. PUT이 대상 버전을 다시 계산할 때 쓴다 |
-| `cancelForClosure(storeId, startDate, expectedEndDate)` | 기존 트랜잭션 필수(`MANDATORY`). 휴업 일정 저장과 같은 트랜잭션 | 잠금: 가게 → 대상 예약 → 쿠폰 → 행사 → 지갑(손님 → 기금), 유형마다 ID 오름차순. 한 건씩 다시 확인해 확정 · 시작 전만 `canceled` · `store_rejected` · `cancelDetail: "closure"`(`cancelNote: null`)로 바꾸고 기존 한 건 취소 순서(상태 변경 이벤트 → 같은 트랜잭션 환불 · 쿠폰 적용 취소 · 행사 예산 반환)를 따른다. 이미 취소 · 방문 · 시작한 예약은 건너뛴다. 결과 `ClosureCancelResult(reservationIds, totalRefund)`, `canceledCount()` = 이번에 실제 취소한 건수, `totalRefund` = 실제 환불액 합 |
+| `cancelForClosure(storeId, startDate, expectedEndDate)` | 기존 트랜잭션 필수(`MANDATORY`). 휴업 일정 저장과 같은 트랜잭션 | 잠금: 가게 → 대상 예약 → 쿠폰 → 행사 → 지갑(손님 → 기금), 유형마다 ID 오름차순. 한 건씩 다시 확인해 확정 · 시작 전만 `canceled` · `store_rejected` · `cancelDetail: "closure"`(`cancelNote: null`)로 바꾸고 기존 한 건 취소 순서(상태 변경 이벤트 → 같은 트랜잭션 환불 · 쿠폰 적용 취소 · 행사 예산 반환 → 기금 보정 → 쿠폰 되돌림)를 따른다. 이미 취소 · 방문 · 시작한 예약은 건너뛴다. 결과 `ClosureCancelResult(reservationIds, totalRefund)`, `canceledCount()` = 이번에 실제 취소한 건수, `totalRefund` = 실제 환불액 합 |
 
 - 하나라도 실패하면 예외가 그대로 올라가 일정 저장까지 함께 롤백된다. 손님 알림(`reservation_canceled`)은 커밋 뒤에만 한 번 간다.
 - 같은 범위로 다시 부르면 이미 취소된 예약을 건너뛰어 0건 · 0원이다(환불도 다시 하지 않는다).
@@ -1245,7 +1245,7 @@ D2 ~ D18 · D28. 예약 신청(바로 확정) · 상태 · 사장님 확정 취�
 | 받는 쪽 | 받는 방법 | 할 일 |
 | --- | --- | --- |
 | 예약금 환불 (D10 · D6) | `@EventListener` (같은 트랜잭션, 실패하면 상태 변경도 취소) | `store_rejected` → 100% 환불하고 실제로 돌려준 금액(없으면 0)을 `refund_amount`에 남김(D30 #491), `auto_canceled` → 환불 없음(05-policy 「예약 상태」). 예약 시각에 가게가 휴업 · 운영 중단이던 자동 취소는 `store_rejected`로 바뀌어 100% 환불(11-30 결정, #329 ②). 손님 취소는 D6 |
-| 쿠폰 적용 취소 (E) | `@EventListener` | 방문 전 취소면 적용 쿠폰 → `apply_canceled`(30일 제한 유지) |
+| 쿠폰 적용 취소 (E) | `@EventListener` | 방문 전 취소면 적용 쿠폰 → `apply_canceled`(30일 제한 유지). 복원 후보 취소면 이벤트 뒤 취소 공통 순서가 같은 쿠폰을 되돌린다(3.5, D30 #491) |
 | 알림 (C14 · C15) | `@TransactionalEventListener` (커밋 뒤) | 변경 · 가게 측 취소 · 자동 취소 · 손님 취소 알림(1절 「알림」 표) |
 
 #### 옛 대기 데이터 전환 (서버 내부, D28)
@@ -1541,7 +1541,7 @@ D2 ~ D18 · D28. 예약 신청(바로 확정) · 상태 · 사장님 확정 취�
 | `returnCountedOnCancel(reservationId)` | 손님 취소 · 가게 거절 · 자동 거절 · 자동 취소 | `MANDATORY`, `lockForReservation` 뒤. 예산을 돌려준 행사의 쿠폰이면 반환 때 센 금액을 기금으로 돌려주고(`fund_budget_released`, 예약 · 행사 id) 센 금액을 비운다. 늦은 방문으로 복원되면 `syncCountedDiscount`가 실제 할인액만큼 다시 잡는다 |
 | `settleCorrectedDiscount(lockedEvent, couponId, reservationId, discountAfter)` | 금액 정정(D27) | `MANDATORY`, 지금 트랜잭션의 행사 잠금만. 반환 전이면 아무것도 안 함. 반환 뒤면 '센 금액 − 새 할인액'만큼 기금에 넣거나(+, `fund_budget_released`) 다시 잡고(−, `fund_budget_reserved`, 모자라면 `insufficient_balance`) 센 금액을 새 할인액으로 바꾼다. 기금 거래 id(없으면 `null`) |
 
-**잠금 순서(D27)**: 권역(정산 확정 · 신고 접수 · 대리 처리 · 늦은 방문) → 예약 → 쿠폰 → 행사 → 지갑(가게 → 기금). 정산 확정 여부는 잠금 읽기로 확인하고, 정산 확정 · 대리 처리는 READ COMMITTED로 돌려 권역 잠금을 기다리는 사이 커밋된 확정 · 신고를 본다. 방문 · 늦은 방문 · 금액 정정 · 예산 반환이 모두 이 순서를 따른다. 예산 반환 뒤 할인액 차이는 시각이 아니라 `coupon.budget_counted_amount`(반환 때 실제로 센 금액, 행사 잠금 안에서만 읽고 씀)를 기준으로 계산한다. 이 칸이 생기기 전에 반환한 행사는 마이그레이션 `V202612021000`이 그때 센 금액으로 채운다. 그때 적용 상태였는지는 예약 취소 시각(늦은 방문은 자동 취소 시각 = 예약일 다음 날 끝, 서울)으로 가린다: 늦은 방문 복원 = 실제 할인액 + (반환 뒤 취소였으면 최대 할인액), 적용 취소 = 반환 뒤 취소면 최대 할인액 · 반환 전 취소면 NULL, 반환 전 방문 = 할인액(없으면 최대), 그 밖 = 최대 할인액. 정정은 센 금액을 잠금 읽기(`FOR UPDATE`)로 읽는다.
+**잠금 순서(D27)**: 권역(정산 확정 · 신고 접수 · 대리 처리 · 늦은 방문) → 예약 → 쿠폰 → 행사 → 지갑(가게 → 기금). 예약 취소 경로(손님 · 사장님 · 휴업 · 자동 취소 · 옛 신청 전환)는 예약 앞에 가게 행을 잠근다(가게 → 예약, D30 #491): 쿠폰 되돌림이 대상 가게의 운영 중단 · 탈퇴를 잠근 채 판단해, 운영 중단 일괄 적용 취소(가게 → 쿠폰)와 엇갈리지 않게 한다. 정산 확정 여부는 잠금 읽기로 확인하고, 정산 확정 · 대리 처리는 READ COMMITTED로 돌려 권역 잠금을 기다리는 사이 커밋된 확정 · 신고를 본다. 방문 · 늦은 방문 · 금액 정정 · 예산 반환이 모두 이 순서를 따른다. 예산 반환 뒤 할인액 차이는 시각이 아니라 `coupon.budget_counted_amount`(반환 때 실제로 센 금액, 행사 잠금 안에서만 읽고 씀)를 기준으로 계산한다. 이 칸이 생기기 전에 반환한 행사는 마이그레이션 `V202612021000`이 그때 센 금액으로 채운다. 그때 적용 상태였는지는 예약 취소 시각(늦은 방문은 자동 취소 시각 = 예약일 다음 날 끝, 서울)으로 가린다: 늦은 방문 복원 = 실제 할인액 + (반환 뒤 취소였으면 최대 할인액), 적용 취소 = 반환 뒤 취소면 최대 할인액 · 반환 전 취소면 NULL, 반환 전 방문 = 할인액(없으면 최대), 그 밖 = 최대 할인액. 정정은 센 금액을 잠금 읽기(`FOR UPDATE`)로 읽는다.
 
 쓴 예산 = 그 행사 쿠폰 중 `applied` · `used`인 것의 `discount_applied` 합. 아직 방문 전이라 할인액이 없으면 한 장 최대 할인액으로 잡아 둔다(정해서 적음).
 
@@ -2317,16 +2317,17 @@ DB가 막지 않는 것(유형별 필수 칸, 확정 뒤 변경 금지, 중단�
 - 행사가 중단됐거나 총수량이 다 나간 것은 이미 받은 쿠폰의 적용을 막지 않는다(FR-CPN-11 #4).
 - 적용한 쿠폰은 방문일이 기한을 넘어도 혜택이 유지된다(FR-CPN-05 #3). 할인액은 방문 처리 때 정한다(E14).
 
-### 방문 전 취소 · 거절 → 적용 취소
+### 방문 전 취소 · 거절 → 적용 취소 · 되돌림
 
 - 2 「상태 변경 이벤트」 `ReservationStatusChangedEvent`를 `@EventListener`(같은 트랜잭션)로 받는다.
 - `toStatus = canceled`(손님 취소 · 가게 거절 · 자동 거절 · 자동 취소)면 그 예약에 적용된 쿠폰을 `applied` → `apply_canceled`로 바꾼다. 다른 예약에 자동으로 다시 주지 않고, 30일 제한은 그대로 센다(FR-CPN-05 #4, FR-CPN-07 #1).
 - 방문 처리된 예약(`visited`)과 다른 상태의 쿠폰은 바꾸지 않는다.
 - 쿠폰 연결(`reservation_id`)은 그대로 둔다. 늦은 방문 처리(3.6)가 이 연결로 쿠폰을 되돌린다.
+- 그다음 같은 트랜잭션에서, 복원 후보 취소(`customer_canceled` · `store_rejected`)면 취소 공통 순서가 기금 보정 뒤 `releaseForReuse`를 불러 기한 안의 쿠폰을 `downloaded` · 연결 해제로 되돌린다(아래 「쿠폰 적용 이력」, 12-04 최종 계약 6장, D30 #491). 기한이 지났거나 대상 가게가 운영 중단 · 최종 탈퇴면 `apply_canceled` · 연결 유지다. 일반 미방문 자동 취소(`auto_canceled`)는 되돌리지 않는다.
 
 ### 쿠폰 적용 이력 (E32 #534, 서버 내부)
 
-> 상태: **구현(기록 · 백필 · 해제 메서드).** 해제는 아직 어떤 취소 경로도 부르지 않는다. 취소 사유별로 언제 부를지는 E28(#492), 취소 · 환불 · 기금 흐름 안의 호출 위치는 D30(#491)이 정해 켠다. REST 응답 · API는 바뀌지 않는다.
+> 상태: **구현(기록 · 백필 · 해제 메서드 · 취소 경로 연결).** 취소 공통 순서(`ReservationStateService.cancelAndReturnBudget`)가 `CouponCancelRestoreRule` 후보일 때 기금 보정 뒤 해제를 부른다(D30 #491 · E28 #492). REST 응답 모양은 바뀌지 않는다(복원된 쿠폰은 예약의 `coupon`에서 빠지고 내 쿠폰에 `downloaded`로 보인다).
 > 기준: 기획 저장소 `reviews/contract-2026-12-04-closure-final.md` 8장 · 9장, 결정 기록 12-04.
 
 `coupon.reservation_id`는 지금 활성 연결 하나이고, 적용 사실은 표 `coupon_application`에 남는다. 연결을 풀어도 이력은 지우지 않는다.
@@ -2345,14 +2346,14 @@ DB가 막지 않는 것(유형별 필수 칸, 확정 뒤 변경 금지, 중단�
   2. 이 예약에 `applied` · `apply_canceled`로 이어진 쿠폰을 잠근다. 없으면(쿠폰 없음 · 이미 풀림 · 다른 예약에 다시 적용됨 · `used`) 아무것도 바꾸지 않고 `NOT_LINKED`. 그래서 같은 취소를 다시 불러도 새 예약의 연결을 풀지 않는다.
   3. 되돌리지 않는 경우: 쿠폰을 `apply_canceled`로 두고(`applied`였으면 바꾼다) 연결 · 이력은 그대로 둔다(해제 시각 없음).
      - 예약의 `cancelReason`이 `auto_canceled`(일반 미방문) → `KEPT_FOR_LATE_VISIT`. 늦은 방문 처리가 이 연결을 쓴다. 휴업 · 운영 중단 중 자동 취소는 `store_rejected`로 남아 여기에 걸리지 않는다.
-     - 가게 쿠폰의 대상 가게가 운영 중단(`businessStatus = closed`) · 최종 탈퇴(`withdrawn`) → `STORE_NOT_OPERATING`(그 가게의 미사용 쿠폰은 적용 취소, 3.6). 휴업(`paused`)은 막지 않는다. 상인회 쿠폰은 이 확인을 하지 않는다.
+     - 가게 쿠폰의 대상 가게가 운영 중단(`businessStatus = closed`) · 최종 탈퇴(`withdrawn`) → `STORE_NOT_OPERATING`(그 가게의 미사용 쿠폰은 적용 취소, 3.6). 휴업(`paused`)은 막지 않는다. 상인회 쿠폰은 이 확인을 하지 않는다(대상 가게가 없다). 가게 행은 잠금 읽기(`FOR UPDATE`)로 읽는다: TiDB의 일반 읽기는 트랜잭션 시작 시점 값이라 그 뒤 커밋된 운영 중단을 놓친다.
      - 지금 시각(서버 시계)이 `expiresAt`보다 앞이 아니면 → `EXPIRED`.
   4. 상인회 쿠폰인데 행사 예산을 이미 돌려줬고 `budget_counted_amount`가 남아 있으면 `IllegalStateException`: 기금 반환 보정(`FundBudgetService.returnCountedOnCancel`)이 `coupon.reservation_id`로 쿠폰을 찾으므로 보정을 먼저 해야 한다.
   5. 이력을 보존하고(없던 연결이면 이 시점에 신청 시각으로 만든다) `released_at` · `release_reason = restored`를 남긴 뒤, 쿠폰을 `downloaded` · `reservation_id = NULL`로 되돌린다 → `RELEASED`. 발급 · `downloadedAt` · `expiresAt` · 30일 제한은 그대로다.
   - 정합성: 이력의 `released_at` · `release_reason`은 연결을 실제로 푼 경우(`RELEASED`)에만 있다. 해제된 이력의 쿠폰은 그 예약에 이어져 있지 않다.
   - 어떤 취소를 복원할지(사유 · 재사용 가능 여부)는 부르는 쪽(E28)이 정한다. 3번은 잘못 불려도 기존 정책상 다시 쓰면 안 되는 쿠폰을 되돌리지 않기 위한 마지막 확인이다.
-- 잠금 순서: 예약 → 쿠폰 → (상인회 행사) → 이력. 이력 행은 쿠폰 잠금 안에서만 읽고 쓰며, 쓰기 전 확인은 잠금 읽기로 한다.
-- 호출 위치(D30 · E28과 맞출 것): 취소 공통 순서(예약 잠금 → 쿠폰 · 행사 잠금 → 취소 → 상태 변경 이벤트 → `returnCountedOnCancel`)가 끝난 **뒤** 같은 트랜잭션. 상태 변경 이벤트 리스너 안에서 먼저 부르면 기금 반환 보정이 쿠폰을 놓친다(4번이 막는다).
+- 잠금 순서: (가게) → 예약 → 쿠폰 → (상인회 행사) → 이력. 이력 행은 쿠폰 잠금 안에서만 읽고 쓰며, 쓰기 전 확인은 잠금 읽기로 한다. 3번의 가게 잠금 읽기는 부르는 쪽이 이미 잡은 가게 행이라 새 잠금을 만들지 않는다 — 부르는 쪽은 반드시 가게를 먼저 잠근다(아니면 운영 중단의 가게 → 쿠폰 순서와 엇갈린다).
+- 호출 위치(구현, D30 #491): 취소 공통 순서(가게 잠금 → 예약 잠금 → 쿠폰 · 행사 잠금 → 취소 → 상태 변경 이벤트 → `returnCountedOnCancel`)가 끝난 **뒤** 같은 트랜잭션에서, `CouponCancelRestoreRule.isRestoreCandidate`가 참일 때만. 상태 변경 이벤트 리스너 안에서 먼저 부르면 기금 반환 보정이 쿠폰을 놓친다(4번이 막는다). 손님 취소 · 사장님 확정 취소 · 휴업 취소 · 자동 취소(휴업 · 운영 중단 중) · 옛 신청 전환(자리 없음)이 이 순서를 탄다.
 - 늦은 방문 처리 대상(일반 미방문 `auto_canceled`)은 부르지 않는다. 불려도 3번이 연결을 유지한다(연결이 풀리면 3.6 「늦은 방문 처리」가 쿠폰을 되돌릴 수 없다).
 
 #### 정책에 따라 정한 것 (3.5)
@@ -2362,7 +2363,7 @@ DB가 막지 않는 것(유형별 필수 칸, 확정 뒤 변경 금지, 중단�
 | 기한 판단 | 신청 시각 < `expiresAt` | FR-CPN-05 "판단 시점은 신청 시각" |
 | 기본 선택 없음 | 목록은 순서만 정하고 서버가 고르지 않는다 | FR-CPN-06 · 11-25 (3) |
 | 남의 쿠폰 | `404`(존재 숨김), 다른 가게 · 상태 · 기한은 `409` | D2 실패 코드 「없는 … 쿠폰(남의 것 포함)」 · 「쓸 수 없는 쿠폰」 |
-| 취소 사유별 되돌리기 후보(서버 내부, **아직 미사용**) | `CouponCancelRestoreRule.isRestoreCandidate(status, cancelReason)`: `canceled`이면서 `customer_canceled` · `store_rejected`(사장님 확정 취소 · 휴업 취소 · 휴업 · 운영 중단 중 자동 취소 · 옛 신청 전환)면 후보, `auto_canceled`(일반 미방문, 늦은 방문 처리용)와 그 밖은 아니다. 후보여도 기한(지금 ≥ `expiresAt`)이 지났거나 대상 가게가 운영 중단 · 탈퇴했으면 되돌리지 않는다. 지금 어떤 취소 경로도 이 판단으로 쿠폰을 되돌리지 않으므로 위 동작(적용 취소 · 연결 유지)은 그대로다. 되돌리기는 E32(#534) 이력 · 해제가 들어간 뒤 D30(#491)이 기금 보정 다음에 연결한다(E28 #492) | 12-04 최종 계약 6장, FR-CPN-05 · 07 #1 |
+| 취소 사유별 되돌리기 후보(서버 내부) | `CouponCancelRestoreRule.isRestoreCandidate(status, cancelReason)`: `canceled`이면서 `customer_canceled` · `store_rejected`(사장님 확정 취소 · 휴업 취소 · 휴업 · 운영 중단 중 자동 취소 · 옛 신청 전환)면 후보, `auto_canceled`(일반 미방문, 늦은 방문 처리용)와 그 밖은 아니다. 후보여도 기한(지금 ≥ `expiresAt`)이 지났거나 대상 가게가 운영 중단 · 탈퇴했으면 되돌리지 않는다. 취소 공통 순서가 기금 보정 다음에 이 판단으로 해제를 부른다(D30 #491 · E28 #492) | 12-04 최종 계약 6장, FR-CPN-05 · 07 #1 |
 
 #### 미확정 (3.5)
 
@@ -2382,6 +2383,7 @@ DB가 막지 않는 것(유형별 필수 칸, 확정 뒤 변경 금지, 중단�
 | `downloaded` | 만료 시각이 지남 | `expired` | 만료 작업 (아래) |
 | `applied` | 방문 처리된 예약을 사장님이 사용 확인 | `used` | 사용 확인 API (아래) |
 | `applied` | 방문 전 취소 (손님 취소 · 가게 거절 · 자동 거절 · 자동 취소) | `apply_canceled` | 3.5 (E13) |
+| `apply_canceled`(그 취소의 연결) | 같은 트랜잭션에서 복원 후보 취소(`customer_canceled` · `store_rejected`) · 기한 안 · 대상 가게가 운영 중단 · 최종 탈퇴 아님 | `downloaded`(연결 해제, 이력에 해제 기록) | 3.5 「쿠폰 적용 이력」 해제 (D30 #491) |
 | `downloaded`(예약 연결 없음 · 기한 안) | 대상 가게 운영 중단 · 최종 탈퇴 | `apply_canceled` | 가게 상태 변경 (아래). `applied` · `used`는 그대로(E28 #492) |
 | `apply_canceled` | 자동 취소된 예약을 늦게 방문 처리 (11-25 (5)) | `applied` | 늦은 방문 처리 (아래) |
 
@@ -2426,7 +2428,7 @@ DB가 막지 않는 것(유형별 필수 칸, 확정 뒤 변경 금지, 중단�
 ### 가게 운영 중단 · 탈퇴 → 적용 취소 (서버 내부)
 
 - `CouponStatusService.cancelUnusedForStore(long storeId)`: 그 가게가 대상인 쿠폰 중 **예약에 이어지지 않은 `downloaded`이고 `expires_at` > 지금**인 것만 `apply_canceled`로 바꾼다(FR-CPN-07 #4, E28 #492). 연결은 원래 없으므로 `reservation_id`는 NULL 그대로다. 30일 제한은 이렇게 적용 취소된 쿠폰만 풀린다(3.4).
-- 그대로 두는 것: `applied`(방문 전 확정 예약 · 방문 처리 뒤 사용 확인 전 — 방문 할인 · 수수료 · 금액 정정이 그 할인을 계속 읽는다, F11), `used`, `expired`, 이미 `apply_canceled`(예약 취소 · 늦은 방문 처리용 연결 유지), 기한이 지났지만 만료 작업 전인 `downloaded`(만료 작업이 `expired`로), 다른 가게 쿠폰, 상인회 쿠폰(대상 가게 없음, FR-CPN-14). 방문 전 확정 예약이 나중에 취소되면 3.5 취소 규칙대로 적용 취소된다.
+- 그대로 두는 것: `applied`(방문 전 확정 예약 · 방문 처리 뒤 사용 확인 전 — 방문 할인 · 수수료 · 금액 정정이 그 할인을 계속 읽는다, F11), `used`, `expired`, 이미 `apply_canceled`(예약 취소 · 늦은 방문 처리용 연결 유지), 기한이 지났지만 만료 작업 전인 `downloaded`(만료 작업이 `expired`로), 다른 가게 쿠폰, 상인회 쿠폰(대상 가게 없음, FR-CPN-14). 방문 전 확정 예약이 나중에 취소되면 3.5 취소 규칙대로 적용 취소되고, 이미 운영 중단 · 최종 탈퇴한 가게라 되돌리지 않는다.
 - **운영 중단**: C22(#116)가 영업 상태를 바꾼 트랜잭션 안에서 내보내는 `StoreBusinessStatusChangedEvent(storeId, businessStatus)`를 E14가 `@EventListener`로 받아, `businessStatus`가 `closed`면 위 메서드를 부른다(FR-STO-02 #1). 잠금 순서는 가게 행(영업 상태 UPDATE) → 쿠폰이다(다운로드 · 예약 신청과 같은 순서).
 - **휴업**(`paused`) · 영업 재개(`open`)는 쿠폰 · 이력 · 30일 제한을 바꾸지 않는다(FR-CPN-07 #7, 05-policy 「가게 상태와 쿠폰」, E28 #492). 휴업 가게의 새 발급은 영업 중이 아니라서 막힌다(3.4). 예약 받기 끔(이벤트 없음)이나 쿠폰 행사 중단(FR-CPN-11)에도 바뀌지 않는다.
 - **최종 탈퇴**: 상인회 탈퇴 처리(C7 `POST /api/v1/store-joins/{storeId}/withdraw`)가 같은 트랜잭션에서 위 메서드를 부르고, `business_status_changed_at`도 남긴다. 최종 탈퇴는 남은 신청 · 확정 예약이 없을 때만 되므로 남는 `applied`는 방문 처리된 예약의 것이다(방문 이력 · 할인 · 수수료 보존, FR-CPN-07 #9).

@@ -224,15 +224,17 @@ class CouponStoreWithdrawalTest {
     }
 
     @Test
-    void 탈퇴_신청_뒤_기존_예약이_취소되면_그_예약의_쿠폰만_지금_규칙대로_적용_취소된다() throws Exception {
+    void 탈퇴_신청_뒤_기존_예약이_가게_측_취소되면_그_예약의_쿠폰만_되돌린다() throws Exception {
         long requested = reservation(store, "confirmed");
         long applied = coupon(event, store, "applied", requested);
         long downloaded = coupon(event, store, "downloaded", null);
         requestWithdrawal().andExpect(status().isOk());
 
-        reservationStates.cancelByOwner(store, requested, "가게 사정"); // 사장님 확정 취소(D28, 3.5 「예약 취소 → 적용 취소」)
+        reservationStates.cancelByOwner(store, requested, "가게 사정"); // 사장님 확정 취소(D28)
 
-        assertThat(statusOf(applied)).isEqualTo("apply_canceled");
+        // 12-04 최종 계약 6장(D30 #491): 가게 측 취소는 복원 후보. 탈퇴 신청 중은 최종 탈퇴가 아니라 막지 않는다(예전: 적용 취소)
+        assertThat(statusOf(applied)).isEqualTo("downloaded");
+        assertThat(jdbc.queryForObject("SELECT reservation_id FROM coupon WHERE id = ?", Long.class, applied)).isNull();
         assertThat(statusOf(downloaded)).isEqualTo("downloaded");
     }
 

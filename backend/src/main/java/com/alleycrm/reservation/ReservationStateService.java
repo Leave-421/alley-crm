@@ -5,6 +5,8 @@ import static com.alleycrm.common.time.ServiceTime.utc;
 import com.alleycrm.common.error.ApiException;
 import com.alleycrm.common.error.ErrorCode;
 import com.alleycrm.common.time.ServiceTime;
+import com.alleycrm.coupon.service.CouponApplicationService;
+import com.alleycrm.coupon.service.CouponCancelRestoreRule;
 import com.alleycrm.reservation.request.StoreSlotReader;
 import com.alleycrm.reservation.request.StoreSnapshot;
 import com.alleycrm.settlement.SettlementLock;
@@ -48,13 +50,15 @@ public class ReservationStateService {
     private final TransactionTemplate perRow;
     private final StoreClosureHistory closures;
     private final ClosureCancelTargets closureTargets;
+    private final CouponApplicationService couponApplications;
 
     public ReservationStateService(ReservationRepository reservations, JdbcTemplate jdbc, Clock clock,
             ApplicationEventPublisher events, StoreSlotReader slots, SettlementLock settlementLocks,
             FundBudgetService fundBudgets, CancelRefundPolicy refunds, ReservationChangeService changes,
             PlatformTransactionManager txManager, StoreClosureHistory closures,
-            ClosureCancelTargets closureTargets) {
+            ClosureCancelTargets closureTargets, CouponApplicationService couponApplications) {
         this.closureTargets = closureTargets;
+        this.couponApplications = couponApplications;
         this.closures = closures;
         this.perRow = new TransactionTemplate(txManager);
         this.perRow.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
@@ -80,6 +84,7 @@ public class ReservationStateService {
      */
     @Transactional
     public Reservation cancelByCustomer(long customerId, long reservationId) {
+        lockStoreOf(reservationId);
         Reservation r = reservations.findForUpdate(reservationId)
                 .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
         if (r.getCustomerId() != customerId) {
@@ -119,6 +124,7 @@ public class ReservationStateService {
         if (note.isEmpty() || note.length() > MAX_CANCEL_NOTE) {
             throw new ApiException(ErrorCode.INVALID);
         }
+        lockStore(storeId); // 가게 → 예약(쿠폰 복원이 가게 상태를 잠근 채 판단한다, E28 · E32)
         Reservation r = lockOwn(storeId, reservationId);
         requireStatus(r, ReservationStatus.CONFIRMED);
         Instant now = now();
@@ -196,6 +202,12 @@ public class ReservationStateService {
      */
     @Transactional
     public Boolean transitionLegacyRequested(long reservationId) {
+        // 잠금 순서 가게 → 예약(신청 · 변경 · 취소와 같다). 예전에는 예약 → 가게였다(D30 #491에서 뒤집음)
+        Long storeId = storeOf(reservationId).orElse(null);
+        if (storeId == null) {
+            return null;
+        }
+        StoreSnapshot store = slots.lock(storeId).orElseThrow();
         Reservation r = reservations.findForUpdate(reservationId).orElse(null);
         if (r == null || !ReservationStatus.REQUESTED.equals(r.getStatus())) {
             return null;
@@ -205,7 +217,6 @@ public class ReservationStateService {
             r.discardPendingChange();
             return null;
         }
-        StoreSnapshot store = slots.lock(r.getStoreId()).orElseThrow();
         Instant now = now();
         if (slots.taken(store.id(), r.getStartAt()) < store.capacityPerSlot()) {
             r.confirm(now);
@@ -294,8 +305,10 @@ public class ReservationStateService {
     }
 
     /**
-     * 취소 공통 순서: 잠금 예약 → 쿠폰 → 행사 → 지갑(D27). 쿠폰 · 행사를 먼저 잠그고 취소한 뒤 상태 변경 이벤트를 내보내고,
-     * 이미 반환된 상인회 행사 예산이면 그 쿠폰 몫으로 센 금액을 기금에 돌려준다.
+     * 취소 공통 순서: 잠금 가게 → 예약 → 쿠폰 → 행사 → 지갑(D27 · D30). 부르는 쪽이 가게 · 예약을 이미 잠갔다. 쿠폰 · 행사를 잠그고
+     * 취소한 뒤 상태 변경 이벤트를 내보내고(같은 트랜잭션 리스너: 환불 · 쿠폰 적용 취소), 이미 반환된 상인회 행사 예산이면 그 쿠폰 몫으로
+     * 센 금액을 기금에 돌려준다(③ 기금 보정). 그다음 복원 대상 취소면 같은 쿠폰을 다시 쓸 수 있게 연결을 푼다(④ ~ ⑥, E28 · E32,
+     * 12-04 최종 계약 6장 · 8-2). 기금 보정이 연결을 기준으로 쿠폰을 찾으므로 해제는 반드시 보정 뒤다.
      *
      * @param flush 이벤트 리스너가 DB에서 환불 금액 · 취소 사유를 읽어야 하면 true(요청 경로)
      */
@@ -307,6 +320,24 @@ public class ReservationStateService {
         }
         publish(r, from, byScheduler);
         fundBudgets.returnCountedOnCancel(r.getId());
+        if (CouponCancelRestoreRule.isRestoreCandidate(r.getStatus(), r.getCancelReason())) {
+            // 해제는 예약 행을 JDBC로 다시 읽으므로 아직 flush하지 않은 취소(자동 취소 경로)를 먼저 내보낸다
+            reservations.flush();
+            couponApplications.releaseForReuse(r.getId());
+        }
+    }
+
+    /** 예약의 가게 ID. 바뀌지 않는 칸이라 잠그기 전에 읽어도 된다. 예약이 없으면 비어 있다 */
+    private Optional<Long> storeOf(long reservationId) {
+        return jdbc.queryForList("SELECT store_id FROM reservation WHERE id = ?", Long.class, reservationId).stream().findFirst();
+    }
+
+    /**
+     * 취소 경로의 가게 선잠금(D30 #491, E28 경쟁 재현 대응): 가게 → 예약. 쿠폰 복원이 가게의 운영 중단 · 탈퇴 여부를 잠근 채 판단하게 해,
+     * 복원과 운영 중단 일괄 적용 취소가 엇갈려 운영 중단 가게에 쓸 수 있는 쿠폰이 남지 않게 한다. 예약이 없으면 아무것도 잠그지 않는다
+     */
+    private void lockStoreOf(long reservationId) {
+        storeOf(reservationId).ifPresent(this::lockStore);
     }
 
     /** 자동 작업의 한 건 = 한 트랜잭션. 실패한 건은 로그만 남기고 넘어간다(다음 회차에 다시 대상이 된다) */
@@ -342,6 +373,7 @@ public class ReservationStateService {
                 SELECT id FROM reservation WHERE status = ? AND start_at < ? ORDER BY id
                 """, Long.class, ReservationStatus.CONFIRMED, utc(cutoff));
         return eachInOwnTx(ids, "자동 취소", id -> {
+            lockStoreOf(id);
             Reservation r = reservations.findForUpdate(id).orElseThrow();
             if (!ReservationStatus.CONFIRMED.equals(r.getStatus())) {
                 return false;

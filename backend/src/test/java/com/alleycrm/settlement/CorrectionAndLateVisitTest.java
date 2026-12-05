@@ -73,7 +73,7 @@ class CorrectionAndLateVisitTest {
         clock.reset();
         jdbc.update("UPDATE reservation SET course_proposal_id = NULL");
         for (String t : new String[] {"visit_amount_correction", "visit_report", "notification", "referral_fee", "wallet_tx", "wallet",
-                "coupon", "coupon_policy", "association_coupon_event", "course_proposal", "settlement", "reservation", "setting", "customer", "account", "store",
+                "coupon_application", "coupon", "coupon_policy", "association_coupon_event", "course_proposal", "settlement", "reservation", "setting", "customer", "account", "store",
                 "region"}) {
             jdbc.update("DELETE FROM " + t);
         }

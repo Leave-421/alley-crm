@@ -210,11 +210,9 @@ class CouponApplicationHistoryTest {
         Map<String, Object> before = couponRow(coupon);
         long first = reserve(coupon);
 
-        reservationStates.cancelByCustomer(customer, first); // D 취소 흐름: 적용 취소(기존 리스너) · 기금 반환 보정
-        assertThat(statusOf(coupon)).isEqualTo("apply_canceled");
-        assertThat(linkOf(coupon)).isEqualTo(first);
         clock.setTo(NOW.plusSeconds(60));
-        assertThat(applications.releaseForReuse(first).outcome()).isEqualTo(Outcome.RELEASED);
+        // D30 취소 흐름: 적용 취소(기존 리스너) · 기금 반환 보정 · 같은 트랜잭션에서 연결 해제(#491)
+        reservationStates.cancelByCustomer(customer, first);
 
         assertThat(statusOf(coupon)).isEqualTo("downloaded");
         assertThat(linkOf(coupon)).isNull();
@@ -434,18 +432,22 @@ class CouponApplicationHistoryTest {
         assertThat(fundBalance()).isEqualTo(105_000);
     }
 
-    // ---- 기존 정책 회귀(해제를 부르지 않는 지금 경로) ----
+    // ---- 취소 경로 연결(D30 #491) ----
 
     @Test
-    void 지금의_취소_경로는_연결을_풀지_않고_적용_취소와_이력을_그대로_둔다() throws Exception {
+    void 손님_취소는_같은_트랜잭션에서_연결을_풀고_이력에_해제를_남긴다() throws Exception {
         long coupon = storeCoupon(NOW_UTC.minusDays(1), "downloaded", null);
         long reservation = reserve(coupon);
 
         reservationStates.cancelByCustomer(customer, reservation);
 
-        assertThat(statusOf(coupon)).isEqualTo("apply_canceled");
-        assertThat(linkOf(coupon)).isEqualTo(reservation);
-        assertThat(applications.historyOf(coupon)).singleElement().satisfies(a -> assertThat(a.isReleased()).isFalse());
+        // 예전(연결 전) 기대값: 적용 취소 · 연결 유지 · 이력 미해제. 12-04 최종 계약 6장에 따라 바뀐다
+        assertThat(statusOf(coupon)).isEqualTo("downloaded");
+        assertThat(linkOf(coupon)).isNull();
+        assertThat(applications.historyOf(coupon)).singleElement().satisfies(a -> {
+            assertThat(a.isReleased()).isTrue();
+            assertThat(a.getReleaseReason()).isEqualTo(CouponReleaseReason.RESTORED);
+        });
     }
 
     @Test
