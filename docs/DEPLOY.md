@@ -42,7 +42,7 @@
 
 1. 일회용 MySQL을 띄운다(쓰던 로컬 DB와 다른 포트).
    `docker run -d --name seedtmp -e MYSQL_ROOT_PASSWORD=seedtmp -e MYSQL_DATABASE=alley_crm -p 13306:3306 mysql:8.4`
-2. 거기에 시드를 넣는다. 시연 계정 비밀번호는 루트 `.env`의 `DEMO_*_PASSWORD`를 시드가 읽는다(프론트 `VITE_DEMO_*`와 같은 값이어야 시연 도구 로그인이 된다).
+2. 거기에 시드를 넣는다. 먼저 같은 명령에서 `--seed.confirm=...`를 빼고 dry-run으로 돌려 로그의 `[seed] 대상 DB 127.0.0.1:13306/alley_crm`이 일회용 DB인지 확인한다(환경 변수가 하나라도 빠지면 로컬 개발 DB를 가리킨다). 시연 계정 비밀번호는 루트 `.env`의 `DEMO_*_PASSWORD`를 시드가 읽는다(프론트 `VITE_DEMO_*`와 같은 값이어야 시연 도구 로그인이 된다).
    `SPRING_PROFILES_ACTIVE=seed MYSQL_HOST=127.0.0.1 MYSQL_PORT=13306 MYSQL_DATABASE=alley_crm MYSQL_USER=root MYSQL_PASSWORD=seedtmp ./gradlew bootRun --args='--seed.confirm=reset-all-data'`
 3. 데이터만 덤프한다(스키마 · `flyway_schema_history` 제외). 맨 앞에서 `flyway_schema_history`를 뺀 **모든 테이블**을 비운다. 시드가 비워 두는 테이블에도 시연 · 테스트 중에 행이 쌓이므로, 덤프에 들어간 테이블만 비우면 그 행이 남는다.
    ```bash

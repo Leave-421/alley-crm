@@ -76,10 +76,13 @@ class SeedRunner {
     }
 
     private void seed() {
-        SeedSafetyGuard.Mode mode = SeedSafetyGuard.decide(
-                Arrays.asList(environment.getActiveProfiles()),
-                properties.confirm(),
-                jdbcUrl());
+        String jdbcUrl = jdbcUrl();
+        List<String> profiles = Arrays.asList(environment.getActiveProfiles());
+        // 판단 전에 대상부터 남긴다: 거부되는 경우에도 어느 DB를 보고 있었는지 로그로 확인할 수 있게(비밀번호 · 쿼리 문자열은 남기지 않는다)
+        log.info("[seed] 대상 DB {} · 프로필 {}", SeedSafetyGuard.describeTarget(jdbcUrl), profiles);
+        SeedSafetyGuard.Mode mode = SeedSafetyGuard.decide(profiles, properties.confirm(), jdbcUrl);
+        log.info("[seed] 모드 {}", mode == SeedSafetyGuard.Mode.DRY_RUN
+                ? "dry-run(검사만, DB를 바꾸지 않음)" : "초기화 후 다시 넣기(flyway_schema_history 말고 모든 표를 비움)");
 
         SeedRegionData regionStores = SeedDataLoader.loadRegionStores();
         SeedDataValidator.validate(regionStores);

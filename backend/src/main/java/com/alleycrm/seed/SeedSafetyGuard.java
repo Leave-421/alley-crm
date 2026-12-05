@@ -53,6 +53,26 @@ public final class SeedSafetyGuard {
         return Mode.RESET_AND_LOAD;
     }
 
+    /**
+     * 로그에 남길 대상 DB: {@code host:port/db}. 사용자 정보 · 쿼리 문자열(비밀번호가 들어갈 수 있음)은 넣지 않는다.
+     * 포트가 없으면 3306, DB 이름이 없으면 {@code (DB 이름 없음)}, 주소를 읽지 못하면 {@code (주소를 읽지 못함)}.
+     */
+    public static String describeTarget(String jdbcUrl) {
+        if (jdbcUrl == null || !jdbcUrl.startsWith("jdbc:")) {
+            return "(주소를 읽지 못함)";
+        }
+        try {
+            URI uri = URI.create(jdbcUrl.substring("jdbc:".length()));
+            if (uri.getHost() == null) {
+                return "(주소를 읽지 못함)";
+            }
+            String path = uri.getPath() == null ? "" : uri.getPath().replaceFirst("^/", "");
+            return uri.getHost() + ":" + (uri.getPort() < 0 ? 3306 : uri.getPort()) + "/" + (path.isEmpty() ? "(DB 이름 없음)" : path);
+        } catch (IllegalArgumentException e) {
+            return "(주소를 읽지 못함)";
+        }
+    }
+
     /** {@code jdbc:mysql://host:3306/db?...}에서 host만 꺼낸다. 읽지 못하면 빈 문자열(= 로컬 아님). */
     static String hostOf(String jdbcUrl) {
         if (jdbcUrl == null || !jdbcUrl.startsWith("jdbc:")) {
