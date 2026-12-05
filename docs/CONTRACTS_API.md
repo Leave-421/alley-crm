@@ -788,7 +788,7 @@ C2 ~ C21. 로그인 · 회원가입 · 역할 · 비회원 조회, 가게 가입
 - **시간대별 예약** `hourlyReservations`: 예약 시작 시각(운영 시간대)의 요일(`1` 월 ~ `7` 일)과 시(`0` ~ `23`)별 예약 수다. 취소된 예약은 넣지 않는다(FR-ANL-07). 예약이 있는 칸만, 요일 · 시 순서로 준다.
 - **쿠폰 지표** `storeCoupons`(가게 쿠폰, 사장님은 내 가게 쿠폰) · `associationCoupons`(상인회 쿠폰 행사, 상인회 경로만. 사장님은 `null`)(FR-ANL-09)
   - `downloads`: 발급된 쿠폰 수. 같은 회원이 여러 번 눌러도 발급된 장수만 센다(FR-ANL-09 #1). 클릭 기록은 섞지 않는다.
-  - `applied`: 한 번이라도 예약에 적용된 쿠폰(적용 뒤 사용 · 적용 취소 포함). `applyRate` = `applied` ÷ `downloads`. 지금 구현은 `coupon.reservation_id`가 있는 쿠폰을 센다. 쿠폰 연결 해제(3.5 「쿠폰 적용 이력」)가 실제 취소 경로에서 켜지기 전에 C 후속(#534 「C21 지표 후속」)이 "적용 이력이 있는 고유 쿠폰 수"로 바꾼다(뜻은 같다).
+  - `applied`: 한 번이라도 예약에 적용된 쿠폰(적용 뒤 사용 · 적용 취소 · 복원 포함). `applyRate` = `applied` ÷ `downloads`. 적용 이력(3.5 「쿠폰 적용 이력」 `coupon_application`)이 1건 이상인 **고유 쿠폰 수**다 — 같은 쿠폰이 예약 1에 적용 → 복원 → 예약 2에 다시 적용되면 이력 2건, `applied` 1(#534 C21 후속). 복원으로 `coupon.reservation_id`가 풀려도 줄지 않는다.
   - `expired`: 기간 만료 상태의 쿠폰. `expireRate` = `expired` ÷ `downloads`.
   - `appliedVisited`: 적용된 예약이 방문 처리된 쿠폰. `visitCompletionRate` = `appliedVisited` ÷ `applied`.
   - `used`: 사용 완료 수.
