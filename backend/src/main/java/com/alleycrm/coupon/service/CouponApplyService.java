@@ -43,10 +43,12 @@ public class CouponApplyService {
     private final CouponLimitRepository limits;
     private final CustomerService customers;
     private final Clock clock;
+    private final CouponApplicationService applications;
 
     public CouponApplyService(CouponRepository coupons, CouponPolicyRepository events,
             AssociationCouponEventRepository associationEvents, AssociationCouponReader associationReader,
-            CouponLimitRepository limits, CustomerService customers, Clock clock) {
+            CouponLimitRepository limits, CustomerService customers, Clock clock, CouponApplicationService applications) {
+        this.applications = applications;
         this.coupons = coupons;
         this.events = events;
         this.associationEvents = associationEvents;
@@ -113,7 +115,10 @@ public class CouponApplyService {
         }
     }
 
-    /** 예약 신청 단계 90: 단계 60에서 확인 · 잠근 쿠폰을 저장된 예약에 적용하고, 예약 응답의 {@code coupon}을 만든다. */
+    /**
+     * 예약 신청 단계 90: 단계 60에서 확인 · 잠근 쿠폰을 저장된 예약에 적용하고, 예약 응답의 {@code coupon}을 만든다.
+     * 같은 트랜잭션에서 쿠폰 적용 이력(E32)을 남긴다. 어느 쪽이 실패해도 신청 전체가 되돌아가 연결 · 상태 · 이력이 따로 남지 않는다.
+     */
     @Transactional
     public AppliedCoupon applyToReservation(long customerId, long couponId, long reservationId) {
         Coupon coupon = coupons.findWithLockByIdAndCustomerId(couponId, customerId)
@@ -121,6 +126,7 @@ public class CouponApplyService {
         coupon.applyTo(reservationId);
         // 같은 신청 트랜잭션에서 SQL로 쿠폰을 읽는 코드도 적용된 상태를 보도록 바로 반영한다
         coupons.saveAndFlush(coupon);
+        applications.recordApplied(coupon);
         return toApplied(coupon);
     }
 
