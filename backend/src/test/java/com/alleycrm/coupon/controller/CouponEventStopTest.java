@@ -138,8 +138,8 @@ class CouponEventStopTest {
         assertThat(statusOf(downloaded)).isEqualTo("downloaded");
         assertThat(statusOf(applied)).isEqualTo("applied");
 
-        // 휴업은 쿠폰을 일괄 취소하지 않는다(E28 #492)
-        changeStatus("paused").andExpect(status().isOk());
+        // 휴업은 쿠폰을 일괄 취소하지 않는다(E28 #492). 휴업은 휴업 일정으로만 정하므로(C26, 상태 API의 새 휴업은 409) 오늘 시작한 일정을 둔다
+        pauseFromToday();
         assertThat(statusOf(downloaded)).isEqualTo("downloaded");
         assertThat(statusOf(applied)).isEqualTo("applied");
 
@@ -147,6 +147,12 @@ class CouponEventStopTest {
         changeStatus("closed").andExpect(status().isOk());
         assertThat(statusOf(downloaded)).isEqualTo("apply_canceled");
         assertThat(statusOf(applied)).isEqualTo("applied");
+    }
+
+    /** 오늘(KST) 시작한 휴업 일정: 저장값은 open이고 실제 상태는 휴업(C26) */
+    private void pauseFromToday() {
+        jdbc.update("UPDATE store SET closure_start_date = ? WHERE id = ?",
+                java.time.LocalDate.ofInstant(NOW, java.time.ZoneId.of("Asia/Seoul")), store);
     }
 
     private ResultActions changeStatus(String businessStatus) throws Exception {

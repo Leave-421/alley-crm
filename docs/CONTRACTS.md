@@ -41,7 +41,8 @@ D1(#12)에서 정한 enum 값의 **유일한 목록**이다. DB에는 이 문자
 | 손님 등급 `customer.grade` | `new` 신규(방문 1회) · `regular` 일반(2회) · `loyal` 단골(3회 이상) · `at_risk` 이탈 위험(단골인데 마지막 방문 후 60일 넘게 미방문). 그 가게 방문 처리 기준, 방문이 없으면 `null` (C10) |
 | 데이터 출처 `dataSource` | `real` 실제 운영 · `demo` 시연용 가상 · `public` 외부 공개 통계 (NFR-10) |
 | 예약 상태 `reservation.status` | `confirmed` 확정 → `visited` 방문, 그리고 `canceled` 취소 (노쇼 상태 없음). 새 예약 · 변경은 바로 `confirmed`(D28). `requested` 신청은 옛 행을 읽을 때만 있고, 서버 시작 때 전환된다 |
-| 취소 사유 `reservation.cancelReason` | `customer_canceled` 손님 취소 · `store_rejected` 가게 측 취소(사장님 확정 취소 D28, 휴업 중 자동 취소, 옛 신청 전환 때 자리 없음. 옛 거절 · 자동 거절 행 포함) · `auto_canceled` 자동 취소 |
+| 취소 사유 `reservation.cancelReason` | `customer_canceled` 손님 취소 · `store_rejected` 가게 측 취소(사장님 확정 취소 D28, 휴업 취소 — 휴업 저장 · 연장 · 시작 전 변경으로 새로 포함된 예약 C26 · D30, 휴업 · 운영 중단 중 자동 취소, 옛 신청 전환 때 자리 없음. 옛 거절 · 자동 거절 행 포함) · `auto_canceled` 자동 취소(일반 미방문) |
+| 취소 상세 `reservation.cancelDetail` | `closure` 휴업으로 인한 취소(휴업 저장 · 연장 · 시작 전 변경으로 취소, 휴업 중 자동 취소 — `cancelReason`은 `store_rejected`). 그 밖은 `null`(운영 중단 중 자동 취소 포함). 늦은 방문으로 방문이 되면 지운다 (D30 #491, 12-04 계약 1-4) |
 | 추천 배지 `badge` | `visit_data` 방문 데이터 기반 · `local_popular` 지역 인기 가게 |
 | 추천 피드백 `feedback.type` | `reject` 거절 · `reroll` 리롤 |
 | 오늘의 코스 기록 `type` | `impression` 노출 · `click` 클릭 |

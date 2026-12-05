@@ -228,7 +228,7 @@ Map<Long, Boolean> closedOn(Collection<Long> storeIds, LocalDate date) // 그 �
 - **ID 규칙**(두 일괄 메서드 같음): 빈 목록이면 SQL 없이 빈 `Map`. 같은 ID는 한 번. **없는 ID는 `Map`에 넣지 않는다** — 호출 쪽은 키가 없으면 후보에서 뺀다(`getOrDefault(id, "closed")` · `getOrDefault(id, true)`처럼 막힌 쪽으로 다룬다).
 - **가입 상태는 섞지 않는다**: 참여 가게(`approved` · `withdraw_requested`) 거르기는 호출 쪽 기존 조건 그대로.
 - **잠금**: 일반 조회라 쓰기 경합 판단(쿠폰 복원 · 휴업 저장 직후 재확인 등)에는 쓰지 않는다. 그런 경로는 가게 행 `FOR UPDATE`로 직접 다시 읽는다(9장 잠금 순서).
-- **데이터**(`V202612051400`): 가게 행 `closure_start_date` · `closure_expected_end_date` · `closure_notice` · `closure_version`, 이력 표 `store_closure_period(store_id, type paused|closed, start_at, end_at)` — `[start_at, end_at)` UTC, 끝이 비면 진행 중. 기존 `PUT /owner/store/status`로 영업 상태가 바뀌면 진행 중 구간을 그 시각에 닫고 같은 시각에 새 구간을 연다(공백 없음). 휴업은 오늘 시작 · 무기한 일정, 그 밖은 일정을 비우고 `closure_version`을 올린다. 마이그레이션은 참여 가게의 지금 휴업 · 운영 중단에만 `business_status_changed_at`부터의 열린 구간을 백필한다(최종 탈퇴 제외).
+- **데이터**(`V202612051400`): 가게 행 `closure_start_date` · `closure_expected_end_date` · `closure_notice` · `closure_version`, 이력 표 `store_closure_period(store_id, type paused|closed, start_at, end_at)` — `[start_at, end_at)` UTC, 끝이 비면 진행 중. 기존 `PUT /owner/store/status`로 운영 중단 전환 · 해제가 일어나면 진행 중 구간을 그 시각에 닫고 같은 시각에 새 구간을 연다(공백 없음). 일정을 비우고 `closure_version`을 올린다(새 휴업은 상태 API로 걸 수 없다 — 409). 휴업 일정은 「휴업 일정 (C26)」 API가 쓴다: PUT은 휴업 시작부터 열린 `paused` 구간(시작 전이면 미래 구간)을 넣고, DELETE는 그 미래 구간을 지우고, resume은 진행 중 구간을 그 시각에 닫는다. 휴업 일정으로 시작된 휴업은 원본 `business_status`가 `open`인 채 실제 상태만 `paused`다(스케줄러 없음). 마이그레이션은 참여 가게의 지금 휴업 · 운영 중단에만 `business_status_changed_at`부터의 열린 구간을 백필한다(최종 탈퇴 제외).
 
 #### 서버 내부: 날짜 접수 판단 (C26 #490 · D30 #491)
 
@@ -326,11 +326,16 @@ boolean reservable(Facts store, LocalDate today)                        // 기�
 
 #### `PUT /api/v1/owner/store/status` — 영업 상태 · 예약 받기
 
-- 요청: `{ "businessStatus": "paused", "reservationEnabled": true }` — 둘 다 필수. `businessStatus`는 `CONTRACTS.md` 「3」 `store.businessStatus`(`open` · `paused` · `closed`).
-- 바뀐 값은 바로 반영된다: 추천 후보 · 예약 신청(단계 30) · 예약 가능 시간 · 쿠폰 발급이 모두 `businessStatus = open`이고 `reservationEnabled = true`인 가게만 받는다(FR-STO-02 #1 · #2). 이미 받은 예약은 그대로 둔다.
+- 요청: `{ "businessStatus": "closed", "reservationEnabled": true }` — 둘 다 필수. `businessStatus`는 `CONTRACTS.md` 「3」 `store.businessStatus`(`open` · `paused` · `closed`).
+- **휴업과의 관계(C26 #490, 12-04 계약 4장)**: 비교는 가게 행을 잠근 뒤 다시 읽은 **실제** 상태(§1 `Store.businessStatus`)로 한다.
+  - 새 휴업(실제 상태가 휴업이 아닌데 `paused`) → `409 conflict`. 휴업은 기간과 함께 「휴업 일정 (C26)」 `PUT /api/v1/owner/store/closure`로 정한다.
+  - 실제 휴업 중(휴업 일정이 시작돼 저장값은 `open`인 가게 포함)에 `open` → `409 conflict`. 영업 재개는 `POST /api/v1/owner/store/closure/resume`.
+  - 요청 상태가 실제 상태와 같으면(예: 휴업 중 `paused`로 예약 받기만 바꿈, 휴업 예정 가게의 `open`) 예약 받기만 바꾼다. 휴업 일정 · 공지 · 바뀐 시각은 그대로, 이벤트 없음.
+  - 운영 중단 전환(`open` · 실제 휴업 → `closed`)과 해제(`closed` → `open`)는 아래 그대로. `closed`로 바꾸면 휴업 일정 · 공지를 비우고 진행 중 비영업 구간을 닫는다. `closed` → `paused`도 새 휴업이라 `409`.
+- 바뀐 값은 바로 반영된다. 예약 신청(단계 30) · 예약 가능 시간 · `reservable`은 §1 「서버 내부: 날짜 접수 판단」(실제 상태 · 휴업 일정 · 예약 받기). 추천 후보는 실제 상태 `open` + `reservationEnabled`(3.1). **쿠폰 발급은 실제 상태 `open`이면 되고 예약 받기와 상관없다** — 정상 영업 중 예약 받기만 끈 가게도 기존 조건대로 발급한다(E28 #492, FR-CPN-07 #10, 3.4). 이미 받은 예약은 그대로 둔다(FR-STO-02 #1 · #2).
 - `businessStatus`가 실제로 바뀌면 `store.business_status_changed_at`에 지금 시각(서버 시계)을 남긴다(휴업 중 자동 취소 판단, 3.5). 쿠폰 30일 제한은 이 시각으로 풀지 않는다(3.4 「운영 중단 · 탈퇴 뒤 제한 해제」, E28 #492). 같은 값이면 시각을 바꾸지 않는다.
 - `businessStatus`가 실제로 바뀌면 같은 트랜잭션(커밋 전)에서 `StoreBusinessStatusChangedEvent(storeId, businessStatus)`를 내보낸다. 운영 중단(`closed`) 때 그 가게 미사용 쿠폰의 적용 취소(FR-STO-02 #1, FR-CPN-07 #4)는 E14가 `@EventListener`로 받아 처리한다(3.6). 휴업(`paused`) · 영업 재개는 쿠폰을 바꾸지 않는다(E28 #492). 예약 받기만 멈춘 것은 이벤트가 없고 쿠폰 · 발급도 그대로다(FR-STO-02 #2, FR-CPN-07 #10).
-- 실패: `invalid` · `unauthorized` · `forbidden_role` · `csrf_invalid`
+- 실패: `invalid` · `conflict`(새 휴업 · 실제 휴업 중 영업 전환) · `unauthorized` · `forbidden_role` · `csrf_invalid`
 
 #### `PUT /api/v1/owner/store/hours` — 영업시간 · 휴무일
 
@@ -369,6 +374,36 @@ boolean reservable(Facts store, LocalDate today)                        // 기�
   5. 종료 예정일 < 시작일 → `400 invalid`
   6. 시작한 휴업의 종료 예정일을 오늘보다 앞으로 바꾸기 → `400 invalid`(곧바로 재개 지연이 되므로 영업 재개를 쓴다. 저장된 종료 예정일 그대로는 허용 — 계약 13장 C 선택)
 - 실패: `invalid` · `conflict` · `unauthorized` · `forbidden_role` · `csrf_invalid`
+
+#### `PUT /api/v1/owner/store/closure` — 휴업 일정 저장
+
+- 요청: `{ "startDate": "2026-12-10", "expectedEndDate": "2026-12-14" | null, "notice": "내부 공사로 쉬어요" | null, "expectedTargetsVersion": "…" }` — 새로 · 연장 · 단축 · 시작 전 변경 · 공지 수정을 모두 이것으로. `expectedTargetsVersion`은 직전 preview의 `targetsVersion`(날짜를 그대로 두고 공지만 바꿀 때는 GET의 것).
+- 응답 `200`: `{ "closure": {…}, "businessStatus": "open", "targetsVersion": "…", "canceledCount": 1, "totalRefund": 20000 }` — `canceledCount` · `totalRefund`는 **이번 요청에서 실제로 처리한** 건수 · 환불액.
+- 처리(한 트랜잭션):
+  1. 가게 행 `FOR UPDATE` 후 최신 값을 다시 읽는다(같은 가게의 예약 신청 · 변경 · 취소 · 다른 휴업 쓰기와 한 줄로 선다).
+  2. 날짜 검사(preview와 같은 순서) · 공지 검사(아래). 저장값(일정 · 정규화된 공지)과 같으면 **버전을 보지 않고** `200` · `canceledCount: 0` · `totalRefund: 0`(같은 요청 재전송).
+  3. 새로 포함되는 범위의 대상을 잠그는 읽기로 다시 모아 버전을 계산하고 `expectedTargetsVersion`과 다르면 `409 conflict` · 아무것도 바꾸지 않음.
+  4. D30 `ReservationStateService.cancelForClosure`: 대상을 가게 측 취소(`store_rejected`, `cancelDetail: "closure"`)하고 남은 예약금 전액 환불 · 기금 보정 · 쿠폰 되돌림(#541, 기한 안이면 같은 쿠폰 `downloaded`). 이미 취소 · 방문 · 시작한 예약은 건너뛴다. 손님 알림은 커밋 뒤 한 번.
+  5. 일정 · 공지 저장, 변경 횟수 +1, 비영업 구간 기록(새 일정이면 휴업 시작부터 열린 `paused` 구간 — 시작은 시작일 KST 00:00과 저장 시각 중 늦은 쪽, 시작 전 시작일 변경이면 그 구간의 시작을 옮김).
+  - 하나라도 실패하면 취소 · 환불 · 쿠폰 · 일정이 함께 롤백된다. 잠금 순서: 가게 → 예약(ID 오름차순) → 쿠폰 → 행사 → 지갑(손님 → 기금). 권역은 잡지 않는다(시작 전 확정 예약만 다뤄 정산 달 확정 검사가 없다. 기존 한 건 취소들과 같다).
+- 공지(12-04 계약 1-7): 선택. 앞뒤 공백을 빼고 비었으면 `null`로 저장(오류 아님). 공백의 범위는 JS `String.prototype.trim`과 같다(NBSP · U+FEFF · U+3000 · 줄 끝 문자 포함 — 화면 미리 확인 `notice.trim()`과 같은 결과). 남은 길이 500 이하(UTF-16 코드 단위 = Java · JS `String.length`, 이모지 하나는 보통 2), 넘으면 `400 invalid`. 줄바꿈 · HTML 문자는 그대로 저장한다(표시할 때 글자 그대로).
+- 이미 시작한 휴업은 저장된 시작일 그대로 연장 · 단축 · 공지 수정만 된다(시작일 변경 `409`). 줄여도 이미 취소된 예약은 되살리지 않는다.
+- 실패: `invalid` · `conflict`(버전 불일치 · 시작 뒤 시작일 변경 · 운영 중단) · `unauthorized` · `forbidden_role` · `csrf_invalid`
+
+#### `DELETE /api/v1/owner/store/closure` — 시작 전 휴업 취소
+
+- 응답 `200`: `{ "closure": null, "businessStatus": "open", "targetsVersion": "…" }`
+- 시작 전(`scheduled`)만 된다. 일정 · 공지를 비우고 그 일정의 미래 비영업 구간을 지운다. 이미 휴업으로 취소된 예약은 되살리지 않는다.
+- 시작 뒤(`active` · `overdue`)는 `409 conflict`(영업 재개를 쓴다). 일정이 없으면(운영 중단 포함) 추가 처리 없이 `200`.
+- 실패: `conflict` · `unauthorized` · `forbidden_role` · `csrf_invalid`
+
+#### `POST /api/v1/owner/store/closure/resume` — 직접 영업 재개
+
+- 본문 없음. 응답 `200`: `{ "closure": null, "businessStatus": "open", "targetsVersion": "…" }`
+- 휴업 중 · 재개 지연 · 일정 없이 휴업인 기존 행을 연다: 일정 · 공지를 비우고, 진행 중 비영업 구간을 지금 시각으로 닫고, 저장값이 `paused`면 `open`으로 되돌린다(바뀐 시각을 남기고 `StoreBusinessStatusChangedEvent(open)`). **예약 받기 값은 그대로 둔다.** 휴업으로 취소된 예약은 되살리지 않는다.
+- 이미 영업 중이면 추가 처리 없이 `200`(휴업 예정은 그대로 남는다 — 지우려면 `DELETE`).
+- 운영 중단이면 `409 conflict`(운영 중단 해제는 `PUT /owner/store/status`, 계약 13장 C 선택).
+- 실패: `conflict` · `unauthorized` · `forbidden_role` · `csrf_invalid`
 
 ### 고객 목록 · 고객 카드 · 손님 등급 (C9 · C10)
 
@@ -1049,7 +1084,7 @@ D2 ~ D18 · D28. 예약 신청(바로 확정) · 상태 · 사장님 확정 취�
 | 그 뒤, 가게 취소 마감(예약 시각 − `cancelDeadlineHours`) 전 | 예약금 × 가게 비율(`lateCancelRefundRate`, 없으면 권역 설정값 0.5), 1원 미만 버림(#2) |
 | 마감이 지남 | 거절 `409 conflict`(#3) |
 
-- 환불은 상태 변경 이벤트를 받은 예약금 환불(D10)이 같은 트랜잭션에서 한다. 회원은 잔액으로, 비회원은 전화번호 기록으로. 쿠폰 적용 취소(E) · 알림(C)도 같은 이벤트로.
+- 환불은 상태 변경 이벤트를 받은 예약금 환불(D10)이 같은 트랜잭션에서 한다. 회원은 잔액으로, 비회원은 전화번호 기록으로. 쿠폰 적용 취소(E) · 알림(C)도 같은 이벤트로. 그다음 같은 트랜잭션에서 기한 안의 쿠폰은 **같은 쿠폰으로 되돌린다**(`downloaded`, 3.5 「쿠폰 적용 이력」 해제, E28 · E32 · D30 #541). 기한이 지났거나 대상 가게가 운영 중단 · 최종 탈퇴면 적용 취소로 남는다. 잠금 순서는 가게 → 예약 → 쿠폰 → 행사 → 지갑.
 - 실패: `not_found` · `conflict`(신청 · 확정이 아님, 마감 지남) · `unauthorized` · `forbidden_role` · `csrf_invalid`
 - **비회원 취소:** `POST /api/v1/guest/reservations/{id}/cancel`(아래 「비회원 취소 · 변경」).
 
@@ -1261,7 +1296,7 @@ D2 ~ D18 · D28. 예약 신청(바로 확정) · 상태 · 사장님 확정 취�
 
 | 메서드 | 대상 | 결과 |
 | --- | --- | --- |
-| `autoCancelDue()` | `confirmed`이고 예약일(운영 시간대) 다음 날이 끝남 = `startAt` < (오늘 − 1일) 00:00 | `canceled` · `auto_canceled` (FR-RSV-02 #1). 예약 시각에 가게가 휴업 · 운영 중단이었으면(11-30 (2) 판단 기준) `store_rejected` — 가게 측 취소라 예약금 100% 환불, 늦은 방문 처리 대상 아님(12-01). 휴업(`paused`)이면 `cancelDetail: "closure"`, 운영 중단(`closed`)이면 `null`이고 둘 다 실제 환불액을 `refundAmount`에 남긴다(일반 미방문은 `null`, D30 #491). 한 건씩 따로 커밋한다 |
+| `autoCancelDue()` | `confirmed`이고 예약일(운영 시간대) 다음 날이 끝남 = `startAt` < (오늘 − 1일) 00:00 | `canceled` · `auto_canceled` (FR-RSV-02 #1). 예약 시각에 가게가 휴업 · 운영 중단이었으면(비영업 구간 `store_closure_period`가 있는 가게는 그 시각을 포함한 구간으로, 겹치면 운영 중단 우선 — 휴업 일정으로 시작된 휴업 포함, 재개 뒤 시각은 영업. 구간이 하나도 없는 기존 가게만 11-30 (2) 판단 기준. C26 #490) `store_rejected` — 가게 측 취소라 예약금 100% 환불, 늦은 방문 처리 대상 아님(12-01). 휴업(`paused`)이면 `cancelDetail: "closure"`, 운영 중단(`closed`)이면 `null`이고 둘 다 실제 환불액을 `refundAmount`에 남긴다(일반 미방문은 `null`, D30 #491). 한 건씩 따로 커밋한다 |
 
 방문 처리된 예약은 바꾸지 않는다(FR-RSV-02 #2). 신청 자동 거절(`autoRejectDue`, 작업 `auto_reject`)은 D28에서 없앴다. 사장님 처리와 겹쳐도 행을 잠그고 상태를 다시 확인해 한 번만 바뀐다.
 
