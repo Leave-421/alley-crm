@@ -128,6 +128,11 @@ class StoreClosureWriteApiTest {
         assertThat(reservation(far).get("refund_amount")).isEqualTo(10_000);
         assertThat(reservation(before).get("status")).isEqualTo("confirmed");
         assertThat(refunds()).isEqualTo(2);
+        // 커밋 뒤 손님 취소 알림이 예약마다 한 번(휴업 취소는 사유 칸이 비어 cancelNote null — 예전에는 여기서 NPE로 알림이 빠졌다)
+        assertThat(jdbc.queryForList("""
+                SELECT CONCAT(recipient_type, ':', JSON_EXTRACT(payload, '$.reservationId'), ':', JSON_TYPE(JSON_EXTRACT(payload, '$.cancelNote')))
+                FROM notification WHERE type = 'reservation_canceled' ORDER BY id
+                """, String.class)).containsExactlyInAnyOrder("account:\"" + near + "\":NULL", "guest_reservation:\"" + far + "\":NULL");
         // E28 · E32: 기한 안의 쿠폰은 같은 쿠폰으로 되돌아오고 적용 이력은 남는다(#541 연결 그대로, 한 번만)
         assertThat(jdbc.queryForMap("SELECT status, reservation_id FROM coupon WHERE id = ?", coupon))
                 .containsEntry("status", "downloaded").containsEntry("reservation_id", null);

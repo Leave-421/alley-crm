@@ -26,10 +26,13 @@ public class ReservationNoticeReader {
                 .stream().map(String::valueOf).toList();
     }
 
-    /** 가게 측 취소 사유(D28). 없으면 null */
+    /**
+     * 가게 측 취소 사유(D28). 없으면 null. 휴업 취소 · 휴업 중 자동 취소 · 옛 신청 전환은 사유 칸이 NULL이라 목록에 null 한 개가 온다.
+     * {@code stream().findFirst()}는 null 원소에서 NPE를 내므로(그래서 그 손님 취소 알림이 빠졌다) 목록에서 바로 꺼낸다.
+     */
     public String cancelNote(long reservationId) {
-        return jdbc.queryForList("SELECT cancel_note FROM reservation WHERE id = ?", String.class, reservationId)
-                .stream().findFirst().orElse(null);
+        List<String> notes = jdbc.queryForList("SELECT cancel_note FROM reservation WHERE id = ?", String.class, reservationId);
+        return notes.isEmpty() ? null : notes.get(0);
     }
 
     /** 방문 일시가 (from, to]인 확정 예약(리마인드 대상, FR-NTF-03 #3) */
