@@ -32,7 +32,7 @@ class StoreController {
 
     @GetMapping("/api/v1/stores")
     Map<String, List<StoreResponse>> list(@RequestParam @Min(1) long regionId) {
-        return Map.of("items", stores.participatingStores(regionId).stream().map(StoreResponse::of).toList());
+        return Map.of("items", stores.responses(stores.participatingStores(regionId)));
     }
 
     /** 선택한 가게의 대표 메뉴(C27). 지도 목록에서 한꺼번에 읽지 않는다 */
@@ -43,22 +43,22 @@ class StoreController {
 
     @GetMapping("/api/v1/owner/store")
     StoreResponse myStore(@AuthenticationPrincipal AccountPrincipal me) {
-        return StoreResponse.of(stores.myStore(me));
+        return stores.response(stores.myStore(me));
     }
 
     @PutMapping("/api/v1/owner/store/status")
     StoreResponse changeStatus(@AuthenticationPrincipal AccountPrincipal me, @Valid @RequestBody OwnerStoreStatusRequest body) {
-        return StoreResponse.of(stores.changeStatus(me, body.businessStatus(), body.reservationEnabled()));
+        return stores.response(stores.changeStatus(me, body.businessStatus(), body.reservationEnabled()));
     }
 
     @PutMapping("/api/v1/owner/store/hours")
     StoreResponse changeHours(@AuthenticationPrincipal AccountPrincipal me, @Valid @RequestBody OwnerStoreHoursRequest body) {
-        return StoreResponse.of(stores.changeHours(me, body));
+        return stores.response(stores.changeHours(me, body));
     }
 
     @PutMapping("/api/v1/stores/{storeId}/location")
     StoreResponse updateLocation(@AuthenticationPrincipal AccountPrincipal me, @PathVariable long storeId,
             @Valid @RequestBody StoreLocationRequest body) {
-        return StoreResponse.of(stores.updateLocation(me, storeId, body.address(), body.alley(), body.mapX(), body.mapY()));
+        return stores.response(stores.updateLocation(me, storeId, body.address(), body.alley(), body.mapX(), body.mapY()));
     }
 }

@@ -39,7 +39,7 @@ class AvailableSlotsController {
                 .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
         Instant now = Instant.now(clock);
         LocalDate today = LocalDate.ofInstant(now, SlotRules.SERVICE_ZONE);
-        boolean accepting = slots.acceptsOn(store, date); // 신규 예약 · 변경과 같은 판단(D30)
+        boolean accepting = slots.acceptsOn(store, today, date); // 신규 예약 · 변경 · 가게 reservable과 같은 판단(C26 · D30)
         boolean inWindow = store.withinBookingWindow(today, date);
 
         // 다음 코스 시간 제안(D12, FR-RSV-11 #2): 기준 예약 시각(after)과 같은 날이면 그보다 늦은 슬롯만. 다른 날은 모두
@@ -59,7 +59,7 @@ class AvailableSlotsController {
 
         java.util.HashMap<String, Object> body = new java.util.HashMap<>();
         body.put("date", date.toString());
-        // 그 날짜에 접수 가능한지: 영업 상태 · 예약 받기 · 탈퇴 신청(acceptsOn)과 예약 가능 기간(12-04 계약 1-3)
+        // 그 날짜에 접수 가능한지: 가입 · 예약 받기 · 휴업 · 운영 중단(acceptsOn)과 예약 가능 기간(12-04 계약 1-3)
         body.put("acceptingReservations", accepting && inWindow);
         body.put("maxPartySize", store.maxPartySize());
         body.put("depositPerPerson", store.depositPerPerson());

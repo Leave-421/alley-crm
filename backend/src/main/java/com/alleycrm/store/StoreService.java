@@ -165,23 +165,67 @@ public class StoreService {
     }
 
     private Map<Long, StoreClosureState> closureStates(Collection<Long> storeIds) {
+        return closureRows(storeIds).entrySet().stream()
+                .collect(Collectors.toMap(Map.Entry::getKey, e -> e.getValue().state()));
+    }
+
+    /**
+     * 가게 응답 `Store`(C6 · C22). 실제 영업 상태 · {@code closure} · {@code reservable}은 가게 행을 다시 읽어 계산한다.
+     * 목록은 {@link #responses}로 SQL 한 번에 읽는다(가게마다 따로 읽지 않는다).
+     */
+    @Transactional(readOnly = true)
+    public StoreResponse response(Store store) {
+        return responses(List.of(store)).get(0);
+    }
+
+    /** 가게 응답 여러 개: 휴업 일정 · 접수 재료를 SQL 한 번으로 읽는다. 순서는 넘긴 순서 그대로 */
+    @Transactional(readOnly = true)
+    public List<StoreResponse> responses(List<Store> list) {
+        stores.flush(); // 같은 트랜잭션에서 바꾼 가게 값(영업 상태 · 예약 받기)을 먼저 DB에 써서 아래 SQL이 보게 한다
+        Map<Long, StoreClosureRow> rows = closureRows(list.stream().map(Store::getId).toList());
+        LocalDate today = today(Instant.now(clock));
+        return list.stream().map(s -> StoreResponse.of(s, rows.get(s.getId()), today)).toList();
+    }
+
+    /** 가게 행의 영업 상태 · 휴업 일정 · 접수 재료, SQL 한 번. 빈 목록이면 SQL 없이 빈 Map, 없는 ID는 넣지 않는다 */
+    Map<Long, StoreClosureRow> closureRows(Collection<Long> storeIds) {
         Set<Long> ids = new LinkedHashSet<>(storeIds);
         if (ids.isEmpty()) {
             return Collections.emptyMap();
         }
         String marks = String.join(",", Collections.nCopies(ids.size(), "?"));
-        Map<Long, StoreClosureState> out = new HashMap<>();
-        jdbc.query("SELECT id, business_status, closure_start_date, closure_expected_end_date FROM store WHERE id IN (" + marks + ")",
-                rs -> {
-                    Date start = rs.getDate("closure_start_date");
-                    Date end = rs.getDate("closure_expected_end_date");
-                    out.put(rs.getLong("id"), new StoreClosureState(rs.getString("business_status"),
-                            start == null ? null : start.toLocalDate(), end == null ? null : end.toLocalDate()));
-                }, ids.toArray());
+        Map<Long, StoreClosureRow> out = new HashMap<>();
+        jdbc.query(CLOSURE_ROW_COLUMNS + " WHERE id IN (" + marks + ")", rs -> {
+            StoreClosureRow row = closureRow(rs);
+            out.put(row.id(), row);
+        }, ids.toArray());
         return out;
     }
 
-    private static LocalDate today(Instant now) {
+    /**
+     * 가게 행 하나를 잠그는 읽기로(FOR UPDATE). 휴업 쓰기 · 영업 상태 쓰기가 가게 행 잠금 뒤 최신 값을 다시 읽을 때 쓴다(9장).
+     * 잠그는 읽기라 TiDB에서도 트랜잭션 시작 시점 스냅숏이 아니라 최신 커밋을 본다.
+     */
+    StoreClosureRow lockedClosureRow(long storeId) {
+        return jdbc.query(CLOSURE_ROW_COLUMNS + " WHERE id = ? FOR UPDATE", (rs, n) -> closureRow(rs), storeId)
+                .stream().findFirst().orElseThrow(() -> new ApiException(ErrorCode.FORBIDDEN_ROLE));
+    }
+
+    private static final String CLOSURE_ROW_COLUMNS = """
+            SELECT id, join_status, business_status, reservation_enabled, booking_window_days,
+                   closure_start_date, closure_expected_end_date, closure_notice, closure_version
+            FROM store""";
+
+    private static StoreClosureRow closureRow(java.sql.ResultSet rs) throws java.sql.SQLException {
+        Date start = rs.getDate("closure_start_date");
+        Date end = rs.getDate("closure_expected_end_date");
+        return new StoreClosureRow(rs.getLong("id"), rs.getString("join_status"), rs.getString("business_status"),
+                rs.getBoolean("reservation_enabled"), rs.getInt("booking_window_days"),
+                start == null ? null : start.toLocalDate(), end == null ? null : end.toLocalDate(),
+                rs.getString("closure_notice"), rs.getInt("closure_version"));
+    }
+
+    static LocalDate today(Instant now) {
         return LocalDate.ofInstant(now, ServiceTime.ZONE);
     }
 

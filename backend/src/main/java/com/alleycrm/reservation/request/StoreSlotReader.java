@@ -4,7 +4,7 @@ import static com.alleycrm.common.time.ServiceTime.instant;
 import static com.alleycrm.common.time.ServiceTime.utc;
 
 import com.alleycrm.reservation.ReservationStatus;
-import com.alleycrm.store.StoreJoinStatus;
+import com.alleycrm.store.StoreDayRule;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -23,7 +23,7 @@ public class StoreSlotReader {
     private static final String STORE_COLUMNS = """
             SELECT id, region_id, join_status, business_status, reservation_enabled, open_time, close_time,
                    closed_days, slot_minutes, capacity_per_slot, booking_window_days, deposit_per_person,
-                   max_party_size
+                   max_party_size, closure_start_date, closure_expected_end_date
             FROM store WHERE id = ?""";
 
     private final JdbcTemplate jdbc;
@@ -33,12 +33,13 @@ public class StoreSlotReader {
     }
 
     /**
-     * 그 날짜에 새 예약 · 예약 변경을 받는지(D30 공통 가용성 판단). 슬롯 조회 · 신규 예약 · 변경이 모두 이것만 본다.
-     * 지금은 영업 중 · 예약 받기 켜짐 · 탈퇴 신청 아님(D25)만 본다. 휴업 일정(C26 계약)이 정해지면 날짜 판단을 여기에 더한다.
+     * 그 날짜(KST)에 새 예약 · 예약 변경을 받는지(예약 가능 기간 제외). 슬롯 조회 · 신규 예약 · 변경이 모두 이것을 보고,
+     * 판단은 가게 응답 {@code reservable}과 같은 {@link StoreDayRule#acceptsOn} 하나다(C26 · D30, 12-04 계약 4장):
+     * 승인된 가게 · 예약 받기 켜짐 · 그날 휴업 · 운영 중단이 아님(휴업 양 끝 포함, 무기한 · 재개 지연은 시작일 뒤 모든 날).
+     * 예약 가능 기간은 {@link StoreSnapshot#withinBookingWindow}로 따로 본다(같은 날 변경은 기간을 보지 않으므로).
      */
-    public boolean acceptsOn(StoreSnapshot store, LocalDate day) {
-        return "open".equals(store.businessStatus()) && store.reservationEnabled()
-                && !StoreJoinStatus.WITHDRAW_REQUESTED.equals(store.joinStatus());
+    public boolean acceptsOn(StoreSnapshot store, LocalDate today, LocalDate day) {
+        return StoreDayRule.acceptsOn(store.dayFacts(), today, day);
     }
 
     /** 신청 처리용: 가게 행을 잠근다(같은 가게 신청을 한 줄로 세움) */
@@ -115,7 +116,9 @@ public class StoreSlotReader {
                 rs.getInt("capacity_per_slot"),
                 rs.getInt("booking_window_days"),
                 rs.getInt("deposit_per_person"),
-                (Integer) rs.getObject("max_party_size"));
+                (Integer) rs.getObject("max_party_size"),
+                rs.getObject("closure_start_date", LocalDate.class),
+                rs.getObject("closure_expected_end_date", LocalDate.class));
     }
 
     private static <T> Optional<T> first(List<T> rows) {
