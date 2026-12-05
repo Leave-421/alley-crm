@@ -48,6 +48,8 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/v1/reservations").permitAll()
                         // 예약 가능 시간 조회(D5)도 비회원이 본다
                         .requestMatchers(HttpMethod.GET, "/api/v1/stores/*/available-slots").permitAll()
+                        // 가게 대표 메뉴(C27)도 회원 · 비회원 같은 기준으로 본다
+                        .requestMatchers(HttpMethod.GET, "/api/v1/stores/*/menu-items").permitAll()
                         // 비로그인 손님의 추천 · 탐색 기록 · 쿠폰 상세 · 오늘의 코스(#222, CONTRACTS_API R-10 · V-2 · K-1 · T-1)
                         .requestMatchers(HttpMethod.GET, "/api/v1/recommendations", "/api/v1/today-courses",
                                 "/api/v1/coupon-offers/*").permitAll()

@@ -81,11 +81,12 @@ public class ExtraMetricsService {
 
     /**
      * 쿠폰 지표. 쿠폰 한 장 = 발급 1건이라 같은 쿠폰을 여러 번 눌러도 다운로드 수는 늘지 않는다(FR-ANL-09 #1).
-     * 예약 적용 = 한 번이라도 예약에 적용된 쿠폰(적용 뒤 취소 · 사용 포함).
+     * 예약 적용 = 한 번이라도 예약에 적용된 쿠폰(적용 뒤 취소 · 사용 · 복원 포함). 적용 이력(E32 coupon_application)이 있는 고유 쿠폰 수다.
+     * 복원하면 coupon.reservation_id가 풀리므로 그 칸으로 세지 않는다. 이력을 JOIN하면 쿠폰 한 장이 이력 수만큼 부풀어 EXISTS로 센다(#534 C21 후속).
      */
     private static final String COUPONS = """
             SELECT COUNT(*) AS downloads, COUNT(DISTINCT c.customer_id) AS people,
-                   SUM(c.reservation_id IS NOT NULL) AS applied,
+                   SUM(EXISTS (SELECT 1 FROM coupon_application a WHERE a.coupon_id = c.id)) AS applied,
                    SUM(c.status = 'expired') AS expired,
                    SUM(r.status = 'visited') AS applied_visited,
                    SUM(c.status = 'used') AS used
