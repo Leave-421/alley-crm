@@ -211,6 +211,25 @@ C2 ~ C21. 로그인 · 회원가입 · 역할 · 비회원 조회, 가게 가입
 - 사장님 기능의 Controller는 `StoreService.requireApprovedOwnStore(me)`로 가게 ID를 얻는다. 사장님이 아니거나 가게가 참여 가게(`approved` · `withdraw_requested`)가 아니면 `403 forbidden_role`(FR-AUTH-04 #1, FR-STO-03 #3). 가게 ID는 세션 계정에서만 정하고 요청에서 받지 않는다.
 - 경로에 가게 ID가 있으면 `StoreService.requireApprovedOwnStore(me, storeId)` — 다른 가게면 `404 not_found`(IDOR).
 
+#### 서버 내부: 실제 영업 상태 · 날짜별 휴업 (C26 #490, D · E가 씀)
+
+12-04 최종 계약 4장. 가게의 원본 `business_status`를 직접 읽지 말고 아래 세 메서드로 판정한다. 시작 시각에 원본 값을 바꾸는 스케줄러는 없다.
+
+```java
+// com.alleycrm.store.StoreService — 모두 잠그지 않는 일반 조회(@Transactional(readOnly = true))
+String effectiveStatus(long storeId)                                   // "open" | "paused" | "closed". 없는 가게는 404 not_found
+Map<Long, String> effectiveStatuses(Collection<Long> storeIds)         // SQL 한 번
+Map<Long, Boolean> closedOn(Collection<Long> storeIds, LocalDate date) // 그 날짜(KST)가 휴업 · 운영 중단으로 막혔는지. SQL 한 번
+```
+
+- **시각**: 서버 Clock(`AppClock`)의 지금, KST 날짜. 추천 점수 등의 기준 시각과 따로다.
+- **상태 판정**(`effectiveStatus(es)`): `closed`(운영 중단) > `paused`(휴업 중: 사장님이 바꾼 휴업, 또는 휴업 일정의 시작일 KST 00:00부터. 종료 예정일이 지나도 직접 재개 전까지 `paused`) > `open`. 휴업 예정(시작 전)은 `open`.
+- **날짜 판정**(`closedOn`): 운영 중단이면 모든 날 `true`. 휴업 일정이 있으면 시작일 ~ 종료 예정일(양 끝 포함) `true`, 종료 예정일 다음 날부터 `false`. 단 종료 예정일이 이미 지났는데 재개하지 않았거나(`overdue`) 무기한이면 시작일 뒤 모든 날 `true`. 일정 없이 휴업인 기존 행은 무기한으로 본다. **영업시간 · 휴무 요일 · 예약 받기 · 예약 가능 기간은 보지 않는다**(날짜 접수 최종 판단은 `StoreSlotReader.acceptsOn`이 이것과 함께 본다). 오늘 이후 날짜의 신규 접수 · 예약 목적 추천용이며, 지난 예약 당시 휴업이었는지는 비영업 구간 이력으로 따로 판정한다.
+- **ID 규칙**(두 일괄 메서드 같음): 빈 목록이면 SQL 없이 빈 `Map`. 같은 ID는 한 번. **없는 ID는 `Map`에 넣지 않는다** — 호출 쪽은 키가 없으면 후보에서 뺀다(`getOrDefault(id, "closed")` · `getOrDefault(id, true)`처럼 막힌 쪽으로 다룬다).
+- **가입 상태는 섞지 않는다**: 참여 가게(`approved` · `withdraw_requested`) 거르기는 호출 쪽 기존 조건 그대로.
+- **잠금**: 일반 조회라 쓰기 경합 판단(쿠폰 복원 · 휴업 저장 직후 재확인 등)에는 쓰지 않는다. 그런 경로는 가게 행 `FOR UPDATE`로 직접 다시 읽는다(9장 잠금 순서).
+- **데이터**(`V202612051400`): 가게 행 `closure_start_date` · `closure_expected_end_date` · `closure_notice` · `closure_version`, 이력 표 `store_closure_period(store_id, type paused|closed, start_at, end_at)` — `[start_at, end_at)` UTC, 끝이 비면 진행 중. 기존 `PUT /owner/store/status`로 영업 상태가 바뀌면 진행 중 구간을 그 시각에 닫고 같은 시각에 새 구간을 연다(공백 없음). 휴업은 오늘 시작 · 무기한 일정, 그 밖은 일정을 비우고 `closure_version`을 올린다. 마이그레이션은 참여 가게의 지금 휴업 · 운영 중단에만 `business_status_changed_at`부터의 열린 구간을 백필한다(최종 탈퇴 제외).
+
 ### 가게 목록 · 위치 (C6)
 
 권역의 참여 가게 목록(FR-STO-02). 손님 지도(G-01)와 상인회 가게 관리(A-05)가 같이 쓴다. 목록 · 지도 위치 · 주소는 상인회가 관리하고, 영업 상태 · 예약 받기 · 영업시간 · 휴무일은 사장님이 바꾼다(C22).
@@ -244,6 +263,25 @@ C2 ~ C21. 로그인 · 회원가입 · 역할 · 비회원 조회, 가게 가입
 - 참여 가게만: `joinStatus`가 `approved` · `withdraw_requested`. ID순.
 - 응답 `200`: `{ "items": [Store] }` — 권역 가게 전체를 한 번에 준다(페이지 없음, 권역당 수십 곳이라 지도가 전부 필요). 공통 페이지네이션 규칙의 예외.
 - 실패: `invalid`(`regionId` 없음 · 형식) · `not_found`(없는 권역)
+
+#### `GET /api/v1/stores/{storeId}/menu-items` — 가게 대표 메뉴 (C27 #508)
+
+- 역할: 누구나(로그인 불필요). 회원 · 비회원 같은 응답. 지도 목록에서 모든 가게를 한꺼번에 부르지 않고, 선택한 가게만 부른다.
+- 참여 가게만: `joinStatus`가 `approved` · `withdraw_requested`(`GET /api/v1/stores`와 같은 기준). 영업 상태(휴업 · 운영 중단)와는 상관없이 보인다.
+- 응답 `200`: `{ "items": [MenuItem] }` — 저장 순서 그대로, 페이지 없음. 메뉴가 없으면 `items: []`.
+
+```json
+{ "items": [
+  { "name": "아이스 아메리카노", "price": 4000, "imageUrl": "/images/menus/americano-v1.webp" },
+  { "name": "카페라떼", "price": 4500, "imageUrl": null },
+  { "name": "원두 샘플러", "price": null, "imageUrl": null }
+] }
+```
+
+- `price`: 원 단위 안내 가격. 없으면 `null`, `0`은 등록값. 예약금 · 할인 · 수수료 · 정산 계산에 쓰지 않는다.
+- `imageUrl`: 프론트 정적 파일 경로(`frontend/public/images/menus/`), 화면은 `src`에 그대로 쓴다. 없으면 `null`.
+- 저장: `store.menu_items` JSON `[{ "name": "string", "price": 4000 | null, "imageKey": "americano-v1.webp" | null }]`(시드 E31이 넣는다, 사장님 메뉴 관리는 후속). 서버는 `imageKey`가 `^[a-z0-9-]+\.webp$`일 때만 `/images/menus/{imageKey}`로 바꾸고, 아니면 `imageUrl: null`. `name`이 없거나 빈 칸 · `price`가 음수 또는 정수가 아닌 항목은 응답에서 뺀다.
+- 실패: `invalid`(`storeId`가 숫자가 아님, `available-slots`와 같다) · `not_found`(없는 가게 · 참여 가게가 아님)
 
 #### `PUT /api/v1/stores/{storeId}/location` — 가게 위치 · 주소 수정
 
@@ -788,7 +826,7 @@ C2 ~ C21. 로그인 · 회원가입 · 역할 · 비회원 조회, 가게 가입
 - **시간대별 예약** `hourlyReservations`: 예약 시작 시각(운영 시간대)의 요일(`1` 월 ~ `7` 일)과 시(`0` ~ `23`)별 예약 수다. 취소된 예약은 넣지 않는다(FR-ANL-07). 예약이 있는 칸만, 요일 · 시 순서로 준다.
 - **쿠폰 지표** `storeCoupons`(가게 쿠폰, 사장님은 내 가게 쿠폰) · `associationCoupons`(상인회 쿠폰 행사, 상인회 경로만. 사장님은 `null`)(FR-ANL-09)
   - `downloads`: 발급된 쿠폰 수. 같은 회원이 여러 번 눌러도 발급된 장수만 센다(FR-ANL-09 #1). 클릭 기록은 섞지 않는다.
-  - `applied`: 한 번이라도 예약에 적용된 쿠폰(적용 뒤 사용 · 적용 취소 포함). `applyRate` = `applied` ÷ `downloads`. 지금 구현은 `coupon.reservation_id`가 있는 쿠폰을 센다. 쿠폰 연결 해제(3.5 「쿠폰 적용 이력」)가 실제 취소 경로에서 켜지기 전에 C 후속(#534 「C21 지표 후속」)이 "적용 이력이 있는 고유 쿠폰 수"로 바꾼다(뜻은 같다).
+  - `applied`: 한 번이라도 예약에 적용된 쿠폰(적용 뒤 사용 · 적용 취소 · 복원 포함). `applyRate` = `applied` ÷ `downloads`. 적용 이력(3.5 「쿠폰 적용 이력」 `coupon_application`)이 1건 이상인 **고유 쿠폰 수**다 — 같은 쿠폰이 예약 1에 적용 → 복원 → 예약 2에 다시 적용되면 이력 2건, `applied` 1(#534 C21 후속). 복원으로 `coupon.reservation_id`가 풀려도 줄지 않는다.
   - `expired`: 기간 만료 상태의 쿠폰. `expireRate` = `expired` ÷ `downloads`.
   - `appliedVisited`: 적용된 예약이 방문 처리된 쿠폰. `visitCompletionRate` = `appliedVisited` ÷ `applied`.
   - `used`: 사용 완료 수.
