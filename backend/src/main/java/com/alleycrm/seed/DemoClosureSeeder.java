@@ -6,6 +6,7 @@ import com.alleycrm.account.AccountPrincipal;
 import com.alleycrm.account.AccountRole;
 import com.alleycrm.common.time.ServiceTime;
 import com.alleycrm.coupon.service.CouponApplyService;
+import com.alleycrm.reservation.ClosureCancelResult;
 import com.alleycrm.reservation.ClosureRange;
 import com.alleycrm.reservation.ReservationStateService;
 import com.alleycrm.store.StoreClosureService;
@@ -68,6 +69,11 @@ class DemoClosureSeeder {
     private final WalletService wallets;
     private final JdbcTemplate jdbc;
     private int reservationSeq;
+    private int policies;
+    private int couponCount;
+    private int canceledCount;
+    private long refundTotal;
+    private Instant now;
 
     DemoClosureSeeder(StoreClosureService closures, StoreService stores, ReservationStateService reservations,
             CouponApplyService couponApply, WalletService wallets, JdbcTemplate jdbc) {
@@ -81,13 +87,21 @@ class DemoClosureSeeder {
 
     /**
      * @param cases 사례 이름 → 가게 코드(못 만든 사례는 빠진다)
-     * @param canceled 휴업으로 취소된 예약 수 · 실제 환불 합
+     * @param reservationsAdded 이 사례들이 새로 넣은 예약 수(그중 일부는 곧바로 휴업 취소된다)
+     * @param couponPolicies 새로 넣은 가게 쿠폰 행사 수 · @param coupons 새로 넣은 쿠폰 수
+     * @param canceled 휴업으로 취소된 예약 수(재개 지연 포함) · @param refunded 실제 환불 합
      */
-    record Result(Map<String, String> cases, int canceled, long refunded, int closedCouponsCanceled, String overdueStore) {
+    record Result(Map<String, String> cases, int reservationsAdded, int couponPolicies, int coupons, int canceled, long refunded,
+            int closedCouponsCanceled, String overdueStore) {
     }
 
     Result insert(RegionStoreSeeder.Result regionStores, Instant now) {
+        this.now = now;
         reservationSeq = 0;
+        policies = 0;
+        couponCount = 0;
+        canceledCount = 0;
+        refundTotal = 0;
         Map<String, Long> ids = regionStores.storeIdsByCode();
         long regionId = regionStores.regionId();
         LocalDate today = LocalDate.ofInstant(now, ServiceTime.ZONE);
@@ -122,9 +136,9 @@ class DemoClosureSeeder {
             written.add(resumedWithCouponReuse(ids.get(RESUMED), regionId, today, customer.get()));
             cases.put("직접 영업 재개 · 쿠폰 되돌림 후 재적용", RESUMED);
         }
-        int canceled = written.stream().mapToInt(ClosureWriteResponse::canceledCount).sum();
-        long refunded = written.stream().mapToLong(ClosureWriteResponse::totalRefund).sum();
-        return new Result(cases, canceled, refunded, closedCanceled, overdue);
+        canceledCount += written.stream().mapToInt(ClosureWriteResponse::canceledCount).sum();
+        refundTotal += written.stream().mapToLong(ClosureWriteResponse::totalRefund).sum();
+        return new Result(cases, reservationSeq, policies, couponCount, canceledCount, refundTotal, closedCanceled, overdue);
     }
 
     /** 휴업 PUT: 미리보기 버전으로 저장(취소 · 환불 · 쿠폰 되돌림 · 구간까지 운영과 같은 경로) */
@@ -153,7 +167,9 @@ class DemoClosureSeeder {
             if (past != null && past > 0) {
                 continue;
             }
-            reservations.cancelForClosure(storeId, List.of(new ClosureRange(today, null)));
+            ClosureCancelResult canceled = reservations.cancelForClosure(storeId, List.of(new ClosureRange(today, null)));
+            canceledCount += canceled.reservationIds().size();
+            refundTotal += canceled.totalRefund();
             jdbc.update("""
                     UPDATE store SET closure_start_date = ?, closure_expected_end_date = ?, closure_notice = ?,
                                      closure_version = closure_version + 1
@@ -240,11 +256,13 @@ class DemoClosureSeeder {
     /** 확정 예약(그날 12:00 KST, 2명). 예약금이 있으면 회원 잔액을 충전하고 납부 거래를 남긴다(휴업 취소가 실제로 돌려줄 돈) */
     private long paidReservation(long storeId, long customerId, LocalDate day, int deposit) {
         Instant start = day.atTime(NOON).atZone(ServiceTime.ZONE).toInstant();
+        Instant requestedAt = now.minusSeconds(2 * 86_400L); // 시드를 돌린 시각(서버 시계) 이틀 전에 신청 · 확정
         jdbc.update("""
                 INSERT INTO reservation (reservation_no, store_id, customer_id, start_at, party_size, status, requested_at, confirmed_at,
                                          deposit_amount, data_source)
-                VALUES (?, ?, ?, ?, 2, 'confirmed', UTC_TIMESTAMP(6), UTC_TIMESTAMP(6), ?, ?)
-                """, "CL" + storeId + "-" + (++reservationSeq), storeId, customerId, utc(start), deposit, DemoReservationSeeder.DEMO);
+                VALUES (?, ?, ?, ?, 2, 'confirmed', ?, ?, ?, ?)
+                """, "CL" + storeId + "-" + (++reservationSeq), storeId, customerId, utc(start), utc(requestedAt), utc(requestedAt), deposit,
+                DemoReservationSeeder.DEMO);
         long id = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
         if (deposit > 0) {
             wallets.post(WalletOwner.customer(customerId), WalletTxType.CHARGE, deposit, null);
@@ -259,17 +277,19 @@ class DemoClosureSeeder {
                 INSERT INTO coupon_policy (store_id, benefit_type, discount_amount, valid_days, total_quantity, issued_count, confirmed_at)
                 VALUES (?, 'fixed_discount', 3000, 7, 50, 0, ?)
                 """, storeId, utc(today.minusDays(3).atStartOfDay(ServiceTime.ZONE).toInstant()));
+        policies++;
         return jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
     }
 
-    /** 다운로드된 가게 쿠폰(어제 받음, 기한 7일) */
+    /** 다운로드된 가게 쿠폰(사흘 전 받음, 기한 7일) */
     private long coupon(long customerId, long policyId, long storeId, LocalDate today) {
-        Instant downloaded = today.minusDays(1).atTime(NOON).atZone(ServiceTime.ZONE).toInstant();
+        Instant downloaded = today.minusDays(3).atTime(NOON).atZone(ServiceTime.ZONE).toInstant();
         jdbc.update("""
                 INSERT INTO coupon (customer_id, issuer_kind, coupon_policy_id, target_store_id, downloaded_at, expires_at, status, data_source)
                 VALUES (?, 'store', ?, ?, ?, ?, 'downloaded', ?)
                 """, customerId, policyId, storeId, utc(downloaded), utc(downloaded.plusSeconds(7 * 86_400L)), DemoReservationSeeder.DEMO);
         jdbc.update("UPDATE coupon_policy SET issued_count = issued_count + 1 WHERE id = ?", policyId);
+        couponCount++;
         return jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
     }
 }

@@ -81,12 +81,15 @@ class SeedLoaderIntegrationTest {
     }
 
     @Test
-    void 시드_가게는_승인_영업_예약_받는_중이고_실제_좌표는_비어_있다() {
+    void 시드_가게는_승인_예약_받는_중이고_실제_좌표는_비어_있다_운영_중단은_S14_한_곳() {
         loader.resetAndLoad(data);
 
+        // 원본 영업 상태: 운영 중단 사례(S14, E30 최종 시드)만 closed. 휴업 사례는 휴업 일정으로 정해 원본은 open이다(C26)
+        assertThat(jdbc.queryForList("SELECT business_status FROM store WHERE business_status <> 'open'", String.class))
+                .containsExactly("closed");
         assertThat(jdbc.queryForObject("""
                 SELECT COUNT(*) FROM store
-                WHERE join_status = 'approved' AND business_status = 'open' AND reservation_enabled = TRUE
+                WHERE join_status = 'approved' AND reservation_enabled = TRUE
                   AND real_verified = FALSE AND real_lat IS NULL AND real_lng IS NULL
                   AND open_time IS NOT NULL AND close_time IS NOT NULL AND address IS NOT NULL
                   AND map_x IS NOT NULL AND map_y IS NOT NULL
@@ -222,7 +225,8 @@ class SeedLoaderIntegrationTest {
         assertThat(result.demoReservations().customers()).isEqualTo(80);
         assertThat(count("customer")).isEqualTo(80);
         assertThat(count("reservation"))
-                .isEqualTo(result.demoReservations().reservations() + result.demoUpcoming().reservations()).isPositive();
+                .isEqualTo(result.demoReservations().reservations() + result.demoUpcoming().reservations()
+                        + result.demoClosures().reservationsAdded()).isPositive();
         assertThat(countReal("customer")).isZero();
         assertThat(countReal("reservation")).isZero();
         // 시각 칸은 UTC. 운영 시간대(KST)로 바꿔 지난 기록(방문 · 취소)이 학기 중 9 ~ 11월(어제까지)인지 본다
@@ -230,6 +234,7 @@ class SeedLoaderIntegrationTest {
                 SELECT COUNT(*) FROM reservation
                 WHERE status IN ('visited', 'canceled')
                   AND DATE(DATE_ADD(start_at, INTERVAL 9 HOUR)) NOT BETWEEN '2026-09-01' AND '2026-11-30'
+                  AND (cancel_detail IS NULL OR cancel_detail <> 'closure') -- 휴업 사례가 시드 시각에 취소한 다가올 예약은 뺀다
                 """, Integer.class)).isZero();
         assertThat(jdbc.queryForObject(
                 "SELECT COUNT(*) FROM reservation WHERE status = 'visited' AND (visit_amount IS NULL OR visited_at IS NULL)",
@@ -252,17 +257,27 @@ class SeedLoaderIntegrationTest {
 
             int linked = jdbc.queryForObject("SELECT COUNT(*) FROM coupon WHERE reservation_id IS NOT NULL", Integer.class);
             assertThat(linked).isPositive();
-            assertThat(count("coupon_application")).isEqualTo(linked);
-            // 쿠폰 · 예약 연결이 그대로 같고, 적용 시각 = 예약 신청 시각, 해제 정보 없음
+            // 해제 안 된 이력 = 지금 연결(쿠폰당 하나)
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM coupon_application WHERE released_at IS NULL", Integer.class))
+                    .isEqualTo(linked);
+            // 쿠폰 · 예약 연결이 그대로 같고, 적용 시각 = 예약 신청 시각, 해제 정보 없음(휴업 사례의 실제 적용 서비스도 같은 규칙)
             assertThat(jdbc.queryForObject("""
                     SELECT COUNT(*) FROM coupon_application a
                     JOIN coupon c ON c.id = a.coupon_id AND c.reservation_id = a.reservation_id
                     JOIN reservation r ON r.id = a.reservation_id
                     WHERE a.applied_at = r.requested_at AND a.released_at IS NULL AND a.release_reason IS NULL
                     """, Integer.class)).isEqualTo(linked);
-            // C21 applied 후보(이력이 있는 고유 쿠폰 수) = 지금 집계(예약에 이어진 쿠폰 수)
+            // 해제된 이력은 휴업 취소로 같은 쿠폰을 되돌린 것뿐이다(E28 · E32 · C26)
+            assertThat(jdbc.queryForList("""
+                    SELECT DISTINCT CONCAT(a.release_reason, '/', r.cancel_detail) FROM coupon_application a
+                    JOIN reservation r ON r.id = a.reservation_id WHERE a.released_at IS NOT NULL
+                    """, String.class)).containsOnly("restored/closure");
+            // C21 applied(이력이 있는 고유 쿠폰 수) = 지금 연결된 쿠폰 + 되돌린 뒤 아직 다시 쓰지 않은 쿠폰
             assertThat(jdbc.queryForObject("SELECT COUNT(DISTINCT coupon_id) FROM coupon_application", Integer.class))
-                    .isEqualTo(linked);
+                    .isEqualTo(linked + jdbc.queryForObject("""
+                            SELECT COUNT(*) FROM coupon c WHERE c.reservation_id IS NULL
+                              AND EXISTS (SELECT 1 FROM coupon_application a WHERE a.coupon_id = c.id)
+                            """, Integer.class));
         }
     }
 
@@ -308,9 +323,12 @@ class SeedLoaderIntegrationTest {
 
         assertThat(result.period().today()).isEqualTo(LocalDate.of(2026, 12, 1));
         assertThat(upcoming.reservations()).isPositive();
+        // 휴업 사례(E30 최종 시드)가 넣은 예약을 더하고, 휴업으로 취소된 다가올 예약을 뺀다
+        DemoClosureSeeder.Result closures = result.demoClosures();
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM reservation WHERE status IN ('requested', 'confirmed')",
-                Integer.class)).isEqualTo(upcoming.reservations());
+                Integer.class)).isEqualTo(upcoming.reservations() + closures.reservationsAdded() - closures.canceled());
         // 다가올 예약은 지금 뒤, 신청 · 확정은 지금 전. 지난 기록은 지금 뒤에 방문 · 취소 · 시작이 없다
+        // (휴업 취소는 시드를 돌린 시각에 다가올 예약을 취소한 것이라 뺀다)
         assertThat(jdbc.queryForObject("""
                 SELECT COUNT(*) FROM reservation
                 WHERE status IN ('requested', 'confirmed')
@@ -319,6 +337,7 @@ class SeedLoaderIntegrationTest {
         assertThat(jdbc.queryForObject("""
                 SELECT COUNT(*) FROM reservation
                 WHERE status IN ('visited', 'canceled') AND (start_at >= ? OR visited_at >= ? OR canceled_at >= ?)
+                  AND (cancel_detail IS NULL OR cancel_detail <> 'closure')
                 """, Integer.class, utc(NOW), utc(NOW), utc(NOW))).isZero();
         // 변경 신청은 상태 신청 · 확정 시각 있음 · 바꿀 시각과 인원이 같이 있다(D8)
         assertThat(jdbc.queryForObject("""
@@ -339,10 +358,10 @@ class SeedLoaderIntegrationTest {
                 WHERE r.status <> 'visited' OR r.customer_id <> v.customer_id OR c.type <> 'member'
                    OR v.created_at <= r.visited_at OR v.created_at >= ?
                 """, Integer.class, utc(NOW))).isZero();
-        // 다가올 예약은 소개 · 쿠폰 · 예약금 거래를 만들지 않는다
+        // 다가올 예약은 소개 · 쿠폰 · 예약금 거래를 만들지 않는다(휴업 사례 예약 CL…은 쿠폰 · 예약금 시연용이라 뺀다)
         assertThat(jdbc.queryForObject("""
                 SELECT COUNT(*) FROM reservation r
-                WHERE r.status IN ('requested', 'confirmed')
+                WHERE r.status IN ('requested', 'confirmed') AND r.reservation_no NOT LIKE 'CL%'
                   AND (r.sender_store_id IS NOT NULL OR r.course_root_id IS NOT NULL
                        OR EXISTS (SELECT 1 FROM coupon c WHERE c.reservation_id = r.id)
                        OR EXISTS (SELECT 1 FROM wallet_tx t WHERE t.reservation_id = r.id))
@@ -505,8 +524,10 @@ class SeedLoaderIntegrationTest {
         SeedLoader.Result result = loader.resetAndLoad(data);
         DemoCouponSeeder.Result coupon = result.demoCoupons();
 
-        assertThat(count("coupon_policy")).isEqualTo(coupon.events()).isPositive();
-        assertThat(count("coupon")).isEqualTo(coupon.coupons());
+        // 휴업 사례(E30 최종 시드)의 가게 쿠폰 행사 · 쿠폰(운영 중단 · 재개 가게)을 더한다
+        DemoClosureSeeder.Result closures = result.demoClosures();
+        assertThat(count("coupon_policy")).isEqualTo(coupon.events() + closures.couponPolicies()).isPositive();
+        assertThat(count("coupon")).isEqualTo(coupon.coupons() + closures.coupons());
         assertThat(countReal("coupon")).isZero();
         // 행사의 발급 수 = 그 행사 쿠폰 수
         assertThat(jdbc.queryForObject("""
@@ -517,19 +538,22 @@ class SeedLoaderIntegrationTest {
         assertThat(jdbc.queryForObject("""
                 SELECT COUNT(*) FROM coupon WHERE source_base_store_id IS NOT NULL OR source_exposure_id IS NOT NULL
                 """, Integer.class)).isZero();
-        // 쿠폰마다 받기 전에 그 손님이 그 가게를 지도 추천에서 본 노출이 있다(추천을 보고 받은 흐름, 탐색 기록)
+        // 쿠폰마다 받기 전에 그 손님이 그 가게를 지도 추천에서 본 노출이 있다(추천을 보고 받은 흐름, 탐색 기록).
+        // 휴업 사례의 가게 쿠폰(운영 중단 S14 · 재개 S15)은 쿠폰 처리 시연용이라 뺀다
         assertThat(jdbc.queryForObject("""
                 SELECT COUNT(*) FROM coupon c
-                WHERE NOT EXISTS (SELECT 1 FROM recommendation_exposure e JOIN visitor v ON v.id = e.visitor_id
+                WHERE (c.target_store_id IS NULL OR c.target_store_id NOT IN (?, ?))
+                  AND NOT EXISTS (SELECT 1 FROM recommendation_exposure e JOIN visitor v ON v.id = e.visitor_id
                                   WHERE v.customer_id = c.customer_id AND e.recommended_store_id = c.target_store_id
                                     AND e.shown_at < c.downloaded_at)
-                """, Integer.class)).isZero();
+                """, Integer.class, result.regionStores().storeIdsByCode().get(DemoClosureSeeder.CLOSED),
+                result.regionStores().storeIdsByCode().get(DemoClosureSeeder.RESUMED))).isZero();
         // 적용 · 사용 완료 · 적용 취소는 그 가게 그 손님 예약에, 신청 시각이 기한 안(FR-CPN-05)
         assertThat(jdbc.queryForObject("""
                 SELECT COUNT(*) FROM coupon c JOIN reservation r ON r.id = c.reservation_id
                 WHERE r.store_id <> c.target_store_id OR r.customer_id <> c.customer_id
                    OR r.requested_at <= c.downloaded_at OR r.requested_at >= c.expires_at
-                   OR (c.status IN ('applied', 'used') AND r.status <> 'visited')
+                   OR (c.status IN ('applied', 'used') AND r.status <> 'visited' AND r.reservation_no NOT LIKE 'CL%')
                    OR (c.status = 'apply_canceled' AND r.status <> 'canceled')
                 """, Integer.class)).isZero();
         // 소개 예약에는 쿠폰이 없어 수수료 기록(E17b)의 쿠폰 할인 0과 맞다
