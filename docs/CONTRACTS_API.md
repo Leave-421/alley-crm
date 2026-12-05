@@ -264,6 +264,25 @@ Map<Long, Boolean> closedOn(Collection<Long> storeIds, LocalDate date) // 그 �
 - 응답 `200`: `{ "items": [Store] }` — 권역 가게 전체를 한 번에 준다(페이지 없음, 권역당 수십 곳이라 지도가 전부 필요). 공통 페이지네이션 규칙의 예외.
 - 실패: `invalid`(`regionId` 없음 · 형식) · `not_found`(없는 권역)
 
+#### `GET /api/v1/stores/{storeId}/menu-items` — 가게 대표 메뉴 (C27 #508)
+
+- 역할: 누구나(로그인 불필요). 회원 · 비회원 같은 응답. 지도 목록에서 모든 가게를 한꺼번에 부르지 않고, 선택한 가게만 부른다.
+- 참여 가게만: `joinStatus`가 `approved` · `withdraw_requested`(`GET /api/v1/stores`와 같은 기준). 영업 상태(휴업 · 운영 중단)와는 상관없이 보인다.
+- 응답 `200`: `{ "items": [MenuItem] }` — 저장 순서 그대로, 페이지 없음. 메뉴가 없으면 `items: []`.
+
+```json
+{ "items": [
+  { "name": "아이스 아메리카노", "price": 4000, "imageUrl": "/images/menus/americano-v1.webp" },
+  { "name": "카페라떼", "price": 4500, "imageUrl": null },
+  { "name": "원두 샘플러", "price": null, "imageUrl": null }
+] }
+```
+
+- `price`: 원 단위 안내 가격. 없으면 `null`, `0`은 등록값. 예약금 · 할인 · 수수료 · 정산 계산에 쓰지 않는다.
+- `imageUrl`: 프론트 정적 파일 경로(`frontend/public/images/menus/`), 화면은 `src`에 그대로 쓴다. 없으면 `null`.
+- 저장: `store.menu_items` JSON `[{ "name": "string", "price": 4000 | null, "imageKey": "americano-v1.webp" | null }]`(시드 E31이 넣는다, 사장님 메뉴 관리는 후속). 서버는 `imageKey`가 `^[a-z0-9-]+\.webp$`일 때만 `/images/menus/{imageKey}`로 바꾸고, 아니면 `imageUrl: null`. `name`이 없거나 빈 칸 · `price`가 음수 또는 정수가 아닌 항목은 응답에서 뺀다.
+- 실패: `invalid`(`storeId`가 숫자가 아님, `available-slots`와 같다) · `not_found`(없는 가게 · 참여 가게가 아님)
+
 #### `PUT /api/v1/stores/{storeId}/location` — 가게 위치 · 주소 수정
 
 - 역할: 상인회. 자기 권역 가게만(다른 권역 가게는 `404`). 사장님 · 손님은 `403 forbidden_role`(FR-STO-02 #3). `X-XSRF-TOKEN` 필요.

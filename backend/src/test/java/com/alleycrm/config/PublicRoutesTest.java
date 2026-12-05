@@ -37,6 +37,7 @@ class PublicRoutesTest {
         assertReachesApi(get("/api/v1/today-courses").param("regionId", NO_SUCH_ID));
         assertReachesApi(get("/api/v1/recommendations").param("baseStoreId", NO_SUCH_ID));
         assertReachesApi(get("/api/v1/coupon-offers/{storeId}", NO_SUCH_ID));
+        assertReachesApi(get("/api/v1/stores/{storeId}/menu-items", NO_SUCH_ID)); // C27
     }
 
     @Test
