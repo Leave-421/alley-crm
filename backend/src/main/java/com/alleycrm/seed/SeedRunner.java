@@ -119,6 +119,9 @@ class SeedRunner {
         log.info("[seed] 다가올 예약 {}건(신청 {} · 확정 {}, 변경 신청 {} · 지연 입력 {}), 방문 신고 {}건(사장님 알림 {}건)",
                 upcoming.reservations(), upcoming.requested(), upcoming.confirmed(), upcoming.changeRequests(),
                 upcoming.delays(), upcoming.reports(), upcoming.ownerNotifications());
+        DemoClosureSeeder.Result closures = result.demoClosures();
+        log.info("[seed] 휴업 · 운영 중단 사례 {}, 휴업 취소 {}건 · 환불 {}원, 운영 중단으로 적용 취소된 쿠폰 {}장", closures.cases(), closures.canceled(),
+                closures.refunded(), closures.closedCouponsCanceled());
     }
 
     private void logPlan(SeedRegionData data) {
