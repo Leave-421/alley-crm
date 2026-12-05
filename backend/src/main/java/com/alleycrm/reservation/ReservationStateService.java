@@ -13,7 +13,9 @@ import com.alleycrm.wallet.WalletService;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.slf4j.Logger;
@@ -21,6 +23,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -44,11 +47,14 @@ public class ReservationStateService {
     private final FundBudgetService fundBudgets;
     private final TransactionTemplate perRow;
     private final StoreClosureHistory closures;
+    private final ClosureCancelTargets closureTargets;
 
     public ReservationStateService(ReservationRepository reservations, JdbcTemplate jdbc, Clock clock,
             ApplicationEventPublisher events, StoreSlotReader slots, SettlementLock settlementLocks,
             FundBudgetService fundBudgets, CancelRefundPolicy refunds, ReservationChangeService changes,
-            PlatformTransactionManager txManager, StoreClosureHistory closures) {
+            PlatformTransactionManager txManager, StoreClosureHistory closures,
+            ClosureCancelTargets closureTargets) {
+        this.closureTargets = closureTargets;
         this.closures = closures;
         this.perRow = new TransactionTemplate(txManager);
         this.perRow.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
@@ -121,6 +127,65 @@ public class ReservationStateService {
         }
         cancelAndReturnBudget(r, ReservationStatus.CONFIRMED, false, true, () -> r.cancelByStore(note, now));
         return r;
+    }
+
+    /**
+     * 휴업으로 취소될 확정 예약(D30 #491, 12-04 최종 계약 1-5 preview · 4장 「취소 대상 조회」). 잠그지 않는 안내용 조회다.
+     * 휴업 날짜 범위(Asia/Seoul, 시작일 ~ 종료 예정일 양 끝 포함, 종료 예정일 null = 무기한) 안이고 아직 시작하지 않은 확정 예약을
+     * ID 오름차순으로 돌려준다. {@code refundAmount}는 예상 환불액(남은 예약금 전액). 새로 포함되는 범위만 넘기는 것은 부르는 쪽(C26)이 정한다.
+     */
+    @Transactional(readOnly = true)
+    public List<ClosureTarget> closureTargets(long storeId, LocalDate startDate, LocalDate expectedEndDate) {
+        return closureTargets.read(storeId, startDate, expectedEndDate, now(), false);
+    }
+
+    /**
+     * {@link #closureTargets}와 같은 대상을 휴업 저장 트랜잭션 안에서 잠그고 최신 값으로 읽는다(가게 → 예약 ID 오름차순, 9장).
+     * C26 PUT이 대상 버전을 다시 계산할 때 쓴다. 가게 행을 이미 잠갔어도 다시 잠근다(같은 트랜잭션이면 그대로 통과).
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public List<ClosureTarget> lockClosureTargets(long storeId, LocalDate startDate, LocalDate expectedEndDate) {
+        lockStore(storeId);
+        return closureTargets.read(storeId, startDate, expectedEndDate, now(), true);
+    }
+
+    /**
+     * 휴업 취소 · 전액 환불(D30 #491, 12-04 최종 계약 5장 「다건 취소 · 전액 환불」). C26 휴업 PUT이 일정 저장과 <b>같은 트랜잭션</b>에서
+     * 부른다(트랜잭션이 없으면 거절). 범위는 {@link #closureTargets}와 같다.
+     * <ol>
+     *   <li>잠금: 가게 → 대상 예약(ID 오름차순) → 쿠폰 → 행사 → 지갑(손님 → 기금), 각각 ID 오름차순(9장)</li>
+     *   <li>한 건씩 다시 확인: 확정 · 그 가게 · 예약 시각 전인 것만. 이미 취소 · 방문 · 시작한 예약은 건너뛴다</li>
+     *   <li>기존 한 건 취소 순서({@code cancelAndReturnBudget})로 가게 측 취소(store_rejected) + 취소 상세 closure.
+     *       같은 트랜잭션의 리스너가 남은 예약금 전액 환불 · 실제 환불액 기록 · 쿠폰 적용 취소를 하고, 손님 알림은 커밋 뒤 한 번 간다</li>
+     * </ol>
+     * 중간에 하나라도 실패하면 예외가 그대로 올라가 일정 저장까지 함께 롤백된다.
+     *
+     * @return 이번 호출에서 실제로 취소한 예약과 실제 환불액 합. 대상이 없으면 0건
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public ClosureCancelResult cancelForClosure(long storeId, LocalDate startDate, LocalDate expectedEndDate) {
+        List<Long> ids = lockClosureTargets(storeId, startDate, expectedEndDate).stream().map(ClosureTarget::reservationId).toList();
+        if (ids.isEmpty()) {
+            return new ClosureCancelResult(List.of(), 0);
+        }
+        closureTargets.lockRelated(storeId, ids, closureTargets.memberCustomers(closureTargets.customersOf(ids).values()));
+        Instant now = now();
+        List<Long> canceled = new ArrayList<>();
+        long totalRefund = 0;
+        for (Long id : ids) {
+            Reservation r = reservations.findForUpdate(id).orElseThrow();
+            if (r.getStoreId() != storeId || !ReservationStatus.CONFIRMED.equals(r.getStatus()) || !now.isBefore(r.getStartAt())) {
+                continue;
+            }
+            cancelAndReturnBudget(r, ReservationStatus.CONFIRMED, false, true, () -> r.cancelByClosure(now));
+            canceled.add(id);
+            totalRefund += r.getRefundAmount() == null ? 0 : r.getRefundAmount();
+        }
+        return new ClosureCancelResult(List.copyOf(canceled), totalRefund);
+    }
+
+    private void lockStore(long storeId) {
+        jdbc.queryForList("SELECT id FROM store WHERE id = ? FOR UPDATE", Long.class, storeId);
     }
 
     /**
@@ -281,9 +346,14 @@ public class ReservationStateService {
             if (!ReservationStatus.CONFIRMED.equals(r.getStatus())) {
                 return false;
             }
-            String reason = closures.wasClosedAt(r.getStoreId(), r.getStartAt()) ? CancelReason.STORE_REJECTED : CancelReason.AUTO_CANCELED;
+            // 휴업(paused) 중이면 휴업으로 인한 취소(취소 상세 closure), 운영 중단(closed) 중이면 가게 측 취소만(상세 없음),
+            // 둘 다 전액 환불 · 실제 환불액 기록. 영업 중이면 일반 미방문(환불 없음, refund_amount null). D30 #491 · 12-04 계약 1-4
+            Optional<String> closed = closures.closedStatusAt(r.getStoreId(), r.getStartAt());
+            Runnable cancel = closed.isEmpty() ? () -> r.cancel(CancelReason.AUTO_CANCELED, now)
+                    : StoreClosureHistory.PAUSED.equals(closed.get()) ? () -> r.cancelByClosure(now)
+                    : () -> r.cancel(CancelReason.STORE_REJECTED, now);
             // 늦은 방문으로 복원되면 그때 실제 할인액만큼 다시 잡는다(syncCountedDiscount)
-            cancelAndReturnBudget(r, ReservationStatus.CONFIRMED, true, false, () -> r.cancel(reason, now));
+            cancelAndReturnBudget(r, ReservationStatus.CONFIRMED, true, false, cancel);
             return true;
         });
     }

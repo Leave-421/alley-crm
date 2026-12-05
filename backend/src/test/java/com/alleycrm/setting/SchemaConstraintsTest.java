@@ -200,6 +200,17 @@ class SchemaConstraintsTest {
                 .isInstanceOf(DataAccessException.class);
     }
 
+    @Test
+    void 취소_상세는_closure_또는_비어_있음_D30() {
+        long r = reservation("CD1", storeA);
+        assertThat(jdbc.queryForObject("SELECT cancel_detail FROM reservation WHERE id = ?", String.class, r)).isNull();
+
+        jdbc.update("UPDATE reservation SET cancel_detail = 'closure' WHERE id = ?", r);
+        assertThatThrownBy(() -> jdbc.update("UPDATE reservation SET cancel_detail = 'other' WHERE id = ?", r))
+                .isInstanceOf(DataAccessException.class);
+        jdbc.update("UPDATE reservation SET cancel_detail = NULL WHERE id = ?", r);
+    }
+
     private long reservation(String no, long storeId) {
         return insert("INSERT INTO reservation (reservation_no, store_id, customer_id, start_at, party_size, requested_at) VALUES ('"
                 + no + "', " + storeId + ", " + customerId + ", NOW(6), 2, NOW(6))");
