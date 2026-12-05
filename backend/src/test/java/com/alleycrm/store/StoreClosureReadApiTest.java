@@ -72,8 +72,8 @@ class StoreClosureReadApiTest {
     @AfterEach
     void clean() {
         clock.reset();
-        for (String t : new String[] {"notification", "share_consent", "wallet_tx", "wallet", "reservation", "customer", "account",
-                "store", "region"}) {
+        for (String t : new String[] {"notification", "share_consent", "referral_fee", "coupon_application", "coupon", "coupon_policy", "wallet_tx",
+                "association_coupon_event_store", "association_coupon_event", "wallet", "reservation", "customer", "account", "store", "region"}) {
             jdbc.update("DELETE FROM " + t);
         }
     }

@@ -135,6 +135,11 @@ public class Store {
         return true;
     }
 
+    /** 예약 받기만 바꾼다(영업 상태가 요청과 이미 같을 때, C26). 휴업 일정 · 공지는 건드리지 않는다 */
+    void changeReservationEnabled(boolean reservationEnabled) {
+        this.reservationEnabled = reservationEnabled;
+    }
+
     /** 사장님이 영업시간 · 휴무일을 바꾼다(C22). 예약 가능 시간(D5)이 이 칸을 읽는다. */
     void changeHours(LocalTime openTime, LocalTime closeTime, String closedDays) {
         this.openTime = openTime;
