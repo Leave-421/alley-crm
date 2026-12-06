@@ -13,7 +13,12 @@ import com.alleycrm.common.time.AppClock;
 import com.alleycrm.setting.SettingKey;
 import com.alleycrm.setting.SettingService;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -83,6 +88,35 @@ class ReferralFeeTest {
         assertThat(balance("store", storeB)).isEqualTo(-1200);
         assertThat(balance("fund", region)).isEqualTo(1200);
         assertThat(count("SELECT COUNT(*) FROM wallet_tx WHERE reservation_id = " + r)).isEqualTo(2);
+    }
+
+    @Test
+    void 동일_예약의_동시_방문_처리는_한_번만_성공하고_수수료와_거래를_한_번만_남긴다() throws Exception {
+        long reservation = referral();
+        CountDownLatch ready = new CountDownLatch(2);
+        CountDownLatch start = new CountDownLatch(1);
+        Callable<Integer> request = () -> {
+            ready.countDown();
+            if (!start.await(10, TimeUnit.SECONDS)) {
+                throw new IllegalStateException("동시 방문 시작 신호를 받지 못했습니다.");
+            }
+            return visit(reservation, 30000).andReturn().getResponse().getStatus();
+        };
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var first = pool.submit(request);
+            var second = pool.submit(request);
+            boolean bothReady = ready.await(10, TimeUnit.SECONDS);
+            start.countDown();
+            assertThat(bothReady).isTrue();
+            assertThat(List.of(first.get(30, TimeUnit.SECONDS), second.get(30, TimeUnit.SECONDS)))
+                    .containsExactlyInAnyOrder(200, 409);
+        }
+
+        assertThat(fee(reservation).get("fee_amount")).isEqualTo(1200);
+        assertThat(count("SELECT COUNT(*) FROM referral_fee WHERE reservation_id = " + reservation)).isEqualTo(1);
+        assertThat(count("SELECT COUNT(*) FROM wallet_tx WHERE reservation_id = " + reservation)).isEqualTo(2);
+        assertThat(balance("store", storeB)).isEqualTo(-1200);
+        assertThat(balance("fund", region)).isEqualTo(1200);
     }
 
     @Test

@@ -14,18 +14,26 @@ import com.alleycrm.common.error.ApiException;
 import com.alleycrm.common.time.AppClock;
 import com.alleycrm.reservation.ReservationStateService;
 import jakarta.persistence.EntityManager;
+import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
+import org.springframework.context.annotation.Primary;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpSession;
@@ -38,11 +46,10 @@ import tools.jackson.databind.ObjectMapper;
  * 소개 판정 끝까지 확인(E15 #80, FR-STL-01, 05-policy 「소개 판정」). 손님은 실제 API로 기준 예약 → 정식 코스 제안(3.1) →
  * '다음 코스로 예약하기'(D12)를 하고, 사장님 방문 처리(D11)가 소개 확정 · 수수료(D15)로 이어지는지 본다.
  * 판정은 D12 단계 40(마감 · 소개 후보)과 D15(예약 건당 한 번 확정)가 하고, E15는 새 저장을 두지 않는다.
- * FR-STL-01 #7(기준 예약일 변경)은 예약 변경 기능이 없어 여기서 확인하지 않는다.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
-@Import(TestcontainersConfiguration.class)
+@Import({TestcontainersConfiguration.class, ReferralJudgementTest.FixedClockConfiguration.class})
 @Transactional
 class ReferralJudgementTest {
 
@@ -51,8 +58,8 @@ class ReferralJudgementTest {
     private static final Instant NOW = Instant.parse("2026-11-25T01:00:00Z");
     /** 기준 예약: 2026-11-25 18:00 Asia/Seoul */
     private static final String BASE_START = "2026-11-25T09:00:00Z";
-    /** 2026-11-25 23:59 Asia/Seoul — 마감 직전 */
-    private static final Instant JUST_BEFORE_DEADLINE = Instant.parse("2026-11-25T14:59:00Z");
+    /** 2026-11-25 23:59:59 Asia/Seoul — 마감 직전 */
+    private static final Instant JUST_BEFORE_DEADLINE = Instant.parse("2026-11-25T14:59:59Z");
     /** 2026-11-26 00:00 Asia/Seoul — 마감 */
     private static final Instant DEADLINE = Instant.parse("2026-11-25T15:00:00Z");
     /** B 방문일: 2026-11-28 12:00 Asia/Seoul (기준 예약일보다 뒤) */
@@ -61,6 +68,15 @@ class ReferralJudgementTest {
     private static final Instant CHANGED_BASE_START = Instant.parse("2026-11-27T09:00:00Z");
     /** 2026-11-26 12:00 Asia/Seoul — 원래 마감(11-25 끝)은 지났고 바뀐 마감(11-27 끝) 전 */
     private static final Instant AFTER_ORIGINAL_DEADLINE = Instant.parse("2026-11-26T03:00:00Z");
+
+    @TestConfiguration(proxyBeanMethods = false)
+    static class FixedClockConfiguration {
+        @Bean
+        @Primary
+        AppClock referralTestClock() {
+            return new AppClock(Clock.fixed(NOW, ZoneOffset.UTC));
+        }
+    }
 
     @Autowired
     MockMvc mvc;
@@ -121,6 +137,101 @@ class ReferralJudgementTest {
         assertThat(row.get("course_proposal_id")).isEqualTo(proposal);
         assertThat(row.get("course_root_id")).isEqualTo(base);
         assertThat(row.get("sender_store_id")).isEqualTo(storeA);
+    }
+
+    @Test
+    void 방문_완료_기준의_정식_카드와_탐색은_분리되고_같은_제안의_두_방문은_수수료_두_건과_수락_한_건() throws Exception {
+        long storeC = store("C 주점", "pub");
+        long storeD = store("D 서점", "bookstore");
+        String associationId = "a" + System.nanoTime();
+        accounts.createAssociation(region, associationId, PASSWORD);
+        MockHttpSession association = login(associationId);
+        MockHttpSession ownerA = owner(storeA);
+        MockHttpSession ownerB = owner(storeB);
+        clock.setTo(Instant.parse(BASE_START));
+        recordVisit(ownerA, base).andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("visited"))
+                .andExpect(jsonPath("$.referralConfirmed").value(false));
+        entityManager.flush();
+
+        // 탐색에 B를 한 번 표시하고 실제 클릭한다. 정식 제안은 아직 0건이다.
+        postJson("/api/v1/recommendation-exposures", member, Map.of("displayId", UUID.randomUUID().toString(),
+                "baseStoreId", String.valueOf(storeA), "page", 0, "storeIds", List.of(String.valueOf(storeB))))
+                .andExpect(status().isOk());
+        postJson("/api/v1/store-clicks", member, Map.of("storeId", String.valueOf(storeB)))
+                .andExpect(status().isNoContent());
+        metrics(association, 0, 0, 0).andExpect(jsonPath("$.acceptance.rate").doesNotExist());
+
+        clock.setTo(JUST_BEFORE_DEADLINE);
+        mvc.perform(get("/api/v1/course-proposals").session(member).param("baseReservationId", String.valueOf(base)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.baseStoreId").value(String.valueOf(storeA)))
+                .andExpect(jsonPath("$.applyDeadline").value(DEADLINE.toString()))
+                .andExpect(jsonPath("$.items[*].store.id").value(org.hamcrest.Matchers.containsInAnyOrder(
+                        String.valueOf(storeB), String.valueOf(storeC), String.valueOf(storeD))));
+        metrics(association, 0, 0, 0);
+
+        List<String> shown = List.of(String.valueOf(storeC), String.valueOf(storeB), String.valueOf(storeD));
+        var displayed = postJson("/api/v1/course-proposals", member,
+                Map.of("baseReservationId", String.valueOf(base), "storeIds", shown))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[*].storeId").value(org.hamcrest.Matchers.contains(shown.toArray(String[]::new))))
+                .andReturn();
+        long proposal = json.readTree(displayed.getResponse().getContentAsString()).get("items").get(1)
+                .get("courseProposalId").asLong();
+        assertThat(jdbc.queryForObject("SELECT recommended_store_id FROM course_proposal WHERE id = ?", Long.class, proposal))
+                .isEqualTo(storeB);
+        metrics(association, 3, 0, 0);
+
+        long first = id(request(storeB, B_START, base, proposal, null).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.fromRecommendation").value(true)));
+        long second = id(request(storeB, "2026-12-01T03:00:00Z", base, proposal, null).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.fromRecommendation").value(true)));
+        assertThat(reservation(first)).containsEntry("sender_store_id", storeA).containsEntry("course_proposal_id", proposal);
+        assertThat(reservation(second)).containsEntry("sender_store_id", storeA).containsEntry("course_proposal_id", proposal);
+        assertThat(feeCount(first)).isZero();
+        assertThat(feeCount(second)).isZero();
+        metrics(association, 3, 0, 0);
+
+        clock.setTo(Instant.parse(B_START));
+        recordVisit(ownerB, first).andExpect(status().isOk())
+                .andExpect(jsonPath("$.referralConfirmed").value(true)).andExpect(jsonPath("$.referralFee").value(1200));
+        entityManager.flush();
+        metrics(association, 3, 1, 1200).andExpect(jsonPath("$.acceptance.rate").value(0.3333));
+
+        assertThat(proposeB()).isEqualTo(proposal); // 기존 경로는 마감 뒤에도 표시할 수 있다.
+        metrics(association, 3, 1, 1200);
+        clock.setTo(Instant.parse("2026-12-01T03:00:00Z"));
+        recordVisit(ownerB, second).andExpect(status().isOk()).andExpect(jsonPath("$.referralFee").value(1200));
+        entityManager.flush();
+        assertThat(feeCount(first)).isEqualTo(1);
+        assertThat(feeCount(second)).isEqualTo(1);
+        metrics(association, 3, 1, 1200).andExpect(jsonPath("$.acceptance.rate").value(0.3333));
+        mvc.perform(get("/api/v1/association/settlements/2026-12").session(association))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.count").value(1))
+                .andExpect(jsonPath("$.totalFee").value(1200));
+        mvc.perform(get("/api/v1/association/extra-metrics").session(association))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.funnel.exposures").value(1))
+                .andExpect(jsonPath("$.funnel.clicks").value(1)).andExpect(jsonPath("$.funnel.visits").value(3))
+                .andExpect(jsonPath("$.recommendationConversion.exposedPairs").value(1))
+                .andExpect(jsonPath("$.recommendationConversion.convertedPairs").value(1));
+    }
+
+    @ParameterizedTest
+    @ValueSource(longs = {0, 1})
+    void 방문_완료_기준은_마감_정각과_이후에도_제안_기록이_가능하고_예약은_일반_코스로_연결(long secondsAfterDeadline)
+            throws Exception {
+        clock.setTo(Instant.parse(BASE_START));
+        recordVisit(owner(storeA), base).andExpect(status().isOk());
+        entityManager.flush();
+        clock.setTo(DEADLINE.plusSeconds(secondsAfterDeadline));
+        long proposal = proposeB();
+
+        long b = id(request(storeB, B_START, base, proposal, null).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.courseRootId").value(String.valueOf(base)))
+                .andExpect(jsonPath("$.fromRecommendation").value(false)));
+        assertThat(reservation(b)).containsEntry("course_proposal_id", null).containsEntry("sender_store_id", null);
+        assertThat(feeCount(b)).isZero();
     }
 
     @Test
@@ -317,6 +428,23 @@ class ReferralJudgementTest {
 
     private long id(ResultActions result) throws Exception {
         return Long.parseLong(json.readTree(result.andReturn().getResponse().getContentAsString()).get("id").asString());
+    }
+
+    private ResultActions postJson(String path, MockHttpSession session, Object body) throws Exception {
+        return mvc.perform(post(path).session(session).with(TestCsrf.csrf(mvc))
+                .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(body)));
+    }
+
+    private ResultActions recordVisit(MockHttpSession session, long reservation) throws Exception {
+        return postJson("/api/v1/owner/reservations/" + reservation + "/visit", session, Map.of("visitAmount", 30000));
+    }
+
+    private ResultActions metrics(MockHttpSession association, int shown, int accepted, int novemberFee) throws Exception {
+        return mvc.perform(get("/api/v1/association/success-metrics").session(association).param("month", "2026-11"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.acceptance.shownProposals").value(shown))
+                .andExpect(jsonPath("$.acceptance.acceptedProposals").value(accepted))
+                .andExpect(jsonPath("$.referralFee.amount").value(novemberFee));
     }
 
     private long store(String name, String category) {

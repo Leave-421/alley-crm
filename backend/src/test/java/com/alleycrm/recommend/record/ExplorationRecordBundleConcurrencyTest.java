@@ -2,8 +2,11 @@ package com.alleycrm.recommend.record;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.alleycrm.TestcontainersConfiguration;
+import com.alleycrm.common.TestCsrf;
 import com.alleycrm.recommend.domain.ReasonType;
 import com.alleycrm.recommend.domain.RecommendationBadge;
 import com.alleycrm.recommend.visitor.VisitorCookie;
@@ -24,13 +27,19 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.mock.web.MockHttpSession;
+import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * 가게 2 ~ 3곳 묶음의 같은 노출 · 정식 제안 요청이 동시에 와도 모두 성공하고 같은 ID를 받는다(CONTRACTS_API 3.1 · 3.3).
@@ -38,6 +47,7 @@ import org.springframework.web.context.request.ServletRequestAttributes;
  * 실제 커밋이 필요해 테스트 트랜잭션을 쓰지 않고, 만든 행은 끝나고 지운다.
  */
 @SpringBootTest
+@AutoConfigureMockMvc
 @Import(TestcontainersConfiguration.class)
 class ExplorationRecordBundleConcurrencyTest {
 
@@ -50,6 +60,10 @@ class ExplorationRecordBundleConcurrencyTest {
     ExplorationRecordService service;
     @Autowired
     JdbcTemplate jdbc;
+    @Autowired
+    MockMvc mvc;
+    @Autowired
+    ObjectMapper json;
 
     long region;
     long baseStore;
@@ -125,6 +139,30 @@ class ExplorationRecordBundleConcurrencyTest {
             assertThat(rows("SELECT COUNT(*) FROM course_proposal WHERE base_reservation_id = ?", reservation))
                     .as("묶음 %s 행 수", order).isEqualTo(ids.size());
         }
+    }
+
+    @Test
+    void 비회원의_동시_POST_8건이_가게별로_같은_제안_ID를_반환한다() throws Exception {
+        MockHttpSession session = (MockHttpSession) mvc.perform(post("/api/v1/guest/lookup")
+                .with(TestCsrf.csrf(mvc)).contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {"reservationNo":"E3-B1","phone":"01044441111"}
+                        """))
+                .andExpect(status().isOk()).andReturn().getRequest().getSession(false);
+        List<String> requested = List.of(stores.get(2), stores.get(0), stores.get(1)).stream().map(String::valueOf).toList();
+        String body = json.writeValueAsString(Map.of("baseReservationId", String.valueOf(reservation), "storeIds", requested));
+        var csrf = TestCsrf.csrf(mvc);
+
+        List<JsonNode> responses = runConcurrently(() -> json.readTree(mvc.perform(post("/api/v1/course-proposals")
+                .session(session).with(csrf).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("items"));
+
+        JsonNode first = responses.getFirst();
+        assertThat(responses).allSatisfy(items -> assertThat(items).isEqualTo(first));
+        assertThat(first.valueStream().map(item -> item.get("storeId").asString()).toList())
+                .containsExactlyElementsOf(requested);
+        assertThat(first.valueStream().map(item -> item.get("courseProposalId").asLong()).toList()).doesNotHaveDuplicates();
+        assertThat(rows("SELECT COUNT(*) FROM course_proposal WHERE base_reservation_id = ?", reservation)).isEqualTo(3);
     }
 
     @Test
