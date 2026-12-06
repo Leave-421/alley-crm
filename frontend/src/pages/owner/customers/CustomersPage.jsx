@@ -7,6 +7,7 @@ import StatusMix from '@/components/StatusMix/StatusMix.jsx';
 import { formatDayLabel, toDateKey } from '@/pages/owner/reservations/reservationFormat.js';
 import styles from '@/pages/association/coupons/AssociationCoupons.module.css';
 import list from './CustomersPage.module.css';
+import { honorific } from '../honorific.js';
 import CustomerTabs from './CustomerTabs.jsx';
 
 const PAGE_SIZE = 20;
@@ -162,7 +163,7 @@ function GradeMix({ counts }) {
 }
 /** 손님 한 줄: 이니셜 · 가린 이름 · 회원 여부 · 등급 · 우리 가게 방문 수(막대) · 마지막 방문 · 추천으로 온 방문 수. 줄 전체가 고객 카드 링크 */
 function CustomerRow({ customer, maxVisits }) {
-  const name = customer.purged ? '정보가 파기된 비회원' : `${customer.maskedName ?? '손님'}님`;
+  const name = customer.purged ? '정보가 파기된 비회원' : honorific(customer.maskedName);
   const initial = customer.purged ? '–' : (customer.maskedName ?? '손').slice(0, 1);
   const visits = customer.visitCount ?? 0;
   return (

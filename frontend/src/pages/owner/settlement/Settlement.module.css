@@ -225,7 +225,8 @@
   min-width: 0;
 }
 
-@media (min-width: 1024px) {
+/* 두 단은 1200px부터: 1024px은 옆 메뉴를 빼면 반 폭 표(가게별 소개 건)의 마지막 열이 잘린다 */
+@media (min-width: 1200px) {
   .columns {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -303,7 +304,7 @@
 }
 
 /* 넓은 화면 두 단: 양쪽 아래 끝을 맞춘다(각 단 마지막 카드가 남는 높이를 채운다) */
-@media (min-width: 1024px) {
+@media (min-width: 1200px) {
   .columns {
     align-items: stretch;
   }

@@ -16,9 +16,9 @@ import TextField from '@/components/TextField/TextField.jsx';
 import { formatDayLabel, formatTime, formatWon, toDateKey } from './reservationFormat.js';
 import { describeAppliedCoupon, previewVisit } from './visitPreview.js';
 import styles from './OwnerReservations.module.css';
+import { honorific } from '../honorific.js';
 
 /** 안내 문장 속 손님 호칭: 가린 이름에 '님'을 붙인다. 이름이 '님'으로 끝나면(예: 시***님) 그대로, 없으면 '손님' */
-const honorific = (maskedName) => (!maskedName ? '손님' : maskedName.endsWith('님') ? maskedName : `${maskedName}님`);
 
 /**
  * 날짜별 목록의 예약 한 건(계약 D4 items[]).
@@ -58,12 +58,12 @@ export default function ReservationCard({ reservation, referralFeeRate, nowMs, o
 
       <p className={styles.cardMeta}>
         {details.join(' · ')} · {/* O-13 예약 상세(A27): 예약 번호 · 진행 단계 · 취소 환불 기준 */}
-        <Link to={`/owner/reservations/${encodeURIComponent(reservation.id)}`}>상세 보기 ›</Link>
+        <Link to={`/owner/reservations/${encodeURIComponent(reservation.id)}`} className={styles.nowrap}>상세 보기 ›</Link>
         {/* O-05 고객 카드(B12): 우리 가게 방문 이력 · 메모. customerId는 C10 고객 카드와 같은 값(D4, #374) */}
         {reservation.customerId != null && (
           <>
             {' · '}
-            <Link to={`/owner/customers/${encodeURIComponent(reservation.customerId)}`}>고객 카드 ›</Link>
+            <Link to={`/owner/customers/${encodeURIComponent(reservation.customerId)}`} className={styles.nowrap}>고객 카드 ›</Link>
           </>
         )}
       </p>
