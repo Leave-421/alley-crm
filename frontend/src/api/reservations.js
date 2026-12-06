@@ -6,7 +6,22 @@ import { api } from '@/api/client.js';
 export const RESERVATION_STATUS_LABELS = Object.freeze({ requested: '신청', confirmed: '확정', visited: '방문 완료', canceled: '취소' });
 
 /** 취소 사유 enum(CONTRACTS.md 「3」 reservation.cancelReason) */
-export const CANCEL_REASON_LABELS = Object.freeze({ customer_canceled: '내가 취소', store_rejected: '가게 측 취소', auto_canceled: '자동 취소' });
+export const CANCEL_REASON_LABELS = Object.freeze({ customer_canceled: '내가 취소', store_rejected: '가게 사정', auto_canceled: '자동 취소' });
+
+/**
+ * 취소된 예약의 표시(12-04 최종 계약 1-4): cancelDetail "closure" → '가게 휴업으로 취소', store_rejected → 가게 사정(+ cancelNote는 화면이 따로),
+ * auto_canceled → 기존 미방문 자동 취소. 환불은 서버 refundAmount만 쓴다: 양수면 그 금액, 0이면 돌려받을 예약금 없음, null이면 금액 없이.
+ * 휴업 여부를 cancelNote로 추정하지 않는다.
+ * @returns {{ closure: boolean, reason: string | null, refund: string | null }}
+ */
+export function describeCancel(reservation) {
+  const { cancelDetail, cancelReason, refundAmount } = reservation;
+  const closure = cancelDetail === 'closure';
+  const reason = closure ? '가게 휴업으로 취소' : (CANCEL_REASON_LABELS[cancelReason] ?? null);
+  let refund = null;
+  if (typeof refundAmount === 'number') refund = refundAmount > 0 ? `예약금 ${refundAmount.toLocaleString('ko-KR')}원 환불` : '돌려받을 예약금 없음';
+  return { closure, reason, refund };
+}
 
 /**
  * 회원의 내 예약(D13). 묶음 목록 — 다음 코스 예약은 기준 예약과 한 묶음(courseRootId), 따로 한 예약은 혼자 한 묶음.

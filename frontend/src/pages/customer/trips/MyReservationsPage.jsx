@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { ApiError } from '@/api/client.js';
 import { RECOMMENDATION_BADGE_LABELS } from '@/api/recommendations.js';
-import { CANCEL_REASON_LABELS, RESERVATION_STATUS_LABELS, cancelReservation, getMyReservations } from '@/api/reservations.js';
+import { RESERVATION_STATUS_LABELS, cancelReservation, describeCancel, getMyReservations } from '@/api/reservations.js';
 import { SESSION_STATUS, useSession } from '@/auth/session.js';
 import { useServerNow } from '@/auth/useServerNow.js';
 import { ALLEY_LABELS, CATEGORY_LABELS } from '@/map/storeCatalog.js';
@@ -188,7 +188,8 @@ const isChangePending = (reservation) => Boolean(reservation.pendingStartAt || r
 function statusText(reservation, isRoot) {
   if (isChangePending(reservation)) return '변경 승인 대기';
   if (reservation.status !== 'canceled') return RESERVATION_STATUS_LABELS[reservation.status] ?? reservation.status;
-  const reason = CANCEL_REASON_LABELS[reservation.cancelReason];
+  const { closure, reason } = describeCancel(reservation);
+  if (closure) return reason; // '가게 휴업으로 취소'
   // 코스의 기준 가게 예약은 '취소됨'으로 표시(FR-RSV-12)
   return `${isRoot ? '취소됨' : '취소'}${reason ? ` · ${reason}` : ''}`;
 }
@@ -224,6 +225,7 @@ function ReservationCard({ reservation, isRoot, hasNextCourse, nowMs, onChanged,
       </div>
       {/* 사장님 확정 취소 때 적은 사유(D28 cancelNote) */}
       {reservation.status === 'canceled' && reservation.cancelNote && <p className={styles.note}>가게가 남긴 취소 사유 · {reservation.cancelNote}</p>}
+      {reservation.status === 'canceled' && describeCancel(reservation).refund && <p className={styles.note}>{describeCancel(reservation).refund}</p>}
       {isChangePending(reservation) && (
         <p className={styles.note}>
           변경 요청 중 · 원래 {formatSlotTime(reservation.startAt)} {reservation.partySize}명 → 바꾼{' '}

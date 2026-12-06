@@ -7,6 +7,8 @@ import { RECOMMENDATION_BADGE_LABELS } from '@/api/recommendations.js';
 import { ApiError } from '@/api/client.js';
 import { getGuestReservations } from '@/api/guest.js';
 import { getMyReservations } from '@/api/reservations.js';
+import ClosureNotice from '@/components/ClosureNotice/ClosureNotice.jsx';
+import { reserveBlockedReason, storeStatusTag } from '@/components/ClosureNotice/closureNotice.js';
 import { SESSION_STATUS, useSession } from '@/auth/session.js';
 import { loadServerNowMs } from '@/auth/useServerNow.js';
 import { groupRecommendationCards, nextCourseLink } from '@/pages/customer/reserve/recommendationCards.js';
@@ -184,6 +186,8 @@ export default function StoreSheet({
   const publicData = recommendation?.data?.publicData;
   const groups = groupRecommendationCards(recItems);
   const orderedCards = groups.flatMap((group) => group.items); // 칩 · 표시 기록과 같은 화면 순서
+  const statusTag = storeStatusTag(store); // 휴업 예정 · 휴업 중 · 운영 중단 · 예약 잠시 멈춤
+  const blockedReason = reserveBlockedReason(store); // 서버 reservable=false일 때만(날짜를 직접 비교하지 않는다)
 
   // 기준 가게 예약: 지금 연 가게의 내 예약(가장 가까운 것). 있으면 추천 카드의 '다음 코스로 예약하기'가 열린다(FR-RSV-11)
   const upcoming = useMyUpcomingReservations();
@@ -293,6 +297,7 @@ export default function StoreSheet({
           <div key={`s-${store.id}`} className={`${styles.sub} ui-swap`}>
             {CATEGORY_LABELS[store.category] ?? store.category} · {alleyLabel} 골목
             {/* 일반 가게 화면의 쿠폰 진입(A32, 11-29 정책 1): 쿠폰 행사가 있는 가게만, 팝업 없이 한 줄(FR-CPN-02) */}
+            {statusTag && <span className={styles.statusChip}>{statusTag}</span>}
             {couponOffer?.event && (
               <Link to={`/alleys/${alley}/coupon?store=${encodeURIComponent(store.id)}`} className={styles.couponChip}>
                 예약 혜택 · {couponOffer.downloadStatus === 'unavailable' ? '마감' : couponBenefitText(couponOffer.event)} ›
@@ -336,7 +341,12 @@ export default function StoreSheet({
         </div>
 
         <div className={styles.ctaRow}>
-          {store && (
+          {store && blockedReason && (
+            <button type="button" className={`${buttonStyles.button} ${buttonStyles.primary} ${styles.cta}`} disabled>
+              예약할 수 없어요 · {blockedReason}
+            </button>
+          )}
+          {store && !blockedReason && (
             <Link
               to={`/alleys/${alley}/reserve?store=${encodeURIComponent(store.id)}${picked ? `&at=${encodeURIComponent(picked)}` : ''}`}
               className={`${buttonStyles.button} ${buttonStyles.primary} ${styles.cta}`}
@@ -352,6 +362,9 @@ export default function StoreSheet({
         {store && (
           <>
             <div className={styles.divider} />
+            <div className={styles.closureBox}>
+              <ClosureNotice businessStatus={store.businessStatus} closure={store.closure} />
+            </div>
             {building ? <StorePhoto store={store} building={building} /> : <div className={styles.photo} />}
 
             <div className={styles.sectionTitle}>가게 정보</div>

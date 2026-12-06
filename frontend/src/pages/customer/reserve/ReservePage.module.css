@@ -116,6 +116,13 @@
   cursor: pointer;
 }
 
+/* 휴업 · 운영 중단으로 예약을 안 받는 날 */
+.dateOff {
+  color: #b7a9c6;
+  background: #f8f5fc;
+  cursor: not-allowed;
+}
+
 .dateOn {
   background: var(--color-ink-700);
   color: #fff;

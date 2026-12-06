@@ -88,6 +88,18 @@
   line-height: 22px;
 }
 
+/* 휴업 · 운영 중단으로 예약을 안 받는 날: 고를 수 없고 글자도 흐리게 */
+.dateOff {
+  border-color: transparent;
+  background: #f8f5fc;
+  color: #b7a9c6;
+  cursor: not-allowed;
+}
+
+.dateOff .dateSub {
+  color: #b7a9c6;
+}
+
 .dateOn {
   border-color: #7f3568;
   background: #7f3568;
