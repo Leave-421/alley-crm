@@ -228,3 +228,9 @@
   flex-direction: column;
   gap: var(--space-1);
 }
+
+/* 고를 수 없는 영업 상태(휴업 시작 · 휴업 중 영업은 휴업 카드에서) */
+.choiceLocked {
+  opacity: 0.55;
+  cursor: not-allowed;
+}

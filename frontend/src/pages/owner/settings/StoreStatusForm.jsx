@@ -14,8 +14,19 @@ const STATUS_EFFECTS = {
 const PAUSE_EFFECT = '예약 받기를 잠시 멈추면 새 예약과 예약 목적 추천에서 빠져요. 영업 중이면 가게 쿠폰은 원래 조건대로 발급되고, 이미 받은 예약과 쿠폰은 그대로예요.';
 
 /**
+ * 고를 수 없는 영업 상태(C26 #490, 상태 API 409): 실제 상태(store.businessStatus)가 휴업이 아닌데 '휴업'(새 휴업) ·
+ * 실제 휴업 중인데 '영업'(영업 재개). 둘 다 아래 '휴업 기간 · 공지' 카드에서 한다. 운영 중단 전환 · 해제와 예약 받기는 여기서 한다.
+ */
+function lockedReason(value, actual) {
+  if (value === 'paused' && actual !== 'paused') return '휴업은 아래 ‘휴업 기간 · 공지’에서 기간과 함께 정해요.';
+  if (value === 'open' && actual === 'paused') return '휴업 중에는 아래 ‘휴업 기간 · 공지’의 영업 재개로 다시 열어요.';
+  return null;
+}
+
+/**
  * O-03 영업 상태 · 예약 받기(B10, FR-STO-02). 사장님이 직접 바꾸고 바로 반영된다(C22).
  * 이미 받은 예약은 그대로 둔다. 영업시간 · 휴무일은 O-12(B24).
+ * 휴업 시작 · 영업 재개는 휴업 카드(B32)가 맡고, 여기서는 그 두 선택지를 막는다(lockedReason). 서버 409도 같은 안내로 보인다.
  */
 export default function StoreStatusForm({ store, onSaved }) {
   const id = useId();
@@ -24,16 +35,24 @@ export default function StoreStatusForm({ store, onSaved }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
   const changed = businessStatus !== store.businessStatus || reservationEnabled !== store.reservationEnabled;
+  const locks = Object.keys(BUSINESS_STATUS_LABELS)
+    .map((value) => lockedReason(value, store.businessStatus))
+    .filter(Boolean);
 
   async function submit(event) {
     event.preventDefault();
+    if (saving) return;
     setSaving(true);
     setError(null);
     try {
       const saved = await updateMyStoreStatus({ businessStatus, reservationEnabled });
       onSaved(saved);
     } catch (caught) {
-      setError(caught instanceof ApiError ? caught.message : '저장하지 못했어요.');
+      if (caught instanceof ApiError && caught.code === 'conflict') {
+        setError(`${caught.message} 휴업 시작과 영업 재개는 아래 ‘휴업 기간 · 공지’에서 해 주세요.`);
+      } else {
+        setError(caught instanceof ApiError ? caught.message : '저장하지 못했어요.');
+      }
     } finally {
       setSaving(false);
     }
@@ -51,14 +70,22 @@ export default function StoreStatusForm({ store, onSaved }) {
       <fieldset className={styles.fieldset}>
         <legend className={styles.label}>영업 상태</legend>
         <div className={styles.choices}>
-          {Object.entries(BUSINESS_STATUS_LABELS).map(([value, label]) => (
-            <label key={value} className={styles.choice}>
-              <input type="radio" name={`${id}-status`} value={value} checked={businessStatus === value} onChange={() => setBusinessStatus(value)} />
-              {label}
-            </label>
-          ))}
+          {Object.entries(BUSINESS_STATUS_LABELS).map(([value, label]) => {
+            const locked = lockedReason(value, store.businessStatus) !== null;
+            return (
+              <label key={value} className={locked ? `${styles.choice} ${styles.choiceLocked}` : styles.choice}>
+                <input type="radio" name={`${id}-status`} value={value} checked={businessStatus === value} disabled={locked} onChange={() => setBusinessStatus(value)} />
+                {label}
+              </label>
+            );
+          })}
         </div>
         <p className={businessStatus === 'open' ? styles.hint : styles.warning}>{STATUS_EFFECTS[businessStatus]}</p>
+        {locks.map((reason) => (
+          <p key={reason} className={styles.hint}>
+            {reason}
+          </p>
+        ))}
       </fieldset>
 
       <fieldset className={styles.fieldset}>
