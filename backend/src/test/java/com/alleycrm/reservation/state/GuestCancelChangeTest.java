@@ -139,6 +139,34 @@ class GuestCancelChangeTest {
         assertThat(jdbc.queryForObject("SELECT status FROM reservation WHERE id = ?", String.class, id(others))).isEqualTo("confirmed");
     }
 
+    @Test
+    void 비회원도_늦을_것_같아요를_보낼_수_있다_D14() throws Exception {
+        JsonNode mine = reserve(PHONE, "2026-11-29T09:00:00Z");
+        JsonNode others = reserve(OTHER_PHONE, "2026-11-29T10:00:00Z");
+        MockHttpSession guest = lookup(mine, PHONE);
+
+        mvc.perform(post("/api/v1/guest/reservations/{id}/delay", id(mine)).session(guest).with(TestCsrf.csrf(mvc))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"delayMinutes\": 20}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.reservationId").value(mine.get("id").asString()))
+                .andExpect(jsonPath("$.expectedArrivalAt").value("2026-11-29T09:20:00Z"));
+        assertThat(jdbc.queryForObject("SELECT DATE_FORMAT(delay_eta, '%H:%i') FROM reservation WHERE id = ?", String.class, id(mine)))
+                .isEqualTo("09:20");
+        assertThat(jdbc.queryForObject("SELECT DATE_FORMAT(start_at, '%H:%i') FROM reservation WHERE id = ?", String.class, id(mine)))
+                .isEqualTo("09:00"); // 예약 시각은 그대로
+
+        mvc.perform(post("/api/v1/guest/reservations/{id}/delay", id(mine)).session(guest).with(TestCsrf.csrf(mvc))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"delayMinutes\": 0}"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(post("/api/v1/guest/reservations/{id}/delay", id(others)).session(guest).with(TestCsrf.csrf(mvc))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"delayMinutes\": 10}"))
+                .andExpect(status().isNotFound());
+        mvc.perform(post("/api/v1/guest/reservations/{id}/delay", id(mine)).with(TestCsrf.csrf(mvc))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"delayMinutes\": 10}"))
+                .andExpect(status().isUnauthorized());
+        assertThat(jdbc.queryForObject("SELECT delay_eta IS NULL FROM reservation WHERE id = ?", Boolean.class, id(others))).isTrue();
+    }
+
     private JsonNode reserve(String phone, String startAt) throws Exception {
         Map<String, Object> b = new HashMap<>();
         b.put("storeId", String.valueOf(storeId));

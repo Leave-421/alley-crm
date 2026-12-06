@@ -47,6 +47,7 @@ export const customerRoutes = [
       { path: 'guest-reservation', handle: { title: '비회원 예약 조회' }, element: <GuestReservationPage /> }, // G-13 A13
       { path: 'guest-reservation/notifications', handle: { title: '알림함' }, element: <NotificationsPage guest /> },
       { path: 'guest-reservation/:reservationId/change', handle: { title: '예약 변경' }, element: <ChangeReservationPage guest /> }, // G-13 → G-05(비회원)
+      { path: 'guest-reservation/:reservationId/delay', handle: { title: '늦을 것 같아요' }, element: <DelayPage guest /> }, // G-13 · 리마인드 → G-07(비회원, #573)
     ],
   },
   // 골목(G-01, A1 · A4)은 확정 목업처럼 화면 전체를 3D 골목으로 쓰고 자체 머리말을 둔다(공통 머리말 · 하단 탭 없음)

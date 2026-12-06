@@ -74,7 +74,7 @@ export default function ReservationActions({ reservation, storeName, hasNextCour
           <button type="button" className={styles.actionButton} disabled={!reservation.cancelable} onClick={() => setConfirming(true)}>
             취소
           </button>
-          {/* 목업: 변경 · 취소 · 도착 시간(G-07). 회원 확정 예약만(D14) */}
+          {/* 목업: 변경 · 취소 · 도착 시간(G-07). 확정 예약만(D14) — 회원 · 비회원(#573) */}
           {delayTo && (
             <Link to={delayTo} className={styles.actionButton}>
               도착 시간

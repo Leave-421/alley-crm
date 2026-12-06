@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { ApiError } from '@/api/client.js';
 import { getNotifications, markNotificationRead } from '@/api/notifications.js';
-import { useSession } from '@/auth/session.js';
+import { SESSION_STATUS, useSession } from '@/auth/session.js';
 import { useStores } from '@/map/useStores.js';
 import AssociationCouponOffer from './AssociationCouponOffer.jsx';
 import { BADGE_TONES, describeNotification, formatNotificationTime } from './notificationText.js';
@@ -13,10 +13,13 @@ const PAGE_SIZE = 20;
 /**
  * 알림함 — 손님(G-11) · 사장님(O-10) 공용. 받는 쪽은 서버가 세션으로 정하고, 문구는 역할에 따라 notificationText가 정한다.
  * guest: 비회원 예약 조회(G-13)에서 연 알림함(그 전화번호 비회원 예약들의 알림).
+ * 상단 종(/notifications)으로 열어도 비회원 제한 세션은 앱 세션에 '로그인 안 함'으로 보이므로 같은 비회원 알림함으로 다룬다(#573).
+ * 정말 로그인 안 한 손님은 알림 조회가 401이라 아래 로그인 안내로 끝난다.
  * 목업처럼 맨 위에 '읽지 않은 알림 N개 · 모두 읽음', 알림마다 배지 · 안 읽음 점 · 문구 · 시각. 누르면 읽음 처리하고 관련 화면으로 간다.
  */
-export default function NotificationsPage({ guest = false }) {
-  const { role } = useSession();
+export default function NotificationsPage({ guest: guestRoute = false }) {
+  const { status, role } = useSession();
+  const guest = guestRoute || status === SESSION_STATUS.ANONYMOUS;
   const { stores } = useStores();
   const [state, setState] = useState({ status: 'loading', items: [], page: -1, totalPages: 0, unreadCount: 0, error: null });
 
@@ -97,7 +100,10 @@ export default function NotificationsPage({ guest = false }) {
         {state.items.map((notification) => {
           const described = describeNotification(notification, role, stores);
           // 비회원 제한 세션(G-13)은 회원 화면(내 예약 · 마이)을 못 열어서 관련 화면 대신 비회원 예약 조회로 돌아간다. 골목 화면은 누구나 열 수 있어 그대로
-          let text = guest && described.to && !described.to.startsWith('/alleys') ? { ...described, to: '/guest-reservation' } : described;
+          // 비회원 화면이 따로 있는 알림(guestTo, 리마인드 → 비회원 지연 입력 #573)은 그쪽으로
+          let text = described;
+          if (guest && described.guestTo) text = { ...described, to: described.guestTo };
+          else if (guest && described.to && !described.to.startsWith('/alleys')) text = { ...described, to: '/guest-reservation' };
           if (guest && text.guestCaption !== undefined) text = { ...text, caption: text.guestCaption };
           const badgeClass = [styles.badge, text.tone === BADGE_TONES.COUPON && styles.badgeCoupon, text.tone === BADGE_TONES.INFO && styles.badgeInfo].filter(Boolean).join(' ');
           const body = (

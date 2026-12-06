@@ -357,3 +357,8 @@
   font-size: 20px;
   line-height: 1;
 }
+
+/* 링크 끝 화살표(›)가 혼자 다음 줄로 넘어가지 않게 */
+.nowrap {
+  white-space: nowrap;
+}

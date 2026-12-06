@@ -133,11 +133,12 @@ export default function ClosurePlanForm({ onChanged, storeStatus }) {
         await loadPreview(draft, '그사이 예약이나 휴업 일정이 바뀌었어요. 바뀐 취소 대상 · 환불액을 다시 확인해 주세요.');
         return;
       }
-      if (caught instanceof ApiError) {
+      // 서버가 답한 오류(400 등)만 그대로 보인다. 연결이 끊긴 오류(client.js가 status 0 ApiError로 바꿈)는 결과를 모른다
+      if (caught instanceof ApiError && caught.status !== 0) {
         setError(caught.message);
         if (mode === 'review') setMode('edit');
       } else {
-        // 결과를 모르는 네트워크 오류: 저장됐는지 서버에 다시 묻는다
+        // 결과를 모르는 네트워크 오류: 저장됐는지 서버에 다시 묻는다(서버는 이미 처리했을 수 있다)
         try {
           const now = await getMyClosure();
           setLoaded({ key: reloadCount, data: now, error: null });

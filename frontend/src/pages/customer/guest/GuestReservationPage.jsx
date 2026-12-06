@@ -233,6 +233,7 @@ function GuestReservationCard({ reservation, upcoming = false, onChanged }) {
           onChanged={onChanged}
           cancel={cancelGuestReservation}
           changeTo={`/guest-reservation/${encodeURIComponent(reservation.id)}/change`}
+          delayTo={reservation.status === 'confirmed' ? `/guest-reservation/${encodeURIComponent(reservation.id)}/delay` : null}
         />
       )}
       {/* 앞으로 갈 예약: 회원 G-04와 같이 정식 코스 제안을 열고 '다음 코스로 예약하기'에 courseProposalId를 싣는다(#425) */}
