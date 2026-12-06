@@ -4,6 +4,7 @@ import { recordStoreClick } from '@/api/browsing.js';
 import AlleyCorridor from './AlleyCorridor.jsx';
 import { CategoryChips, CategoryFilterSheet } from './CategoryFilter.jsx';
 import { useStoreRecommendations } from './useStoreRecommendations.js';
+import { pushTrail, storeLink } from './backTrail.js';
 import { findMyReservation, pickCourseBase, useMyCourseReservations } from './useMyCourseReservations.js';
 import StoreSheet from './StoreSheet.jsx';
 import { useAlleyBoard } from './useAlleyBoard.js';
@@ -43,7 +44,7 @@ function useFrameScale(ref) {
  * 데이터 층(useAlleyBoard) · 그리는 층(AlleyCorridor · alleyCamera · alleyIllustrations)은 사장님 O-07 ·
  * 상인회 A-03 화면도 같이 쓴다(FR-MAP-02).
  */
-export default function AlleyScroll({ alley, stores, initialSelectedId = null, proposalReservationId = null, cameFrom: initialCameFrom = null, backTo }) {
+export default function AlleyScroll({ alley, stores, initialSelectedId = null, proposalReservationId = null, backTrail: initialTrail = [], backTo }) {
   const { storesInAlley, selectedStore, scrollDepth, setScrollDepth, selectStore, clearSelection } = useAlleyBoard({
     alley,
     stores,
@@ -58,8 +59,9 @@ export default function AlleyScroll({ alley, stores, initialSelectedId = null, p
   const [panelOpen, setPanelOpen] = useState(true); // 넓은 화면의 가게 정보 패널(접기 · 펼치기)
   const [categories, setCategories] = useState([]); // 고른 업종, 빈 목록 = 전체
   const [filterOpen, setFilterOpen] = useState(false);
-  // 추천 카드로 이동하기 전에 보던 가게 { storeId, alley }(A37) — 한 단계만 기억한다
-  const [cameFrom, setCameFrom] = useState(initialCameFrom);
+  // 추천 카드로 옮겨 다니며 지나온 가게들 [{ storeId, alley }](A37, #570) — 마지막이 바로 앞 가게, 한 단계씩 되돌아간다
+  const [trail, setTrail] = useState(initialTrail);
+  const cameFrom = trail.at(-1) ?? null;
   const alleyLabel = ALLEY_LABELS[alley] ?? alley;
   // 연 가게의 지도 추천 — 시트(카드)와 Spotlight(밝힐 가게)가 같은 묶음을 쓴다(숨긴 카드는 빠짐)
   // 추천 알림으로 연 기준 가게만 그 예약의 정식 코스 제안, 다른 가게를 열면 탐색 추천(#425)
@@ -118,16 +120,16 @@ export default function AlleyScroll({ alley, stores, initialSelectedId = null, p
   );
 
   // 손님이 가게를 눌러 확대할 때마다 클릭 기록(3.3). 주소의 focus로 처음 열 때는 누른 게 아니라 보내지 않는다
-  // fromStoreId: 시트 추천 카드로 옮겨 갈 때 지금 가게(돌아올 곳). 골목에서 직접 누르면 없어서 돌아가기를 지운다
+  // fromStoreId: 시트 추천 카드로 옮겨 갈 때 지금 가게(지나온 가게에 쌓는다). 골목에서 직접 누르면 없어서 지나온 가게를 지운다
   function openStore(storeId, fromStoreId = null) {
     recordStoreClick(storeId).catch((error) => console.warn('가게 클릭 기록 실패', error));
-    setCameFrom(fromStoreId ? { storeId: fromStoreId, alley } : null);
+    setTrail(fromStoreId ? pushTrail(trail, { storeId: fromStoreId, alley }) : []);
     showStore(storeId);
   }
 
-  // 이전 가게로 돌아가기(A37): 손님이 새로 고른 게 아니라 클릭 기록을 남기지 않는다
+  // 바로 앞 가게로 돌아가기(A37): 손님이 새로 고른 게 아니라 클릭 기록을 남기지 않는다
   function backToPrevious() {
-    setCameFrom(null);
+    setTrail(trail.slice(0, -1));
     showStore(cameFrom.storeId);
   }
 
@@ -141,7 +143,7 @@ export default function AlleyScroll({ alley, stores, initialSelectedId = null, p
 
   function closeStore() {
     clearSelection();
-    setCameFrom(null);
+    setTrail([]);
     setDuration('0.48s');
     setSheetMode('peek');
   }
@@ -196,13 +198,13 @@ export default function AlleyScroll({ alley, stores, initialSelectedId = null, p
                 <span>다시 보기</span>
               </>
             );
-            // 다른 골목 가게였으면 그 골목으로 옮겨 가서 연다
+            // 다른 골목 가게였으면 남은 지나온 가게들을 들고 그 골목으로 옮겨 가서 연다
             return cameFrom.alley === alley ? (
               <button type="button" className={className} onClick={backToPrevious}>
                 {content}
               </button>
             ) : (
-              <Link to={`/alleys/${cameFrom.alley}?focus=${encodeURIComponent(previousStore.id)}`} className={className}>
+              <Link to={storeLink(cameFrom.alley, previousStore.id, trail.slice(0, -1))} className={className}>
                 {content}
               </Link>
             );
@@ -248,6 +250,7 @@ export default function AlleyScroll({ alley, stores, initialSelectedId = null, p
             onModeChange={setSheetMode}
             onClose={closeStore}
             onOpenStore={openStore}
+            backTrail={trail}
             recommendation={recommendation}
             upcoming={mine.upcoming}
             courseBase={courseBase}
