@@ -89,7 +89,24 @@ function checkDates(body, { forSave }) {
   }
   if (!started && startDate < todayKey()) return errorResponse(400, 'invalid', '휴업 시작일은 오늘이나 그 뒤로 정해 주세요.');
   if (expectedEndDate !== null && expectedEndDate < startDate) return errorResponse(400, 'invalid', '종료 예정일은 시작일과 같거나 뒤여야 해요.');
+  // 시작한 휴업의 종료 예정일을 오늘보다 앞으로 바꾸기(저장된 값 그대로는 허용) — 영업 재개를 쓴다
+  if (started && expectedEndDate !== null && expectedEndDate < todayKey() && expectedEndDate !== plan.expectedEndDate) {
+    return errorResponse(400, 'invalid', '종료 예정일은 오늘이나 그 뒤로 정해 주세요.');
+  }
   return null;
+}
+
+/** 다른 목(가게 상태 C22)이 쓰는 실제 영업 상태: 휴업 일정이 시작됐으면 저장값이 open이어도 paused */
+export function mockEffectiveStatus() {
+  return businessStatus();
+}
+
+/** 운영 중단으로 바꾸면 휴업 일정 · 공지를 비운다(계약 「PUT /owner/store/status」) */
+export function clearMockClosure() {
+  if (plan) {
+    plan = null;
+    version += 1;
+  }
 }
 
 const summary = () => ({ closure: closureOf(), businessStatus: businessStatus(), targetsVersion: targetsVersion() });

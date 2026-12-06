@@ -2,6 +2,7 @@ import { http, HttpResponse } from 'msw/http';
 import { errorResponse, rejectAnonymous, rejectInvalidCsrf } from '../responses.js';
 import { getMockAccount } from '../session.js';
 import { MOCK_STORES } from '@/map/storeCatalog.js';
+import { clearMockClosure, mockEffectiveStatus } from './ownerClosure.js'; // 실제 영업 상태 · 운영 중단 때 휴업 일정 비우기(C26)
 
 // CONTRACTS_API.md 「1」의 가게 가입(C5) · 가게 목록 · 위치(C6) · 사장님 내 가게(C22) 목. 계정(C2) 목은 account.js.
 // 목 사장님 계정의 가게는 storeId '3'(account.js).
@@ -176,7 +177,7 @@ export const storeHandlers = [
   // GET /api/v1/owner/store (C22) — 로그인한 사장님의 승인된 가게
   http.get('/api/v1/owner/store', () => {
     const { blocked, store: own } = ownApprovedStore();
-    return blocked ?? HttpResponse.json(toStore(own));
+    return blocked ?? HttpResponse.json(toStore({ ...own, businessStatus: mockEffectiveStatus() })); // 실제 상태(휴업 일정 반영, C26)
   }),
 
   // PUT /api/v1/owner/store/status (C22) — 영업 상태 · 예약 받기, 둘 다 필수
@@ -189,9 +190,15 @@ export const storeHandlers = [
     if (!BUSINESS_STATUSES.includes(body?.businessStatus) || typeof body?.reservationEnabled !== 'boolean') {
       return errorResponse(400, 'invalid', '영업 상태와 예약 받기를 확인해 주세요.');
     }
-    const updated = { ...own, businessStatus: body.businessStatus, reservationEnabled: body.reservationEnabled };
+    // C26: 실제 상태 기준으로 새 휴업 · 실제 휴업 중 영업 전환은 409(휴업 일정 API로). 같은 상태면 예약 받기만 바꾼다
+    const actual = mockEffectiveStatus();
+    if (body.businessStatus === 'paused' && actual !== 'paused') return errorResponse(409, 'conflict', '휴업은 휴업 일정에서 기간과 함께 정해요.');
+    if (body.businessStatus === 'open' && actual === 'paused') return errorResponse(409, 'conflict', '휴업 중에는 영업 재개로 다시 열어요.');
+    const nextStatus = body.businessStatus === actual ? own.businessStatus : body.businessStatus;
+    if (body.businessStatus === 'closed' && actual !== 'closed') clearMockClosure();
+    const updated = { ...own, businessStatus: nextStatus, reservationEnabled: body.reservationEnabled };
     stores = stores.map((item) => (item.id === own.id ? updated : item));
-    return HttpResponse.json(toStore(updated));
+    return HttpResponse.json(toStore({ ...updated, businessStatus: mockEffectiveStatus() }));
   }),
 
   // PUT /api/v1/owner/store/hours (C22) — 영업시간 · 휴무일. 규칙은 StoreJoinInfo와 같고 휴무일은 요일 순(mon → sun)으로 저장

@@ -82,6 +82,10 @@ export default function ClosurePlanForm({ onChanged, storeStatus }) {
     if (busy) return;
     if (!started && draft.startDate < todayKey()) return setError('휴업 시작일은 오늘이나 그 뒤로 정해 주세요.');
     if (draft.expectedEndDate && draft.expectedEndDate < draft.startDate) return setError('종료 예정일은 시작일과 같거나 뒤여야 해요.');
+    // 시작한 휴업의 종료 예정일을 오늘보다 앞으로 바꾸면 곧바로 재개 지연이라 서버도 400(저장된 값 그대로는 허용) — 영업 재개를 쓴다
+    if (started && draft.expectedEndDate && draft.expectedEndDate < todayKey() && draft.expectedEndDate !== (closure.expectedEndDate ?? '')) {
+      return setError('종료 예정일은 오늘이나 그 뒤로 정해 주세요. 지금 영업을 다시 시작하려면 ‘영업 재개’를 써 주세요.');
+    }
     if (noticeLength > CLOSURE_NOTICE_MAX) return setError(`공지는 ${CLOSURE_NOTICE_MAX}자까지 쓸 수 있어요.`);
     setError(null);
     const datesSame = closure && closure.startDate === draft.startDate && (closure.expectedEndDate ?? '') === draft.expectedEndDate;
@@ -279,7 +283,7 @@ export default function ClosurePlanForm({ onChanged, storeStatus }) {
           <label className={styles.label} htmlFor={`${id}-end`}>
             종료 예정일(선택)
           </label>
-          <input id={`${id}-end`} type="date" value={draft.expectedEndDate} min={draft.startDate} onChange={(event) => setDraft((previous) => ({ ...previous, expectedEndDate: event.target.value }))} />
+          <input id={`${id}-end`} type="date" value={draft.expectedEndDate} min={started ? todayKey() : draft.startDate} onChange={(event) => setDraft((previous) => ({ ...previous, expectedEndDate: event.target.value }))} />
           <p className={draft.expectedEndDate ? styles.hint : styles.warning}>
             {draft.expectedEndDate
               ? '종료 예정일이 지나도 자동으로 재개되지 않아요. 손님에게 다시 여는 날을 알리는 안내예요.'
