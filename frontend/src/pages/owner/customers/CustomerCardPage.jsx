@@ -7,6 +7,7 @@ import Button from '@/components/Button/Button.jsx';
 import { formatDayLabel, formatTime, formatWon, toDateKey } from '@/pages/owner/reservations/reservationFormat.js';
 import styles from '@/pages/association/coupons/AssociationCoupons.module.css';
 import ArrowLink from '@/components/ArrowLink/ArrowLink.jsx';
+import { honorific } from '../honorific.js';
 import card from './CustomerCard.module.css';
 
 const GRADE_TONE = { new: 'requested', regular: 'confirmed', loyal: 'visited', at_risk: 'canceled' };
@@ -83,7 +84,7 @@ function Summary({ customer }) {
   return (
     <article className={styles.card}>
       <div className={styles.cardHead}>
-        <h2 className={styles.cardTitle}>{customer.purged ? '정보가 파기된 비회원' : `${customer.maskedName ?? '손님'}님`}</h2>
+        <h2 className={styles.cardTitle}>{customer.purged ? '정보가 파기된 비회원' : honorific(customer.maskedName)}</h2>
         {customer.grade ? <Badge tone={GRADE_TONE[customer.grade]}>{CUSTOMER_GRADE_LABELS[customer.grade] ?? customer.grade}</Badge> : <Badge>방문 전</Badge>}
       </div>
       <dl className={styles.facts}>
