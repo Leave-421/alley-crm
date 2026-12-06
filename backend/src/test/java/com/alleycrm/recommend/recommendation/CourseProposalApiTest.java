@@ -13,6 +13,7 @@ import com.alleycrm.common.TestCsrf;
 import com.alleycrm.common.time.AppClock;
 import com.alleycrm.setting.SettingKey;
 import com.alleycrm.setting.SettingService;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -20,6 +21,8 @@ import java.util.UUID;
 import org.hamcrest.Matchers;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -270,6 +273,70 @@ class CourseProposalApiTest {
         assertThat(storeIds(proposals(member, baseReservation, 0).andExpect(status().isOk())))
                 .containsExactlyInAnyOrder(String.valueOf(dessert), String.valueOf(pub), String.valueOf(bookstore));
         record(member, baseReservation, List.of(dessert)).andExpect(status().isOk());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"requested", "confirmed", "visited", "canceled"})
+    void 상태와_관계없이_본인의_공개_가게_예약은_정식_제안_조회와_기록을_허용한다(String reservationStatus) throws Exception {
+        jdbc.update("UPDATE reservation SET status = ? WHERE id = ?", reservationStatus, baseReservation);
+
+        proposals(member, baseReservation, 0).andExpect(status().isOk())
+                .andExpect(jsonPath("$.baseStoreId").value(String.valueOf(base)));
+        assertThat(count(baseReservation)).isZero();
+        record(member, baseReservation, List.of(dessert)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].storeId").value(String.valueOf(dessert)));
+        assertThat(count(baseReservation)).isEqualTo(1);
+    }
+
+    @Test
+    void 비공개_기준_가게의_예약은_조회와_기록이_404다() throws Exception {
+        jdbc.update("UPDATE store SET join_status = 'requested' WHERE id = ?", base);
+
+        proposals(member, baseReservation, 0).andExpect(status().isNotFound());
+        record(member, baseReservation, List.of(dessert)).andExpect(status().isNotFound());
+        assertThat(count(baseReservation)).isZero();
+    }
+
+    @Test
+    void 조회_후_기준일에_휴업하는_후보가_생기면_묶음은_409이고_재조회한_카드만_기록한다() throws Exception {
+        clock.setTo(Instant.parse("2026-12-01T01:00:00Z"));
+        try {
+            assertThat(storeIds(proposals(member, baseReservation, 0).andExpect(status().isOk())))
+                    .containsExactlyInAnyOrder(String.valueOf(dessert), String.valueOf(pub), String.valueOf(bookstore));
+            jdbc.update("UPDATE store SET closure_start_date = '2026-12-04', closure_expected_end_date = '2026-12-06' WHERE id = ?", pub);
+            jdbc.update("UPDATE store SET reservation_enabled = FALSE WHERE id = ?", bookstore);
+
+            record(member, baseReservation, List.of(dessert, pub, bookstore)).andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.error.code").value("conflict"));
+            assertThat(count(baseReservation)).isZero();
+            assertThat(storeIds(proposals(member, baseReservation, 0).andExpect(status().isOk())))
+                    .containsExactly(String.valueOf(dessert));
+            record(member, baseReservation, List.of(dessert)).andExpect(status().isOk());
+            assertThat(count(baseReservation)).isEqualTo(1);
+        } finally {
+            clock.reset();
+        }
+    }
+
+    @Test
+    void 리롤은_새_후보만_추가하고_첫_묶음을_다시_표시하면_같은_ID를_쓴다() throws Exception {
+        store("리롤 가게 A", "pub", 200);
+        store("리롤 가게 B", "cafe", 230);
+        var first = storeIds(proposals(member, baseReservation, 0).andExpect(status().isOk())
+                .andExpect(jsonPath("$.pageCount").value(2))).stream().map(Long::parseLong).toList();
+        var next = storeIds(proposals(member, baseReservation, 1).andExpect(status().isOk())
+                .andExpect(jsonPath("$.page").value(1))).stream().map(Long::parseLong).toList();
+        assertThat(first).hasSize(3);
+        assertThat(next).hasSize(2).doesNotContainAnyElementsOf(first);
+        assertThat(count(baseReservation)).isZero();
+
+        JsonNode displayed = items(record(member, baseReservation, first).andExpect(status().isOk()));
+        record(member, baseReservation, next).andExpect(status().isOk());
+        var refreshed = storeIds(proposals(member, baseReservation, 0).andExpect(status().isOk()))
+                .stream().map(Long::parseLong).toList();
+        assertThat(refreshed).isEqualTo(first);
+        assertThat(items(record(member, baseReservation, refreshed).andExpect(status().isOk()))).isEqualTo(displayed);
+        assertThat(count(baseReservation)).isEqualTo(5);
     }
 
     // ---- 비회원 제한 세션(C13, 3.1 「손님 식별에 따른 차이」) ----

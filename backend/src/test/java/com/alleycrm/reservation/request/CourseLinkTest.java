@@ -100,6 +100,7 @@ class CourseLinkTest {
 
     @Test
     void FR_RSV_11_3_신청_상태_기준_예약에_코스로_연결() throws Exception {
+        jdbc.update("UPDATE reservation SET status = 'requested' WHERE id = ?", base);
         request(storeB, "2026-11-27T11:00:00Z", base, null, "01012345678")
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.courseRootId").value(String.valueOf(base)))
@@ -129,6 +130,14 @@ class CourseLinkTest {
     @Test
     void FR_RSV_11_7_다른_날은_모든_시간() throws Exception {
         request(storeB, "2026-11-28T03:00:00Z", base, null, "01012345678").andExpect(status().isCreated()); // 11-28 12:00
+        clock.setTo(Instant.parse("2026-11-26T01:00:00Z"));
+        mvc.perform(get("/api/v1/stores/" + storeB + "/available-slots").param("date", "2026-11-26").param("after", BASE_START))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.slots[2].startAt").value("2026-11-26T02:00:00Z"))
+                .andExpect(jsonPath("$.slots[2].available").value(true));
+        request(storeB, "2026-11-26T03:00:00Z", base, null, "01012345678")
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.courseRootId").value(String.valueOf(base)));
     }
 
     @Test
@@ -166,6 +175,21 @@ class CourseLinkTest {
         long proposal = insert("INSERT INTO course_proposal (base_reservation_id, recommended_store_id, first_shown_at) VALUES ("
                 + base + ", " + storeC + ", NOW(6))");
         request(storeB, "2026-11-28T03:00:00Z", base, proposal, "01012345678").andExpect(status().isConflict());
+    }
+
+    @Test
+    void 같은_가게_또는_다른_기준의_제안과_없는_제안은_거절한다() throws Exception {
+        String phone = "01012345678";
+        String next = "2026-11-28T03:00:00Z";
+        long secondBase = id(request(storeA, "2026-11-27T10:00:00Z", null, null, phone).andExpect(status().isCreated()));
+        long proposal = insert("INSERT INTO course_proposal (base_reservation_id, recommended_store_id, first_shown_at) VALUES ("
+                + secondBase + ", " + storeB + ", NOW(6))");
+
+        request(storeA, next, base, null, phone).andExpect(status().isConflict());
+        request(storeB, next, base, proposal, phone).andExpect(status().isConflict());
+        request(storeB, next, base, proposal + 1000, phone).andExpect(status().isConflict());
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM reservation WHERE course_root_id = ?", Integer.class, base))
+                .isZero();
     }
 
     private long store(long region, String name) {
