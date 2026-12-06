@@ -84,7 +84,7 @@ export default function StoreWithdrawalPage() {
         </article>
         <article className={styles.card}>
           <h3 className={styles.cardTitle}>받아 둔 쿠폰</h3>
-          <p className={styles.hint}>탈퇴가 처리되면 우리 가게 쿠폰이 적용된 예약은 적용 취소되고, 손님의 30일 제한(같은 가게 쿠폰)이 풀려요.</p>
+          <p className={styles.hint}>탈퇴가 처리되면 예약에 이어지지 않은 우리 가게 미사용 쿠폰은 적용 취소되고, 그 쿠폰의 30일 제한(같은 가게 쿠폰)이 풀려요. 방문한 예약의 쿠폰 · 할인 기록은 그대로예요.</p>
         </article>
         <article className={styles.card}>
           <h3 className={styles.cardTitle}>지도와 추천</h3>

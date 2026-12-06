@@ -140,7 +140,7 @@ function WithdrawalCard({ join, onDone }) {
         <div className={styles.confirmBox}>
           <p>‘{join.name}’ 탈퇴를 처리할까요? 되돌릴 수 없어요.</p>
           <ul className={styles.hint}>
-            <li>이 가게 쿠폰이 적용된 예약은 적용 취소되고, 손님의 30일 제한이 풀려요.</li>
+            <li>예약에 이어지지 않은 이 가게의 미사용 쿠폰은 적용 취소되고, 그 쿠폰의 30일 제한이 풀려요. 방문한 예약의 쿠폰 · 할인 기록은 그대로예요.</li>
             <li>가게 목록 · 지도 · 다음 방문 추천에서 빠지고, 사장님 기능은 쓸 수 없어요.</li>
             <li>방문 이력 · 수수료 기록은 지우지 않고 집계에만 남아요. 이미 받은 예약은 바뀌지 않아요.</li>
           </ul>
