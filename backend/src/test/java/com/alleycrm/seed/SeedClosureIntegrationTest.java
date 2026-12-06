@@ -111,6 +111,34 @@ class SeedClosureIntegrationTest {
         assertThat(jdbc.queryForObject("SELECT business_status FROM store WHERE id = ?", String.class, ids.get("S01"))).isEqualTo("open");
     }
 
+    @Test
+    void 일요일_다음_날_월요일에_시드해도_재개_지연_사례가_생기고_지난_예약과_어긋나지_않는다() {
+        // 12-07(월) 10:00 KST: 어제(일)에 예전 후보 S10 · S09 · S06이 모두 영업해 사례가 빠지던 날짜(12-06 확인)
+        Instant monday = Instant.parse("2026-12-07T01:00:00Z");
+        clock.setTo(monday);
+
+        SeedLoader.Result result = loader.resetAndLoad(SeedDataLoader.loadRegionStores());
+        ids = result.regionStores().storeIdsByCode();
+        String overdue = result.demoClosures().overdueStore();
+
+        assertThat(result.demoClosures().cases()).hasSize(6).containsEntry("재개 지연", overdue);
+        assertThat(overdue).isIn(DemoClosureSeeder.OVERDUE_CANDIDATES).isNotIn("S01", "S05", "S08", "S11", "S12", "S13", "S14", "S15");
+        assertThat(schedule(overdue)).containsEntry("closure_start_date", Date.valueOf("2026-12-06"))
+                .containsEntry("closure_expected_end_date", Date.valueOf("2026-12-06"));
+        // 휴업 구간(어제 00:00 KST부터 열림) 안에 지난 예약이 없다: 방문 · 취소 이력과 어긋나지 않음
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM reservation WHERE store_id = ? AND start_at >= '2026-12-05 15:00:00' AND start_at < ?
+                """, Integer.class, ids.get(overdue), monday)).isZero();
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM store_closure_period WHERE store_id = ? AND type = 'paused' AND end_at IS NULL
+                  AND start_at = '2026-12-05 15:00:00'
+                """, Integer.class, ids.get(overdue))).isEqualTo(1);
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM reservation WHERE store_id = ? AND status = 'confirmed' AND start_at > ?
+                """, Integer.class, ids.get(overdue), monday)).isZero();
+        assertThat(jdbc.queryForObject("SELECT business_status FROM store WHERE id = ?", String.class, ids.get("S01"))).isEqualTo("open");
+    }
+
     private Map<String, Object> schedule(String code) {
         return jdbc.queryForMap("SELECT closure_start_date, closure_expected_end_date FROM store WHERE id = ?", ids.get(code));
     }
