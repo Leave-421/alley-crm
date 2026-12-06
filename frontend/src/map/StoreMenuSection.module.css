@@ -1,0 +1,65 @@
+/* 가게 시트 '대표 메뉴': 가게 정보 카드와 같은 연한 바탕에 줄 단위. 사진은 글자 옆 작은 정사각형(가게 정면 사진과 구분) */
+.title {
+  margin: 22px 0 10px;
+  color: var(--color-ink-900);
+  font-size: 15px;
+  line-height: 21px;
+  font-weight: 800;
+}
+
+.list {
+  margin: 0;
+  padding: 2px 14px;
+  list-style: none;
+  border-radius: 16px;
+  background: #f8f5fc;
+}
+
+/* 사진 · 이름 · 가격을 한 줄에. 사진이 없으면 칸을 비워 두지 않고 글자만 왼쪽에 붙는다 */
+.item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 10px 0;
+  border-bottom: 1px solid #ece6f4;
+}
+
+.item:last-child {
+  border-bottom: 0;
+}
+
+.photo {
+  flex: none;
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
+  background: #ece6f4;
+  object-fit: cover;
+}
+
+.name {
+  min-width: 0;
+  flex: 1;
+  color: var(--color-ink-900);
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.price {
+  flex: none;
+  color: var(--color-ink-800);
+  font-size: 13.5px;
+  line-height: 19px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.note {
+  margin: 8px 0 0;
+  color: var(--color-ink-500);
+  font-size: 12px;
+  line-height: 17px;
+}
