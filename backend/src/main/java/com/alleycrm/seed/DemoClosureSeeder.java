@@ -40,7 +40,7 @@ import org.springframework.stereotype.Component;
  *   <li>S12 휴업 예정: 오늘 + 3 ~ + 5일, 공지 있음. 쿠폰 행사 C4는 시작 전까지 발급된다</li>
  *   <li>S13 유한 휴업 중: 오늘 ~ + 2일. 사진 메뉴 + 휴업 공지 + 종료 다음 날부터 예약 가능(reservable)</li>
  *   <li>S11 무기한 휴업: 오늘부터. 예약 가능 기간(7일)보다 먼 장기 확정 예약(+ 20일, 예약금 납부)을 휴업 취소 · 전액 환불</li>
- *   <li>재개 지연: 어제 하루 휴업 일정이 지났는데 재개하지 않은 가게(S10 → S09 → S06 중 어제 · 오늘 지난 예약이 없는 첫 가게)</li>
+ *   <li>재개 지연: 어제 하루 휴업 일정이 지났는데 재개하지 않은 가게({@link #OVERDUE_CANDIDATES} 순서로 어제 · 오늘 지난 예약이 없는 첫 가게)</li>
  *   <li>S14 운영 중단: 상태 API로 전환. 예약에 이어지지 않은 미사용 가게 쿠폰은 적용 취소, 확정 예약에 적용된 쿠폰은 그대로</li>
  *   <li>S15 직접 영업 재개: 오늘 ~ + 1일 휴업으로 예약(가게 쿠폰 적용 · 예약금 납부)이 휴업 취소 · 환불되고 쿠폰이 되돌아온 뒤 재개,
  *       같은 쿠폰을 + 3일 새 예약에 다시 적용(적용 이력 2건)</li>
@@ -56,7 +56,13 @@ class DemoClosureSeeder {
     static final String SCHEDULED = "S12";
     static final String ACTIVE = "S13";
     static final String INDEFINITE = "S11";
-    static final List<String> OVERDUE_CANDIDATES = List.of("S10", "S09", "S06");
+    /**
+     * 재개 지연 후보. 어제 00:00부터 지금까지 지난 예약이 있으면 휴업 구간과 이력이 어긋나 건너뛴다.
+     * 시드의 지난 기록은 요일마다 같은 꼴이라 S10 · S09 · S06만으로는 일 · 월요일에 시드하면 모두 예약이 있어 사례가 빠졌다
+     * (어제가 토 · 일). 그래서 일요일 휴무인 S02 · S03, 월요일 휴무인 S04, 휴무 없는 S07을 뒤에 더한다. 앞 세 곳의 순서는 그대로라
+     * 화 ~ 토 시드의 결과는 바뀌지 않는다. S01(demoowner 정상 영업), 쿠폰 행사 가게 S05 · S08, 다른 휴업 사례 S11 ~ S15는 넣지 않는다.
+     */
+    static final List<String> OVERDUE_CANDIDATES = List.of("S10", "S09", "S06", "S02", "S03", "S04", "S07");
     static final String CLOSED = "S14";
     static final String RESUMED = "S15";
     static final int DEPOSIT = 20_000;
