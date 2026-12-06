@@ -73,6 +73,8 @@ function customerText(type, payload, stores) {
         title: '30분 안에 방문할 예약이 있어요.',
         caption: '늦을 것 같으면 눌러서 가게에 알려 주세요.',
         to: payload?.reservationId ? `/reservations/${encodeURIComponent(payload.reservationId)}/delay` : '/reservations',
+        // 비회원 알림함은 비회원 지연 화면으로(#573)
+        guestTo: payload?.reservationId ? `/guest-reservation/${encodeURIComponent(payload.reservationId)}/delay` : undefined,
       };
     case 'next_store_recommended':
     {
