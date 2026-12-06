@@ -12,6 +12,9 @@ import { formatDateKey, formatSlotTime, serviceDateKey } from '../reserve/reserv
 import { getMyVisitReports } from '@/api/visitReports.js';
 import ReservationActions from './ReservationActions.jsx';
 import { WalkIcon } from './RoutePage.jsx';
+import StoreDetailPanel from './StoreDetailPanel.jsx';
+import StoreNameButton from './StoreNameButton.jsx';
+import { StoreDetailContext } from './storeDetailContext.js';
 import VisitReportBox from './VisitReportBox.jsx';
 import styles from './MyReservationsPage.module.css';
 
@@ -63,6 +66,23 @@ export default function MyReservationsPage() {
   const [reloadCount, setReloadCount] = useState(0);
   const reload = () => setReloadCount((count) => count + 1);
   const loadSeq = useRef(0); // 내 예약 요청 순번: 가장 나중에 보낸 요청의 응답만 쓴다
+  // 읽기 전용 가게 상세(B35): { target, opener } — 닫으면 연 단추로 포커스를 돌려 탭 · 스크롤 위치를 그대로 둔다
+  // 열 때마다 번호(token)를 붙인다: 브라우저의 dialog close 이벤트는 늦게(다음 작업에서) 오기도 해서, 빨리 다시 열면
+  // 앞 패널의 늦은 close가 새 패널을 닫지 않게 지금 열린 번호와 같을 때만 닫는다
+  const [storeDetail, setStoreDetail] = useState(null); // { target, opener, token }
+  const detailToken = useRef(0); // 지금 열린 패널 번호(0 = 닫힘)
+  const detailSeq = useRef(0);
+  const openStoreDetail = (target, opener) => {
+    detailSeq.current += 1;
+    detailToken.current = detailSeq.current;
+    setStoreDetail({ target, opener, token: detailSeq.current });
+  };
+  const closeStoreDetail = (token, opener) => {
+    if (detailToken.current !== token) return;
+    detailToken.current = 0;
+    setStoreDetail(null);
+    if (opener?.isConnected) opener.focus({ preventScroll: true });
+  };
   const [reports, setReports] = useState([]); // MyVisitReport[] — 예약마다 신고 여부 · 처리 상태(C23)
 
   useEffect(() => {
@@ -174,17 +194,22 @@ export default function MyReservationsPage() {
         </section>
       )}
 
-      {shown.map((group) => (
-        <ReservationGroup
-          key={group.courseRootId ?? group.reservations[0].id}
-          group={group}
-          nowMs={nowMs}
-          onChanged={reload}
-          reports={reports}
-          onReported={(report) => setReports((prev) => [report, ...prev])}
-          focusId={focusId}
-        />
-      ))}
+      <StoreDetailContext.Provider value={openStoreDetail}>
+        {shown.map((group) => (
+          <ReservationGroup
+            key={group.courseRootId ?? group.reservations[0].id}
+            group={group}
+            nowMs={nowMs}
+            onChanged={reload}
+            reports={reports}
+            onReported={(report) => setReports((prev) => [report, ...prev])}
+            focusId={focusId}
+          />
+        ))}
+      </StoreDetailContext.Provider>
+      {storeDetail && (
+        <StoreDetailPanel key={storeDetail.token} target={storeDetail.target} onClose={() => closeStoreDetail(storeDetail.token, storeDetail.opener)} />
+      )}
     </main>
   );
 }
@@ -277,7 +302,9 @@ function ReservationCard({ reservation, isRoot, hasNextCourse, nowMs, onChanged,
           {formatSlotTime(reservation.startAt)}
         </div>
         <div className={styles.main}>
-          <div className={styles.storeName}>{reservation.storeName || store?.name}</div>
+          <div className={styles.storeName}>
+            <StoreNameButton target={{ storeId: reservation.storeId, name: reservation.storeName || store?.name, category: store?.category }} />
+          </div>
           <div className={styles.meta}>
             <span className={styles.num}>
               {store ? `${CATEGORY_LABELS[store.category] ?? store.category} · ` : ''}
@@ -366,7 +393,7 @@ export function NextPlaces({ reservation, storeName, autoLoad, canBookNext }) {
           {group.items.map((card) => (
             <li key={card.store.id} className={styles.nextCard}>
               <span className={styles.nextBody}>
-                <span className={styles.nextName}>{card.store.name}</span>
+                <StoreNameButton className={styles.nextName} target={{ storeId: card.store.id, name: card.store.name, category: card.store.category }} />
                 <span className={styles.cap}>
                   {CATEGORY_LABELS[card.store.category] ?? card.store.category} · {RECOMMENDATION_BADGE_LABELS[card.badge] ?? card.badge}
                   {card.couponBenefit ? ' · 예약 혜택' : ''}
