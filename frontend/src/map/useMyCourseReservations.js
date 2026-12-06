@@ -61,12 +61,12 @@ export function useMyCourseReservations() {
  * 지도에서 고른 가게의 정식 코스 제안 기준 예약(A36, 계약 「A36 G-01 정식 제안의 직접 진입」).
  * 그 가게의 가까운 미래 신청 · 확정 예약을 먼저 쓰고, 없으면 소개 신청 기한 안의 방문 완료 예약 중 시작 시각이 가장 최근인 것.
  * 기한(applyDeadline)은 기준 예약일 다음 날 00:00(Asia/Seoul) 직전이라, 서버 시각으로 예약일이 오늘인 방문 완료만 해당한다(마감 정각부터는 제외).
+ * nowMs: 가게를 고를 때 새로 읽은 서버(시연) 시각 — 화면을 연 채 자정을 넘기면 열 때 시각으로는 지난 방문 완료를 고르게 된다(#582).
  */
-export function pickCourseBase(storeId, mine) {
-  const future = mine.upcoming.find((r) => r.storeId === storeId);
+export function pickCourseBase(storeId, mine, nowMs) {
+  const future = mine.upcoming.find((r) => r.storeId === storeId && Date.parse(r.startAt) > nowMs);
   if (future) return future;
-  if (mine.nowMs == null) return null;
-  const today = serviceDateKey(mine.nowMs);
+  const today = serviceDateKey(nowMs);
   return mine.visited.find((r) => r.storeId === storeId && serviceDateKey(Date.parse(r.startAt)) === today) ?? null;
 }
 

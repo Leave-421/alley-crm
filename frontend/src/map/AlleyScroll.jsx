@@ -6,6 +6,7 @@ import { CategoryChips, CategoryFilterSheet } from './CategoryFilter.jsx';
 import { useStoreRecommendations } from './useStoreRecommendations.js';
 import { pushTrail, storeLink } from './backTrail.js';
 import { findMyReservation, pickCourseBase, useMyCourseReservations } from './useMyCourseReservations.js';
+import { loadServerNowMs } from '@/auth/useServerNow.js';
 import StoreSheet from './StoreSheet.jsx';
 import { useAlleyBoard } from './useAlleyBoard.js';
 import { ALLEY_LABELS } from './storeCatalog.js';
@@ -68,16 +69,30 @@ export default function AlleyScroll({ alley, stores, initialSelectedId = null, p
   // 정식 코스 제안의 기준 예약(A36): 추천 알림으로 연 예약, 아니면 고른 가게의 내 예약(미래 신청 · 확정 우선, 없으면 오늘 방문 완료).
   // 내 예약을 다 읽기 전에는 추천을 열지 않는다 — 탐색으로 먼저 그렸다가 정식으로 다시 그리면 같은 카드가 두 번 기록된다
   const mine = useMyCourseReservations();
+  // 가게를 고를 때마다 서버(시연) 시각을 새로 읽어 그 시각으로 기준 예약을 고른다(#582). 읽기 전에는 추천을 열지 않는다
+  const selectedId = selectedStore?.id ?? null;
+  const [pickedAt, setPickedAt] = useState(null); // { storeId, nowMs }
+  useEffect(() => {
+    if (!selectedId) return undefined;
+    let active = true;
+    loadServerNowMs().then((nowMs) => active && setPickedAt({ storeId: selectedId, nowMs }));
+    return () => {
+      active = false;
+    };
+  }, [selectedId]);
+  const pickNowMs = pickedAt?.storeId === selectedId ? pickedAt.nowMs : null;
+  const ready = Boolean(selectedStore && mine.loaded && pickNowMs !== null);
   const notificationBaseId = selectedStore && selectedStore.id === initialSelectedId ? proposalReservationId : null;
-  const courseBase = selectedStore ? ((notificationBaseId && findMyReservation(mine, notificationBaseId)) || pickCourseBase(selectedStore.id, mine)) : null;
+  const courseBase = ready ? ((notificationBaseId && findMyReservation(mine, notificationBaseId)) || pickCourseBase(selectedStore.id, mine, pickNowMs)) : null;
   const formalReservationId = notificationBaseId ?? courseBase?.id ?? null;
-  const recommendation = useStoreRecommendations(selectedStore && mine.loaded ? selectedStore.id : null, formalReservationId);
+  // 넓은 화면(목업 좌표로 폭 ≥ 900)이면 아래 시트 대신 장면 옆 패널. 패널을 접으면 추천 카드가 안 보여 표시 기록을 미룬다(#582)
+  const widePanel = frameWidth >= WIDE_PANEL_MIN_WIDTH;
+  const recommendation = useStoreRecommendations(ready ? selectedStore.id : null, formalReservationId, !widePanel || panelOpen);
   const previousStore = cameFrom ? (stores.find((store) => store.id === cameFrom.storeId) ?? null) : null;
   // Spotlight(FR-MAP-05): 기준 가게 + 추천 최대 3곳만 밝게. 선택을 풀면 null(모두 원래대로). 업종 필터가 생겨도 이것이 우선
   const spotlightIds = selectedStore ? [selectedStore.id, ...(recommendation?.items ?? []).map((card) => card.store.id)] : null;
 
-  // 넓은 화면(목업 좌표로 폭 ≥ 900)이면 아래 시트 대신 장면 옆 패널. 패널은 선택한 가게의 반대쪽(가게는 왼쪽 · 오른쪽 번갈아 선다)
-  const widePanel = frameWidth >= WIDE_PANEL_MIN_WIDTH;
+  // 패널은 선택한 가게의 반대쪽(가게는 왼쪽 · 오른쪽 번갈아 선다)
   const selectedIndex = selectedStore ? storesInAlley.findIndex((store) => store.id === selectedStore.id) : -1;
   const panelSide = selectedIndex % 2 === 0 ? 'right' : 'left';
 
@@ -134,6 +149,7 @@ export default function AlleyScroll({ alley, stores, initialSelectedId = null, p
   }
 
   function showStore(storeId) {
+    setPickedAt(null); // 같은 가게를 다시 골라도 앞서 읽은 시각을 쓰지 않는다(#582)
     selectStore(storeId);
     setFilterOpen(false); // 필터 시트와 가게 시트는 함께 열지 않는다(FR-MAP-06)
     setDuration('0.56s');
