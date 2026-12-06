@@ -83,10 +83,10 @@ export default function RoutePage() {
             <WalkIcon size={22} />
           </span>
           <div>
-            <div className={styles.walkTitle}>도보 정보 확인되지 않음</div>
-            <div className={styles.cap}>
-              {from.name} → {to.name} · {sameAlley ? `${ALLEY_LABELS[to.alley]} 골목` : `${ALLEY_LABELS[from.alley]} → ${ALLEY_LABELS[to.alley]} 골목`} · 경로를 확인하지 못해 거리 · 시간을 보여주지 않아요
+            <div className={styles.walkTitle}>
+              {from.name} → {to.name}
             </div>
+            <div className={styles.cap}>{sameAlley ? `${ALLEY_LABELS[to.alley]} 골목` : `${ALLEY_LABELS[from.alley]} → ${ALLEY_LABELS[to.alley]} 골목`}</div>
           </div>
         </div>
       </section>

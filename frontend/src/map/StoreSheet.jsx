@@ -439,8 +439,7 @@ export default function StoreSheet({
                   <span className={styles.recWhere}>
                     {CATEGORY_LABELS[card.store.category] ?? card.store.category} · {card.store.alley === alley ? '같은 골목' : `${ALLEY_LABELS[card.store.alley] ?? '다른'} 골목으로 이동`}
                   </span>
-                  {/* 도보 거리 · 시간(FR-MAP-08): 경로 API가 없어 확인되지 않음. 직선거리를 걷는 거리처럼 보여주지 않는다 */}
-                  <span className={styles.recWalk}>도보 정보 확인 안 됨</span>
+                  {/* 도보 거리 · 시간(FR-MAP-08)은 경로 API가 없어 보이지 않는다. 직선거리를 걷는 거리처럼 보여주지 않는다 */}
                   <span className={styles.recBadges}>
                     <span className={card.badge === 'local_popular' ? `${styles.recBadge} ${styles.recBadgeLocal}` : styles.recBadge}>{RECOMMENDATION_BADGE_LABELS[card.badge] ?? card.badge}</span>
                     {card.couponBenefit && <span className={`${styles.recBadge} ${styles.recBadgeBenefit}`}>예약 혜택</span>}

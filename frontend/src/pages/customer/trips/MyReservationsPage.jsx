@@ -152,15 +152,12 @@ function ReservationGroup({ group, nowMs, onChanged, reports, onReported, focusI
           {index > 0 && (
             <div className={styles.legRow}>
               <div className={styles.connector} aria-hidden="true" />
-              {/* 목업: 코스 사이 '다음 가게까지 도보 …' + 길찾기(G-06). 경로 API가 없어 도보 정보는 확인되지 않음(FR-MAP-08) */}
-              <span className={styles.leg}>
-                <WalkIcon /> 다음 가게까지 도보 정보 확인 안 됨
-              </span>
+              {/* 코스 사이 길찾기(G-06). 경로 API가 없어 도보 거리 · 시간은 보이지 않는다(FR-MAP-08) */}
               <Link
                 to={`/reservations/route?from=${encodeURIComponent(group.reservations[index - 1].storeId)}&to=${encodeURIComponent(reservation.storeId)}`}
                 className={styles.leg}
               >
-                길찾기
+                <WalkIcon /> 길찾기
               </Link>
             </div>
           )}
