@@ -35,7 +35,7 @@ function useWide() {
  * 카드마다 가게 사진 3곳을 순서대로 잇고 한 곳씩 눌러 가게 상세로, '첫 가게부터 예약하기'. '방문 데이터 기반' 배지, 쿠폰 참여 가게 수.
  * 손님 수는 응답에도 화면에도 없다. 코스가 없으면(또는 못 불러오면) 영역을 숨긴다.
  * 그린 뒤 코스마다 노출(impression), 코스 안 어디를 눌러도 클릭(click)을 기록하고 누른 가게가 있는 골목(G-01)에서 그 가게 상세를 연다(FR-CRS-13).
- * 도보 정보는 응답에 없어(FR-MAP-08, 경로 결과 없음) '확인되지 않음'으로 둔다 — 직선거리를 보행 거리처럼 보여주지 않는다.
+ * 도보 정보는 응답에 없어(FR-MAP-08, 경로 결과 없음) 보이지 않는다 — 직선거리를 보행 거리처럼 보여주지 않는다.
  */
 export default function TodayCourses() {
   const navigate = useNavigate();
@@ -202,7 +202,7 @@ export default function TodayCourses() {
                     </span>
                   </button>
                   {index < course.stores.length - 1 && (
-                    <span className={styles.arrow} role="img" aria-label="도보 정보 확인되지 않음">
+                    <span className={styles.arrow} aria-hidden="true">
                       ›
                     </span>
                   )}
