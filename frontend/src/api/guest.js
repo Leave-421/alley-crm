@@ -26,6 +26,11 @@ export function cancelGuestReservation(reservationId) {
   return api.post(`/api/v1/guest/reservations/${encodeURIComponent(reservationId)}/cancel`);
 }
 
+/** 비회원 늦을 것 같아요(G-07, D14, 제한 세션). 규칙 · 응답은 회원 지연 입력과 같다 */
+export function reportGuestDelay(reservationId, delayMinutes) {
+  return api.post(`/api/v1/guest/reservations/${encodeURIComponent(reservationId)}/delay`, { delayMinutes });
+}
+
 /** 비회원 예약 변경(D8, 제한 세션). 바뀐 값만 보낸다(둘 중 하나 이상). 규칙 · 응답은 회원 변경과 같다(잔액 확인 없음) */
 export function changeGuestReservation(reservationId, { startAt, partySize }) {
   return api.post(`/api/v1/guest/reservations/${encodeURIComponent(reservationId)}/change`, {

@@ -97,7 +97,10 @@ export default function NotificationsPage({ guest = false }) {
         {state.items.map((notification) => {
           const described = describeNotification(notification, role, stores);
           // 비회원 제한 세션(G-13)은 회원 화면(내 예약 · 마이)을 못 열어서 관련 화면 대신 비회원 예약 조회로 돌아간다. 골목 화면은 누구나 열 수 있어 그대로
-          let text = guest && described.to && !described.to.startsWith('/alleys') ? { ...described, to: '/guest-reservation' } : described;
+          // 비회원 화면이 따로 있는 알림(guestTo, 리마인드 → 비회원 지연 입력 #573)은 그쪽으로
+          let text = described;
+          if (guest && described.guestTo) text = { ...described, to: described.guestTo };
+          else if (guest && described.to && !described.to.startsWith('/alleys')) text = { ...described, to: '/guest-reservation' };
           if (guest && text.guestCaption !== undefined) text = { ...text, caption: text.guestCaption };
           const badgeClass = [styles.badge, text.tone === BADGE_TONES.COUPON && styles.badgeCoupon, text.tone === BADGE_TONES.INFO && styles.badgeInfo].filter(Boolean).join(' ');
           const body = (
