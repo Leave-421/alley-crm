@@ -132,10 +132,11 @@ function couponLink(card, alley, baseStoreId) {
 }
 
 /** 추천 가게로 가는 버튼 · 링크. 같은 골목이면 그 자리에서 열고, 다른 골목이면 그 골목으로 가서 연다 */
-function RecommendationTarget({ card, alley, onOpenStore, className, children }) {
+// fromStoreId: 지금 연 가게 — 이동한 뒤 '이전 가게 다시 보기'(A37)로 돌아올 곳
+function RecommendationTarget({ card, alley, fromStoreId, onOpenStore, className, children }) {
   if (card.store.alley === alley) {
     return (
-      <button type="button" className={className} onClick={() => onOpenStore(card.store.id)}>
+      <button type="button" className={className} onClick={() => onOpenStore(card.store.id, fromStoreId)}>
         {children}
       </button>
     );
@@ -143,7 +144,7 @@ function RecommendationTarget({ card, alley, onOpenStore, className, children })
   // 다른 골목 가게도 지도에서 누른 것이라 클릭 기록(3.3). 같은 골목은 onOpenStore(AlleyScroll)가 기록한다
   return (
     <Link
-      to={`/alleys/${card.store.alley}?focus=${encodeURIComponent(card.store.id)}`}
+      to={`/alleys/${card.store.alley}?focus=${encodeURIComponent(card.store.id)}&from=${encodeURIComponent(fromStoreId)}&fromAlley=${encodeURIComponent(alley)}`}
       className={className}
       onClick={() => recordStoreClick(card.store.id).catch((error) => console.warn('가게 클릭 기록 실패', error))}
     >
@@ -323,7 +324,7 @@ export default function StoreSheet({
             <div className={styles.nextChips}>
               {/* 통합 순위 숫자 없이 유형 순서(방문 데이터 기반 → 지역 인기)대로. 다른 골목 가게는 골목 이름을 함께 보인다 */}
               {orderedCards.map((card) => (
-                <RecommendationTarget key={card.store.id} card={card} alley={alley} onOpenStore={onOpenStore} className={styles.nextChip}>
+                <RecommendationTarget key={card.store.id} card={card} alley={alley} fromStoreId={store.id} onOpenStore={onOpenStore} className={styles.nextChip}>
                   <span className={styles.nextChipName}>{card.store.name}</span>
                   <span className={styles.nextChipSub}>
                     {CATEGORY_LABELS[card.store.category] ?? card.store.category}
@@ -433,7 +434,7 @@ export default function StoreSheet({
               <button type="button" className={styles.recHide} onClick={() => recommendation.reject(card.store.id)} aria-label={`${card.store.name} 추천 숨기기`}>
                 숨기기
               </button>
-              <RecommendationTarget card={card} alley={alley} onOpenStore={onOpenStore} className={styles.recCard}>
+              <RecommendationTarget card={card} alley={alley} fromStoreId={store.id} onOpenStore={onOpenStore} className={styles.recCard}>
                 <span className={styles.recText}>
                   <span className={styles.recName}>{card.store.name}</span>
                   <span className={styles.recWhere}>
