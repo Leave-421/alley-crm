@@ -1120,6 +1120,12 @@ D2 ~ D18 · D28. 예약 신청(바로 확정) · 상태 · 사장님 확정 취�
 - 요청 · 규칙 · 응답: 회원 변경(`POST /api/v1/reservations/{id}/change`)과 같다. 비회원은 잔액이 없어 잔액 확인을 하지 않고, 차액을 바로 전화번호 기록으로 남긴다.
 - 실패: `invalid` · `not_found` · `conflict` · `slot_unavailable` · `unauthorized` · `forbidden_role` · `csrf_invalid`
 
+#### `POST /api/v1/guest/reservations/{id}/delay` — 비회원 늦을 것 같아요 (D14)
+
+- 역할: 비회원 제한 세션. `X-XSRF-TOKEN` 필요.
+- 요청 · 규칙 · 응답: 회원 지연 입력(`POST /api/v1/reservations/{id}/delay`)과 같다. 비회원 알림함의 리마인드(`reminder`)는 비회원 지연 화면(`/guest-reservation/{id}/delay`)으로 연다.
+- 실패: `invalid` · `not_found` · `conflict` · `unauthorized` · `forbidden_role` · `csrf_invalid`
+
 ### 내 예약 · 코스 묶음 (D13)
 
 #### `GET /api/v1/reservations/mine` — 내 예약 (G-04, FR-RSV-12)
@@ -1160,7 +1166,7 @@ D2 ~ D18 · D28. 예약 신청(바로 확정) · 상태 · 사장님 확정 취�
 
 #### `POST /api/v1/reservations/{id}/delay` — 늦을 것 같아요 (G-07, FR-RSV-10 #2)
 
-- 역할: 회원 손님(내 예약). `X-XSRF-TOKEN` 필요. 비회원은 비회원 예약 조회 세션(C13)에서 같은 `DelayService.reportDelay`를 부른다.
+- 역할: 회원 손님(내 예약). `X-XSRF-TOKEN` 필요. 비회원은 `POST /api/v1/guest/reservations/{id}/delay`(위 「비회원 취소 · 변경」, 같은 `DelayService.reportDelay`).
 - 요청: `{ "delayMinutes": 20 }` — 1 ~ 120분(화면은 10 · 20 · 30분 선택).
 - 확정 예약만, 예약 시각 2시간 뒤까지. 예상 도착 = 예약 시각 + `delayMinutes`, 예약에 `delay_eta`로 남긴다. **예약 시각은 바뀌지 않는다.** 다시 입력하면 새 값으로 바뀐다.
 - 응답 `200`: `{ "reservationId": "string", "expectedArrivalAt": "2026-11-28T10:20:00Z" }`
