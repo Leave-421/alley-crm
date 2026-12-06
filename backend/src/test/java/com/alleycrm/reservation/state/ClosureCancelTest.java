@@ -4,10 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.alleycrm.TestcontainersConfiguration;
+import com.alleycrm.common.TestCsrf;
 import com.alleycrm.common.error.ApiException;
 import com.alleycrm.common.error.ErrorCode;
 import com.alleycrm.common.time.AppClock;
@@ -20,6 +22,8 @@ import com.alleycrm.wallet.WalletService;
 import com.alleycrm.wallet.WalletTxType;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
@@ -32,11 +36,15 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.IllegalTransactionStateException;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * D30 #491 휴업 취소 · 전액 환불 공통 로직(12-04 최종 계약 1-4 · 1-5 · 5장 · 9장). C26 휴업 PUT이 부를 서비스 메서드를
@@ -64,6 +72,8 @@ class ClosureCancelTest {
     WalletService wallets;
     @Autowired
     PlatformTransactionManager txManager;
+    @Autowired
+    ObjectMapper json;
 
     TransactionTemplate tx;
     long region;
@@ -326,6 +336,93 @@ class ClosureCancelTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.cancelDetail").value("closure"))
                 .andExpect(jsonPath("$.refundAmount").value(20_000));
+    }
+
+    @Test
+    void 비회원_조회_목록과_손님_내_예약_취소_응답이_휴업_가게_측_일반_미방문_손님_취소를_구분한다() throws Exception {
+        // 같은 손님(비회원 · 회원)마다 휴업 취소 · 사장님 확정 취소 · 손님 취소 · 일반 미방문 · 남은 확정 예약
+        long gClosure = confirmed(store, guest, "2026-12-08T03:00:00Z", 10_000);
+        long gOwner = confirmed(otherStore, guest, "2026-12-08T04:00:00Z", 10_000);
+        long gCustomer = confirmed(otherStore, guest, "2026-12-08T05:00:00Z", 10_000);
+        long gNoShow = confirmed(otherStore, guest, "2026-12-02T03:00:00Z", 10_000); // 이틀 전 지남 · 영업 중 가게
+        long gOpen = confirmed(otherStore, guest, "2026-12-10T03:00:00Z", 10_000);
+        long mClosure = confirmed(store, member, "2026-12-08T06:00:00Z", 10_000);
+        long mOwner = confirmed(otherStore, member, "2026-12-08T07:00:00Z", 10_000);
+        long mCustomer = confirmed(otherStore, member, "2026-12-08T08:00:00Z", 10_000);
+        long mNoShow = confirmed(otherStore, member, "2026-12-02T04:00:00Z", 10_000);
+        long mOpen = confirmed(otherStore, member, "2026-12-10T04:00:00Z", 10_000);
+
+        tx.execute(t -> states.cancelForClosure(store, START, END));
+        states.cancelByOwner(otherStore, gOwner, "재료 소진");
+        states.cancelByOwner(otherStore, mOwner, "재료 소진");
+        states.cancelByCustomer(guest, gCustomer);
+        states.autoCancelDue();
+
+        // 회원 손님 취소 응답(POST)도 같은 Reservation 모양
+        mvc.perform(post("/api/v1/reservations/{id}/cancel", mCustomer).with(user("closure-member")).with(TestCsrf.csrf(mvc)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.cancelReason").value("customer_canceled"))
+                .andExpect(jsonPath("$.cancelDetail").isEmpty())
+                .andExpect(jsonPath("$.refundAmount").value(10_000));
+
+        // 비회원 예약 확인(C13): 그 예약 하나
+        String reservationNo = jdbc.queryForObject("SELECT reservation_no FROM reservation WHERE id = ?", String.class, gClosure);
+        MockHttpSession session = (MockHttpSession) mvc.perform(post("/api/v1/guest/lookup").with(TestCsrf.csrf(mvc))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"reservationNo\":\"" + reservationNo + "\",\"phone\":\"01011112222\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(String.valueOf(gClosure)))
+                .andExpect(jsonPath("$.cancelReason").value("store_rejected"))
+                .andExpect(jsonPath("$.cancelDetail").value("closure"))
+                .andExpect(jsonPath("$.cancelNote").isEmpty())
+                .andExpect(jsonPath("$.refundAmount").value(10_000))
+                .andReturn().getRequest().getSession(false);
+
+        // 비회원 예약 목록
+        JsonNode guestItems = json.readTree(mvc.perform(get("/api/v1/guest/reservations").session(session))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("items");
+        Map<Long, JsonNode> guestById = byId(guestItems);
+        assertThat(guestById).containsOnlyKeys(gClosure, gOwner, gCustomer, gNoShow, gOpen);
+        assertCancel(guestById.get(gClosure), "store_rejected", "closure", null, 10_000);
+        assertCancel(guestById.get(gOwner), "store_rejected", null, "재료 소진", 10_000);
+        assertCancel(guestById.get(gCustomer), "customer_canceled", null, null, 10_000);
+        assertCancel(guestById.get(gNoShow), "auto_canceled", null, null, null);
+        assertCancel(guestById.get(gOpen), null, null, null, null);
+        assertThat(guestById.get(gOpen).get("status").asString()).isEqualTo("confirmed");
+
+        // 회원 내 예약(G-04 목록 · 상세가 같이 쓰는 응답)
+        JsonNode groups = json.readTree(mvc.perform(get("/api/v1/reservations/mine").with(user("closure-member")))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("items");
+        List<JsonNode> mine = new ArrayList<>();
+        groups.forEach(g -> g.get("reservations").forEach(mine::add));
+        Map<Long, JsonNode> mineById = byId(mine);
+        assertThat(mineById).containsOnlyKeys(mClosure, mOwner, mCustomer, mNoShow, mOpen);
+        assertCancel(mineById.get(mClosure), "store_rejected", "closure", null, 10_000);
+        assertCancel(mineById.get(mOwner), "store_rejected", null, "재료 소진", 10_000);
+        assertCancel(mineById.get(mCustomer), "customer_canceled", null, null, 10_000);
+        assertCancel(mineById.get(mNoShow), "auto_canceled", null, null, null);
+        assertCancel(mineById.get(mOpen), null, null, null, null);
+        assertThat(mineById.get(mOpen).get("status").asString()).isEqualTo("confirmed");
+    }
+
+    private static Map<Long, JsonNode> byId(Iterable<JsonNode> items) {
+        Map<Long, JsonNode> byId = new HashMap<>();
+        items.forEach(i -> byId.put(Long.parseLong(i.get("id").asString()), i));
+        return byId;
+    }
+
+    /** 계약 「예약 응답」: 취소 사유 · 휴업 여부(cancelDetail) · 사장님 사유 · 실제 환불액. null은 칸이 있고 값이 null이어야 한다 */
+    private static void assertCancel(JsonNode r, String reason, String detail, String note, Integer refund) {
+        assertThat(text(r, "cancelReason")).as("cancelReason").isEqualTo(reason);
+        assertThat(text(r, "cancelDetail")).as("cancelDetail").isEqualTo(detail);
+        assertThat(text(r, "cancelNote")).as("cancelNote").isEqualTo(note);
+        assertThat(r.has("refundAmount")).as("refundAmount 칸").isTrue();
+        assertThat(r.get("refundAmount").isNull() ? null : r.get("refundAmount").asInt()).as("refundAmount").isEqualTo(refund);
+    }
+
+    private static String text(JsonNode node, String field) {
+        assertThat(node.has(field)).as(field + " 칸").isTrue();
+        return node.get(field).isNull() ? null : node.get(field).asString();
     }
 
     @Test
