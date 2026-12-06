@@ -1,0 +1,9 @@
+{
+  "name": "alley-crm-itest",
+  "private": true,
+  "type": "module",
+  "description": "로컬 격리 DB 통합 테스트(API 연동 · 화면 흐름)",
+  "devDependencies": {
+    "playwright": "1.65.1"
+  }
+}
