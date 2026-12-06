@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { ApiError } from '@/api/client.js';
 import { RECOMMENDATION_BADGE_LABELS } from '@/api/recommendations.js';
@@ -33,8 +33,15 @@ const isAwaitingVisit = (reservation, nowMs) => reservation.status === 'confirme
 const REFRESH_EVERY_MS = 60_000;
 const REFRESH_MIN_GAP_MS = 10_000;
 
-const SHORT_DATE =new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', month: 'long', day: 'numeric', weekday: 'short' });
-const YEAR_DATE = new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', year: 'numeric', month: 'long', day: 'numeric', weekday: 'short' });
+const DATE_PARTS = new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', year: 'numeric', month: 'numeric', day: 'numeric', weekday: 'short' });
+/**
+ * 'M월 D일 (요일)', withYear면 'YYYY년 M월 D일 (요일)'(KST). Intl은 연도를 넣으면 요일 괄호를 빼서('2026년 12월 31일 목')
+ * 같은 해 · 다른 해 모양이 달라지므로 조각을 받아 직접 맞춘다.
+ */
+function formatShortDate(dateOrMs, withYear = false) {
+  const part = Object.fromEntries(DATE_PARTS.formatToParts(dateOrMs).map(({ type, value }) => [type, value]));
+  return `${withYear ? `${part.year}년 ` : ''}${part.month}월 ${part.day}일 (${part.weekday})`;
+}
 const keyToDate = (key) => new Date(`${key}T12:00:00+09:00`);
 
 /**
@@ -46,8 +53,8 @@ function groupDateLabel(reservations) {
   if (keys.length === 1) return formatDateKey(keys[0]);
   const first = keys[0];
   const last = keys[keys.length - 1];
-  const format = first.slice(0, 4) === last.slice(0, 4) ? SHORT_DATE : YEAR_DATE;
-  return `${format.format(keyToDate(first))} ~ ${format.format(keyToDate(last))}`;
+  const withYear = first.slice(0, 4) !== last.slice(0, 4);
+  return `${formatShortDate(keyToDate(first), withYear)} ~ ${formatShortDate(keyToDate(last), withYear)}`;
 }
 
 /**
@@ -224,12 +231,12 @@ function ReservationGroup({ group, nowMs, onChanged, reports, onReported, focusI
     <section className={styles.group} aria-label={`${dateLabel} 예약`}>
       <div className={styles.groupHead}>
         <h2 className={styles.groupDate}>
-          {/* 좁은 화면에서 날짜 중간이 아니라 '~' 뒤에서 줄이 바뀌게 날짜마다 묶는다 */}
+          {/* 좁은 화면에서 날짜 중간이 아니라 날짜 사이에서 줄이 바뀌게 날짜마다 묶는다. '~'는 묶음 밖에 둬야 그 앞뒤 빈칸에서 줄이 바뀐다 */}
           {dateLabel.split(' ~ ').map((part, index) => (
-            <span key={part} className={styles.dateNoWrap}>
+            <Fragment key={part}>
               {index > 0 && ' ~ '}
-              {part}
-            </span>
+              <span className={styles.dateNoWrap}>{part}</span>
+            </Fragment>
           ))}
         </h2>
         {isCourse && <span className={styles.badge}>방문 코스 {group.reservations.length}곳</span>}
@@ -298,7 +305,7 @@ function ReservationCard({ reservation, isRoot, hasNextCourse, nowMs, onChanged,
       <div className={styles.row}>
         {/* 실제 날짜와 시각(B34): 여러 날에 걸친 코스에서도 카드마다 그날이 보이게 */}
         <div className={`${styles.time} ${styles.num}`}>
-          <span className={styles.cardDate}>{SHORT_DATE.format(new Date(reservation.startAt))}</span>
+          <span className={styles.cardDate}>{formatShortDate(new Date(reservation.startAt))}</span>
           {formatSlotTime(reservation.startAt)}
         </div>
         <div className={styles.main}>
