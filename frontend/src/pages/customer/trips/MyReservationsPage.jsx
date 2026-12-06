@@ -23,6 +23,29 @@ const TABS = Object.freeze([
 const isActive = (reservation) => reservation.status === 'requested' || reservation.status === 'confirmed';
 /** 앞으로 갈 예약: 신청 · 확정이고 시작 시각이 지나지 않음 */
 const isUpcoming = (reservation, nowMs) => isActive(reservation) && Date.parse(reservation.startAt) > nowMs;
+/** 시작 시각이 지났는데 아직 확정(방문 처리 전)인 예약(B34 #562). 상태는 서버 그대로, 안내만 더한다 */
+const isAwaitingVisit = (reservation, nowMs) => reservation.status === 'confirmed' && nowMs !== null && Date.parse(reservation.startAt) <= nowMs;
+
+/** 내 예약 조용히 새로 받기(B34): 열어 둔 동안 간격 · 포커스 연달아 올 때 최소 간격 */
+const REFRESH_EVERY_MS = 60_000;
+const REFRESH_MIN_GAP_MS = 10_000;
+
+const SHORT_DATE =new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', month: 'long', day: 'numeric', weekday: 'short' });
+const YEAR_DATE = new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', year: 'numeric', month: 'long', day: 'numeric', weekday: 'short' });
+const keyToDate = (key) => new Date(`${key}T12:00:00+09:00`);
+
+/**
+ * 묶음 날짜 제목(B34 #562): 예약들의 운영 시간대(KST) 날짜가 하나면 기존 제목('12월 5일 금요일'),
+ * 여러 날이면 가장 이른 날 ~ 가장 늦은 날('12월 5일 (금) ~ 12월 6일 (토)'), 해가 다르면 연도까지 붙인다.
+ */
+function groupDateLabel(reservations) {
+  const keys = [...new Set(reservations.map((reservation) => serviceDateKey(Date.parse(reservation.startAt))))].sort();
+  if (keys.length === 1) return formatDateKey(keys[0]);
+  const first = keys[0];
+  const last = keys[keys.length - 1];
+  const format = first.slice(0, 4) === last.slice(0, 4) ? SHORT_DATE : YEAR_DATE;
+  return `${format.format(keyToDate(first))} ~ ${format.format(keyToDate(last))}`;
+}
 
 /**
  * 내 예약(G-04, 회원). 예정 · 지난으로 나누고, '다음 코스로 예약하기'로 만든 예약은 기준 가게 예약과 한 묶음(시간순 코스),
@@ -39,6 +62,7 @@ export default function MyReservationsPage() {
   const nowMs = useServerNow(isMember); // 예정 · 지난은 서버(시연) 시각 기준
   const [reloadCount, setReloadCount] = useState(0);
   const reload = () => setReloadCount((count) => count + 1);
+  const loadSeq = useRef(0); // 내 예약 요청 순번: 가장 나중에 보낸 요청의 응답만 쓴다
   const [reports, setReports] = useState([]); // MyVisitReport[] — 예약마다 신고 여부 · 처리 상태(C23)
 
   useEffect(() => {
@@ -55,13 +79,43 @@ export default function MyReservationsPage() {
   useEffect(() => {
     if (!isMember) return undefined;
     let active = true;
+    const seq = ++loadSeq.current;
     getMyReservations()
-      .then((data) => active && setMine({ data }))
-      .catch((error) => active && setMine({ error }));
+      .then((data) => active && seq === loadSeq.current && setMine({ data }))
+      .catch((error) => active && seq === loadSeq.current && setMine({ error }));
     return () => {
       active = false;
     };
   }, [isMember, reloadCount]);
+
+  // 열어 둔 동안 · 다시 볼 때 조용히 새로 받기(B34 #562): 취소 가능 여부(cancelable) · 지금 취소하면 받는 환불(refundIfCanceled)은
+  // 서버가 시각으로 정해서, 마감을 넘기면 화면 값이 낡는다. 실패하면 보던 목록을 그대로 둔다(첫 불러오기 오류만 화면에 보인다).
+  useEffect(() => {
+    if (!isMember) return undefined;
+    let active = true;
+    let lastAt = Date.now();
+    const refresh = () => {
+      if (document.visibilityState !== 'visible' || Date.now() - lastAt < REFRESH_MIN_GAP_MS) return;
+      lastAt = Date.now();
+      const seq = ++loadSeq.current; // 그사이 취소 · 변경 뒤 다시 불러오기가 시작되면 이 응답(더 낡음)은 버린다
+      getMyReservations()
+        .then((data) => active && seq === loadSeq.current && setMine((prev) => (prev?.error ? prev : { data })))
+        .catch((error) => {
+          console.warn('내 예약을 새로 받지 못했어요.', error);
+          // 첫 불러오기 응답을 이 요청이 밀어냈는데 실패했으면, 불러오는 중에 멈추지 않게 오류로 보인다
+          if (active && seq === loadSeq.current) setMine((prev) => prev ?? { error });
+        });
+    };
+    const timer = setInterval(refresh, REFRESH_EVERY_MS);
+    document.addEventListener('visibilitychange', refresh);
+    window.addEventListener('focus', refresh);
+    return () => {
+      active = false;
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', refresh);
+      window.removeEventListener('focus', refresh);
+    };
+  }, [isMember]);
 
   if (status === SESSION_STATUS.LOADING) return <main className={styles.page} />;
   if (!isMember) {
@@ -137,14 +191,22 @@ export default function MyReservationsPage() {
 
 /** 한 묶음: 날짜 머리 + (코스면 '방문 코스 N곳') + 시간순 예약 */
 function ReservationGroup({ group, nowMs, onChanged, reports, onReported, focusId }) {
-  const first = group.reservations[0];
   const isCourse = Boolean(group.courseRootId);
   const root = isCourse ? group.reservations.find((r) => r.id === group.courseRootId) : null;
   const rootCanceled = root?.status === 'canceled';
+  const dateLabel = groupDateLabel(group.reservations);
   return (
-    <section className={styles.group} aria-label={`${formatDateKey(serviceDateKey(Date.parse(first.startAt)))} 예약`}>
+    <section className={styles.group} aria-label={`${dateLabel} 예약`}>
       <div className={styles.groupHead}>
-        <h2 className={styles.groupDate}>{formatDateKey(serviceDateKey(Date.parse(first.startAt)))}</h2>
+        <h2 className={styles.groupDate}>
+          {/* 좁은 화면에서 날짜 중간이 아니라 '~' 뒤에서 줄이 바뀌게 날짜마다 묶는다 */}
+          {dateLabel.split(' ~ ').map((part, index) => (
+            <span key={part} className={styles.dateNoWrap}>
+              {index > 0 && ' ~ '}
+              {part}
+            </span>
+          ))}
+        </h2>
         {isCourse && <span className={styles.badge}>방문 코스 {group.reservations.length}곳</span>}
       </div>
       {group.reservations.map((reservation, index) => (
@@ -156,6 +218,7 @@ function ReservationGroup({ group, nowMs, onChanged, reports, onReported, focusI
               <Link
                 to={`/reservations/route?from=${encodeURIComponent(group.reservations[index - 1].storeId)}&to=${encodeURIComponent(reservation.storeId)}`}
                 className={styles.leg}
+                aria-label={`${group.reservations[index - 1].storeName}에서 ${reservation.storeName}까지 길찾기`}
               >
                 <WalkIcon /> 길찾기
               </Link>
@@ -201,13 +264,18 @@ function ReservationCard({ reservation, isRoot, hasNextCourse, nowMs, onChanged,
   const { stores } = useStores(); // 업종 표시용(가게 이름은 응답의 storeName)
   const store = stores.find((item) => item.id === reservation.storeId);
   const upcoming = isUpcoming(reservation, nowMs);
+  const awaitingVisit = isAwaitingVisit(reservation, nowMs);
   const badgeClass = [styles.status, reservation.status === 'canceled' && styles.statusCanceled, reservation.status === 'visited' && styles.statusVisited]
     .filter(Boolean)
     .join(' ');
   return (
     <article ref={cardRef} className={[styles.card, styles.ticket, styles[`rail_${reservation.status}`], focused && styles.focused].filter(Boolean).join(' ')}>
       <div className={styles.row}>
-        <div className={`${styles.time} ${styles.num}`}>{formatSlotTime(reservation.startAt)}</div>
+        {/* 실제 날짜와 시각(B34): 여러 날에 걸친 코스에서도 카드마다 그날이 보이게 */}
+        <div className={`${styles.time} ${styles.num}`}>
+          <span className={styles.cardDate}>{SHORT_DATE.format(new Date(reservation.startAt))}</span>
+          {formatSlotTime(reservation.startAt)}
+        </div>
         <div className={styles.main}>
           <div className={styles.storeName}>{reservation.storeName || store?.name}</div>
           <div className={styles.meta}>
@@ -216,10 +284,14 @@ function ReservationCard({ reservation, isRoot, hasNextCourse, nowMs, onChanged,
               {reservation.partySize}명
             </span>
             <span className={badgeClass}>{statusText(reservation, isRoot)}</span>
+            {awaitingVisit && <span className={styles.awaitBadge}>방문 처리 대기</span>}
           </div>
           {reservation.coupon && <div className={styles.cap}>쿠폰 · 예약에 적용됨</div>}
         </div>
       </div>
+      {awaitingVisit && (
+        <p className={styles.note}>예약 시각이 지났어요. 가게에서 방문 처리를 하면 ‘방문 완료’로 바뀌어요. 예약일 다음 날이 끝날 때까지 처리되지 않으면 자동으로 취소돼요.</p>
+      )}
       {/* 사장님 확정 취소 때 적은 사유(D28 cancelNote) */}
       {reservation.status === 'canceled' && reservation.cancelNote && <p className={styles.note}>가게가 남긴 취소 사유 · {reservation.cancelNote}</p>}
       {reservation.status === 'canceled' && describeCancel(reservation).refund && <p className={styles.note}>{describeCancel(reservation).refund}</p>}

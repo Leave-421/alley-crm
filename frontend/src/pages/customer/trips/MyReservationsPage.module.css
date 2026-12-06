@@ -530,3 +530,28 @@
   font-family: var(--font-display);
   font-weight: var(--weight-heavy);
 }
+
+/* B34: 카드마다 실제 날짜(여러 날 코스), 시작 시각이 지난 확정 예약의 방문 처리 대기 */
+.cardDate {
+  display: block;
+  margin-bottom: 2px;
+  font-size: 12px;
+  font-weight: var(--weight-bold);
+  line-height: 16px;
+  color: var(--color-ink-500);
+  white-space: nowrap;
+}
+
+.awaitBadge {
+  padding: 2px 8px;
+  border: 1px dashed var(--color-brand-500);
+  border-radius: 999px;
+  color: var(--color-brand-700);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-bold);
+  line-height: 18px;
+}
+
+.dateNoWrap {
+  white-space: nowrap;
+}
