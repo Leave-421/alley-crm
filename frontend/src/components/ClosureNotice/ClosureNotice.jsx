@@ -10,7 +10,7 @@ export default function ClosureNotice({ businessStatus, closure, variant = 'shee
   if (!view) return null;
   const compact = variant === 'compact';
   return (
-    <div className={`${styles.box} ${styles[`tone_${view.key}`]} ${compact ? styles.compact : ''}`} role="status">
+    <div className={`${styles.box} ${styles[`tone_${view.key}`] ?? ''} ${compact ? styles.compact : ''}`} role="status">
       <div className={styles.label}>{view.label}</div>
       {view.period && <div className={styles.period}>{view.period}</div>}
       {!compact && <div className={styles.detail}>{view.detail}</div>}

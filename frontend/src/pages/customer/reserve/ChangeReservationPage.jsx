@@ -6,6 +6,8 @@ import { changeGuestReservation, getGuestReservations } from '@/api/guest.js';
 import { changeReservation, getAvailableSlots, getMyReservations } from '@/api/reservations.js';
 import { SESSION_STATUS, useSession } from '@/auth/session.js';
 import { useStores } from '@/map/useStores.js';
+import { dayClosedText } from '@/components/ClosureNotice/closureNotice.js';
+import { useDayAcceptance } from '@/components/ClosureNotice/useDayAcceptance.js';
 import { formatDateKey, formatSlotTime, serviceDateKey, upcomingDays } from './reserveTime.js';
 import styles from './ReservePage.module.css';
 import SmoothHeight from '@/components/Motion/SmoothHeight.jsx';
@@ -106,6 +108,10 @@ function ChangeForm({ reservation, mode }) {
     return days.some((day) => day.key === original) ? original : days[0].key;
   });
   const [slotStartAt, setSlotStartAt] = useState(null); // null = 시각은 그대로
+  // 휴업 · 운영 중단 날짜는 변경도 받지 않는다(D30). 휴업 일정이 있는 가게는 쉬는 날을 꺼 둔다(원래 날짜는 그대로 기본 선택)
+  const { stores } = useStores();
+  const store = stores.find((item) => item.id === reservation.storeId) ?? null;
+  const { isOff } = useDayAcceptance(store, days.map((day) => day.key));
   const [party, setParty] = useState(reservation.partySize);
   const [availability, setAvailability] = useState(null);
   const [reloadCount, setReloadCount] = useState(0);
@@ -213,10 +219,12 @@ function ChangeForm({ reservation, mode }) {
                 <button
                   key={day.key}
                   type="button"
-                  className={day.key === dateKey ? `${styles.date} ${styles.dateOn}` : styles.date}
+                  className={[styles.date, day.key === dateKey && styles.dateOn, isOff(day.key) && styles.dateOff].filter(Boolean).join(' ')}
                   aria-pressed={day.key === dateKey}
-                  aria-label={`${index === 0 ? '오늘 ' : ''}${day.day}일 ${day.weekday}요일`}
+                  aria-disabled={isOff(day.key)}
+                  aria-label={`${index === 0 ? '오늘 ' : ''}${day.day}일 ${day.weekday}요일${isOff(day.key) ? ' 예약 불가' : ''}`}
                   onClick={() => {
+                    if (isOff(day.key)) return;
                     setDateKey(day.key);
                     setSlotStartAt(null);
                   }}
@@ -235,7 +243,8 @@ function ChangeForm({ reservation, mode }) {
             <SmoothHeight>
             {!current && <p className={styles.notice}>예약 가능한 시간을 불러오는 중이에요…</p>}
             {current?.error && <p className={styles.notice}>예약 가능한 시간을 불러오지 못했어요.</p>}
-            {slotsData?.slots.length === 0 && <p className={styles.notice}>이 날은 쉬는 날이에요.</p>}
+            {slotsData && slotsData.acceptingReservations === false && <p className={styles.notice}>{dayClosedText(store)}</p>}
+            {slotsData?.acceptingReservations !== false && slotsData?.slots.length === 0 && <p className={styles.notice}>이 날은 쉬는 날이에요.</p>}
             {slotsData?.slots.length > 0 && (
               <div key={current.key} className={`${styles.slots} ui-swap`} inert={staleSlots} aria-busy={staleSlots} style={{ opacity: staleSlots ? 0.45 : 1, transition: 'opacity 160ms' }}>
                 {slotsData.slots.map((slot) => {
