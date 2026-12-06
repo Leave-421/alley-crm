@@ -26,15 +26,19 @@ async function recordWithRetry(body, isActive) {
  * 리롤(FR-CRS-06): 다음 묶음 조회 → 표시 → 새 displayId로 노출 기록 → 넘긴 묶음의 노출로 reroll 기록(3.11).
  * 거절: 그 카드를 이 묶음에서만 숨기고 채우지 않는다, 그 카드의 노출로 reject 기록. 사유는 묻지 않는다.
  *
- * proposalReservationId: 추천 알림으로 연 기준 예약(#425). 있으면 탐색 추천 대신 그 예약의 정식 코스 제안(3.1)을 조회 · 표시 기록하고
- * 카드마다 courseProposalId(proposalId)를 붙인다 — 같은 조합은 서버가 1건으로 센다(FR-CRS-02 #3). 리롤은 서버 page만,
- * 거절은 화면에서 숨기기만 한다(피드백은 탐색 노출 ID만 받음, 3.11). 제안을 못 열면(지난 · 취소된 예약 등) 탐색 추천으로 연다.
+ * proposalReservationId: 정식 코스 제안의 기준 예약 — 추천 알림으로 연 예약(#425) 또는 지도에서 고른 가게의 내 예약(A36).
+ * 있으면 탐색 추천 대신 그 예약의 정식 코스 제안(3.1)을 조회 · 표시 기록하고 카드마다 courseProposalId(proposalId)를 붙인다
+ * — 같은 조합은 서버가 1건으로 센다(FR-CRS-02 #3). 같은 카드에 탐색 노출은 보내지 않는다. 리롤은 서버 page만,
+ * 거절은 화면에서 숨기기만 한다(피드백은 탐색 노출 ID만 받음, 3.11).
+ * 서버가 그 기준 예약을 받지 않으면(404 · 409) 탐색 추천으로 열고(formal: false), 그 밖의 실패는 오류로 둔다(retry로 다시).
+ * proposalStatus(정식만): 'recording' 표시 기록 중 · 'ready' 제안 ID 받음 · 'error' 기록 실패 — 화면은 'ready'에서만 다음 코스를 연다.
  */
 function loadCards(storeId, proposalReservationId, page = 0) {
   if (!proposalReservationId) return getRecommendations(storeId, page).then((data) => ({ data, formal: false }));
   return getCourseProposals(proposalReservationId, page)
     .then((data) => ({ data, formal: true }))
     .catch((error) => {
+      if (!(error instanceof ApiError) || (error.code !== 'not_found' && error.code !== 'conflict')) throw error;
       console.warn('정식 코스 제안을 열지 못해 지도 추천으로 보여줘요.', error);
       return getRecommendations(storeId, page).then((data) => ({ data, formal: false }));
     });
@@ -57,7 +61,7 @@ export function useStoreRecommendations(storeId, proposalReservationId = null) {
   }, [storeId, proposalReservationId]);
 
   const current = loaded?.storeId === storeId && loaded.proposalReservationId === proposalReservationId ? loaded : null;
-  const [proposals, setProposals] = useState(null); // 정식 제안: { displayId, ids: { [storeId]: courseProposalId } }
+  const [proposals, setProposals] = useState(null); // 정식 제안: { displayId, ids: { [storeId]: courseProposalId } } | { displayId, error: true }
   const [recorded, setRecorded] = useState(null); // { displayId, exposureIds: { [storeId]: exposureId } }
 
   useEffect(() => {
@@ -72,7 +76,21 @@ export function useStoreRecommendations(storeId, proposalReservationId = null) {
       // 정식 제안 표시 기록(3.1, 조합당 1건). 방문자 기록 줄에 서지 않는다(3.13)
       recordCourseProposals(current.proposalReservationId, storeIds)
         .then((result) => active && setProposals({ displayId, ids: Object.fromEntries(result.items.map((item) => [item.storeId, item.courseProposalId])) }))
-        .catch((error) => console.warn('정식 코스 제안 기록 실패', error));
+        .catch((error) => {
+          if (!active) return;
+          // 409: 그사이 후보가 바뀜 — 같은 기준 · 같은 page를 다시 읽어 새 displayId로 그린 뒤 실제로 새로 그린 카드만 기록한다(한 번만)
+          if (error instanceof ApiError && error.code === 'conflict' && (current.conflictRetries ?? 0) < MAX_CONFLICT_REDRAWS) {
+            getCourseProposals(current.proposalReservationId, page)
+              .then((data) => active && setLoaded({ ...current, data, displayId: crypto.randomUUID(), conflictRetries: (current.conflictRetries ?? 0) + 1 }))
+              .catch((reloadError) => {
+                console.warn('정식 코스 제안을 다시 불러오지 못했어요.', reloadError);
+                if (active) setProposals({ displayId, error: true });
+              });
+            return;
+          }
+          console.warn('정식 코스 제안 기록 실패', error);
+          setProposals({ displayId, error: true });
+        });
       return () => {
         active = false;
       };
@@ -107,7 +125,19 @@ export function useStoreRecommendations(storeId, proposalReservationId = null) {
   // 추천을 못 불러왔으면(current.error) displayId가 없다 — 없는 값끼리 같다고 보면 안 된다(#339와 같은 실수)
   const exposureIds = current?.displayId && recorded?.displayId === current.displayId ? recorded.exposureIds : {};
   const rejectedIds = current?.displayId && rejected.displayId === current.displayId ? rejected.storeIds : [];
-  const proposalIds = current?.displayId && proposals?.displayId === current.displayId ? proposals.ids : {};
+  const proposalsNow = current?.displayId && proposals?.displayId === current.displayId ? proposals : null;
+  const proposalIds = proposalsNow?.ids ?? {};
+  let proposalStatus = null;
+  if (current?.formal) proposalStatus = !current.data?.items?.length ? 'ready' : proposalsNow ? (proposalsNow.error ? 'error' : 'ready') : 'recording';
+
+  // 다시 시도: 지금 page를 처음부터 다시 읽어 새 displayId로 그린다(오류 · 정식 기록 실패 · 정식을 못 연 경우)
+  function retry() {
+    if (!storeId) return;
+    const page = current?.data?.page ?? 0;
+    loadCards(storeId, proposalReservationId, page)
+      .then(({ data, formal }) => setLoaded({ storeId, proposalReservationId, data, formal, displayId: crypto.randomUUID() }))
+      .catch((error) => setLoaded({ storeId, proposalReservationId, error }));
+  }
 
   function reroll() {
     const data = current?.data;
@@ -136,5 +166,5 @@ export function useStoreRecommendations(storeId, proposalReservationId = null) {
   const items = current.data?.items
     .filter((card) => !rejectedIds.includes(card.store.id))
     .map((card) => ({ ...card, proposalId: proposalIds[card.store.id] ?? null }));
-  return { ...current, items, allRejected: rejectedIds.length > 0 && items?.length === 0, canReroll: (current.data?.pageCount ?? 0) > 1, rerolling, reroll, reject };
+  return { ...current, items, allRejected: rejectedIds.length > 0 && items?.length === 0, canReroll: (current.data?.pageCount ?? 0) > 1, rerolling, reroll, reject, retry, proposalStatus };
 }

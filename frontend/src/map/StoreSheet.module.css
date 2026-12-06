@@ -325,6 +325,17 @@
   font-weight: 800;
 }
 
+.lockRetry {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-brand-500);
+  font: inherit;
+  font-weight: 800;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
 .cap {
   margin-top: 4px;
   color: var(--color-ink-500);
