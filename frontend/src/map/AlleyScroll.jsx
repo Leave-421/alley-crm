@@ -42,7 +42,7 @@ function useFrameScale(ref) {
  * 데이터 층(useAlleyBoard) · 그리는 층(AlleyCorridor · alleyCamera · alleyIllustrations)은 사장님 O-07 ·
  * 상인회 A-03 화면도 같이 쓴다(FR-MAP-02).
  */
-export default function AlleyScroll({ alley, stores, initialSelectedId = null, proposalReservationId = null, backTo }) {
+export default function AlleyScroll({ alley, stores, initialSelectedId = null, proposalReservationId = null, cameFrom: initialCameFrom = null, backTo }) {
   const { storesInAlley, selectedStore, scrollDepth, setScrollDepth, selectStore, clearSelection } = useAlleyBoard({
     alley,
     stores,
@@ -57,11 +57,14 @@ export default function AlleyScroll({ alley, stores, initialSelectedId = null, p
   const [panelOpen, setPanelOpen] = useState(true); // 넓은 화면의 가게 정보 패널(접기 · 펼치기)
   const [categories, setCategories] = useState([]); // 고른 업종, 빈 목록 = 전체
   const [filterOpen, setFilterOpen] = useState(false);
+  // 추천 카드로 이동하기 전에 보던 가게 { storeId, alley }(A37) — 한 단계만 기억한다
+  const [cameFrom, setCameFrom] = useState(initialCameFrom);
   const alleyLabel = ALLEY_LABELS[alley] ?? alley;
   // 연 가게의 지도 추천 — 시트(카드)와 Spotlight(밝힐 가게)가 같은 묶음을 쓴다(숨긴 카드는 빠짐)
   // 추천 알림으로 연 기준 가게만 그 예약의 정식 코스 제안, 다른 가게를 열면 탐색 추천(#425)
   const formalReservationId = selectedStore && selectedStore.id === initialSelectedId ? proposalReservationId : null;
   const recommendation = useStoreRecommendations(selectedStore?.id ?? null, formalReservationId);
+  const previousStore = cameFrom ? (stores.find((store) => store.id === cameFrom.storeId) ?? null) : null;
   // Spotlight(FR-MAP-05): 기준 가게 + 추천 최대 3곳만 밝게. 선택을 풀면 null(모두 원래대로). 업종 필터가 생겨도 이것이 우선
   const spotlightIds = selectedStore ? [selectedStore.id, ...(recommendation?.items ?? []).map((card) => card.store.id)] : null;
 
@@ -109,8 +112,20 @@ export default function AlleyScroll({ alley, stores, initialSelectedId = null, p
   );
 
   // 손님이 가게를 눌러 확대할 때마다 클릭 기록(3.3). 주소의 focus로 처음 열 때는 누른 게 아니라 보내지 않는다
-  function openStore(storeId) {
+  // fromStoreId: 시트 추천 카드로 옮겨 갈 때 지금 가게(돌아올 곳). 골목에서 직접 누르면 없어서 돌아가기를 지운다
+  function openStore(storeId, fromStoreId = null) {
     recordStoreClick(storeId).catch((error) => console.warn('가게 클릭 기록 실패', error));
+    setCameFrom(fromStoreId ? { storeId: fromStoreId, alley } : null);
+    showStore(storeId);
+  }
+
+  // 이전 가게로 돌아가기(A37): 손님이 새로 고른 게 아니라 클릭 기록을 남기지 않는다
+  function backToPrevious() {
+    setCameFrom(null);
+    showStore(cameFrom.storeId);
+  }
+
+  function showStore(storeId) {
     selectStore(storeId);
     setFilterOpen(false); // 필터 시트와 가게 시트는 함께 열지 않는다(FR-MAP-06)
     setDuration('0.56s');
@@ -120,6 +135,7 @@ export default function AlleyScroll({ alley, stores, initialSelectedId = null, p
 
   function closeStore() {
     clearSelection();
+    setCameFrom(null);
     setDuration('0.48s');
     setSheetMode('peek');
   }
@@ -161,6 +177,30 @@ export default function AlleyScroll({ alley, stores, initialSelectedId = null, p
               <span>골목 둘러보기</span>
             </button>
           )}
+
+          {selectedStore && previousStore && previousStore.id !== selectedStore.id && (() => {
+            const className = `${chip.chip} ${styles.backToAlley} ${styles.backToPrevious} ${widePanel && panelSide === 'left' && panelOpen ? styles.besidePanel : ''}`;
+            const content = (
+              <>
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M9 14 4 9l5-5" />
+                  <path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
+                </svg>
+                <span className={styles.backToPreviousName}>{previousStore.name}</span>
+                <span>다시 보기</span>
+              </>
+            );
+            // 다른 골목 가게였으면 그 골목으로 옮겨 가서 연다
+            return cameFrom.alley === alley ? (
+              <button type="button" className={className} onClick={backToPrevious}>
+                {content}
+              </button>
+            ) : (
+              <Link to={`/alleys/${cameFrom.alley}?focus=${encodeURIComponent(previousStore.id)}`} className={className}>
+                {content}
+              </Link>
+            );
+          })()}
 
           <div className={styles.headerWrap}>
             <header className={styles.header}>

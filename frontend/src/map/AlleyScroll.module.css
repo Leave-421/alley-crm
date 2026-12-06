@@ -91,6 +91,22 @@
   box-shadow: inset 0 0 0 1px rgba(47, 18, 64, 0.14), 0 4px 12px rgba(20, 10, 31, 0.18);
 }
 
+/* 이전 가게 다시 보기(A37): '골목 둘러보기' 바로 아래. 긴 이름은 말줄임 */
+.backToPrevious {
+  top: 152px;
+  max-width: calc(100% - 32px);
+  text-decoration: none;
+}
+
+.backToPreviousName {
+  min-width: 0;
+  max-width: 160px;
+  overflow: hidden;
+  font-weight: 800;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* 왼쪽 가게 정보 패널(12px + 392px + 간격 16px) 옆으로 */
 .besidePanel {
   left: 420px;
