@@ -2,6 +2,7 @@ import { http, HttpResponse } from 'msw/http';
 import { errorResponse, rejectAnonymous, rejectInvalidCsrf } from '../responses.js';
 import { getMockAccount } from '../session.js';
 import { MOCK_STORES } from '@/map/storeCatalog.js';
+import { mockAcceptsOn } from './store.js';
 
 // CONTRACTS_API.md 「2. 예약 · 잔액 · 수수료 · 정산 · 서버 시계 (담당 D)」의 목.
 // 계약이 main에 머지된 엔드포인트만 더한다. 계약이 없는 API의 목은 지어내지 않는다.
@@ -86,6 +87,9 @@ export function seedMyReservations(accountId) {
     { id: `m-${accountId}-30`, storeId: '7', startAt: kstAt(-5, '12:00'), status: 'visited', depositAmount: 0, visitAmount: 32000, couponDiscount: 0, amountAfterDiscount: 32000, visitedAt: kstAt(-5, '12:05') },
     { id: `m-${accountId}-31`, storeId: '13', startAt: kstAt(-9, '19:00'), status: 'canceled', cancelReason: 'customer_canceled', depositAmount: 10000, refundAmount: 10000 },
     { id: `m-${accountId}-32`, storeId: '2', startAt: kstAt(-12, '15:00'), status: 'canceled', cancelReason: 'auto_canceled', depositAmount: 10000 },
+    // 가게 휴업으로 취소(D30 #540): 예약금 전액 환불 · 예약금이 없으면 환불 0원(cancelDetail closure)
+    { id: `m-${accountId}-33`, storeId: '13', startAt: kstAt(2, '18:00'), status: 'canceled', cancelReason: 'store_rejected', cancelDetail: 'closure', depositAmount: 10000, refundAmount: 10000 },
+    { id: `m-${accountId}-34`, storeId: '12', startAt: kstAt(4, '12:30'), status: 'canceled', cancelReason: 'store_rejected', cancelDetail: 'closure', depositAmount: 0, refundAmount: 0 },
   ];
   for (const row of rows) {
     customerReservations.set(row.id, { ...base, reservationNo: mockReservationNo(), requestedAt: kstAt(-14, '10:00'), ...row, accountId });
@@ -511,12 +515,13 @@ export const reservationHandlers = [
     // after(다음 코스의 기준 예약 시각): 같은 날은 그보다 늦은 슬롯만 돌려준다. 다른 날은 영향 없음(D12)
     const after = new URL(request.url).searchParams.get('after');
     const afterMs = after ? Date.parse(after) : NaN;
-    const slots = mockSlots(store, date, Date.now() + offsetMs).filter(
-      (slot) => Number.isNaN(afterMs) || serviceDay(afterMs) !== date || Date.parse(slot.startAt) > afterMs,
-    );
+    const accepting = mockAcceptsOn(store.id, date); // 휴업 · 운영 중단이면 그 날짜 접수 불가, 시간은 모두 고를 수 없다
+    const slots = mockSlots(store, date, Date.now() + offsetMs)
+      .filter((slot) => Number.isNaN(afterMs) || serviceDay(afterMs) !== date || Date.parse(slot.startAt) > afterMs)
+      .map((slot) => (accepting ? slot : { ...slot, available: false }));
     return HttpResponse.json({
       date,
-      acceptingReservations: true,
+      acceptingReservations: accepting,
       maxPartySize: MOCK_MAX_PARTY_SIZE,
       depositPerPerson: MOCK_DEPOSIT_PER_PERSON,
       slots,

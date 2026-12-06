@@ -5,6 +5,9 @@ import { ApiError } from '@/api/client.js';
 import { AGE_GROUP_LABELS, GENDER_LABELS, GUEST_LIMITS, createReservation, getAvailableSlots, getMyReservations } from '@/api/reservations.js';
 import { SESSION_STATUS, useSession } from '@/auth/session.js';
 import { useStores } from '@/map/useStores.js';
+import ClosureNotice from '@/components/ClosureNotice/ClosureNotice.jsx';
+import { dayClosedText } from '@/components/ClosureNotice/closureNotice.js';
+import { useDayAcceptance } from '@/components/ClosureNotice/useDayAcceptance.js';
 import { couponBenefitText, getUsableCoupons } from '@/api/coupons.js';
 import { getMyWallet } from '@/api/settlement.js';
 import ReserveDone from './ReserveDone.jsx';
@@ -104,7 +107,9 @@ export function ReserveFlow({ store, alley, course = null, initialStartAt = null
   const [days] = useState(() => upcomingDays(DATE_CHOICES));
   const initialDay = initialStartAt ? serviceDateKey(Date.parse(initialStartAt)) : null;
   const preset = initialDay && days.some((day) => day.key === initialDay);
-  const [dateKey, setDateKey] = useState(preset ? initialDay : days[0].key);
+  const [chosenDate, setChosenDate] = useState(preset ? initialDay : null); // 직접 고르기 전에는 가장 가까운 예약 가능한 날짜
+  const { isOff, firstOpenKey } = useDayAcceptance(store, days.map((day) => day.key));
+  const dateKey = chosenDate ?? firstOpenKey ?? days[0].key;
   const [slotStartAt, setSlotStartAt] = useState(preset ? initialStartAt : null);
   const [party, setParty] = useState(2);
   const [guest, setGuest] = useState(EMPTY_GUEST);
@@ -198,7 +203,7 @@ export function ReserveFlow({ store, alley, course = null, initialStartAt = null
   else if (!consent) blockedReason = '가게 간 정보 공유 동의가 필요해요';
 
   function pickDate(key) {
-    setDateKey(key);
+    setChosenDate(key);
     setSlotStartAt(null);
   }
 
@@ -233,6 +238,7 @@ export function ReserveFlow({ store, alley, course = null, initialStartAt = null
     <main className={styles.page}>
       <span className={styles.badge}>{course ? '다음 코스로 예약하는 가게' : '먼저 예약하는 가게'}</span>
       <h1 className={styles.title}>{store.name}</h1>
+      <ClosureNotice businessStatus={store.businessStatus} closure={store.closure} />
       {course && (
         <section className={`${styles.card} ${styles.rootCard}`} aria-label="기준 가게 예약">
           <span className={styles.label}>기준 가게 예약</span>
@@ -257,10 +263,11 @@ export function ReserveFlow({ store, alley, course = null, initialStartAt = null
                 <button
                   key={day.key}
                   type="button"
-                  className={day.key === dateKey ? `${styles.date} ${styles.dateOn}` : styles.date}
+                  className={[styles.date, day.key === dateKey && styles.dateOn, isOff(day.key) && styles.dateOff].filter(Boolean).join(' ')}
                   aria-pressed={day.key === dateKey}
-                  aria-label={`${index === 0 ? '오늘 ' : ''}${day.day}일 ${day.weekday}요일`}
-                  onClick={() => pickDate(day.key)}
+                  aria-disabled={isOff(day.key)}
+                  aria-label={`${index === 0 ? '오늘 ' : ''}${day.day}일 ${day.weekday}요일${isOff(day.key) ? ' 예약 불가' : ''}`}
+                  onClick={() => !isOff(day.key) && pickDate(day.key)}
                 >
                   <span className={styles.dateWeekday}>{index === 0 ? '오늘' : day.weekday}</span>
                   <span className={styles.dateDay}>{day.day}</span>
@@ -283,7 +290,7 @@ export function ReserveFlow({ store, alley, course = null, initialStartAt = null
                 </button>
               </p>
             )}
-            {slotsData && !slotsData.acceptingReservations && <p className={styles.notice}>지금은 이 가게가 예약을 받지 않아요.</p>}
+            {slotsData && !slotsData.acceptingReservations && <p className={styles.notice}>{dayClosedText(store)}</p>}
             {slotsData?.acceptingReservations && slotsData.slots.length === 0 && <p className={styles.notice}>이 날은 쉬는 날이에요.</p>}
             {slotsData?.slots.length > 0 && (
               <div key={current.key} className={`${styles.slots} ui-swap`} inert={staleSlots} aria-busy={staleSlots} style={{ opacity: staleSlots ? 0.45 : 1, transition: 'opacity 160ms' }}>

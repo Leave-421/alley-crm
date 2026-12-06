@@ -29,6 +29,7 @@ import {
   worldTransform,
   zoneCountFor,
 } from './alleyCamera.js';
+import { storeStatusTag } from '@/components/ClosureNotice/closureNotice.js';
 import BuildingFace from './BuildingFace.jsx';
 import chip from './chip.module.css';
 import styles from './AlleyCorridor.module.css';
@@ -396,7 +397,10 @@ export default function AlleyCorridor({
                     </span>
                     <span className={styles.dockText}>
                       <span className={styles.dockName}>{store.name}</span>
-                      <span className={styles.dockCat}>{CATEGORY_LABELS[store.category] ?? store.category}</span>
+                      <span className={styles.dockCat}>
+                        {CATEGORY_LABELS[store.category] ?? store.category}
+                        {storeStatusTag(store) && ` · ${storeStatusTag(store)}`}
+                      </span>
                     </span>
                   </button>
                 ))}

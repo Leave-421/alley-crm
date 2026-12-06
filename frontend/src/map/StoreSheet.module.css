@@ -84,6 +84,26 @@
   transition: background var(--duration-fast, 120ms) ease-out;
 }
 
+.statusChip {
+  padding: 0 10px;
+  border-radius: 999px;
+  background: #f8e4e1;
+  color: #8a2f2a;
+  font-size: 12px;
+  line-height: 22px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+/* 휴업 · 운영 중단 안내 칸: 안내가 없으면 비어 있어 자리를 차지하지 않는다 */
+.closureBox {
+  margin-bottom: 16px;
+}
+
+.closureBox:empty {
+  display: none;
+}
+
 .couponChip:hover {
   background: #e0d0ee;
 }

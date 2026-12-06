@@ -27,6 +27,7 @@ const store = (id, name, category, alley, extra = {}) => ({
   closedDays: [],
   businessStatus: 'open',
   reservationEnabled: true,
+  closure: null,
   joinStatus: 'approved',
   ...extra,
 });
@@ -41,6 +42,18 @@ let stores = [
   store('17', '책방 오후', 'bookstore', 'back_street', { joinStatus: 'requested', openTime: '12:00', closeTime: '21:00' }),
   store('18', '반짝 소품', 'gift_shop', 'front_gate', { joinStatus: 'rejected' }),
 ];
+
+// 손님 화면 시연용 영업 상태 사례(C26 #490 가게 응답 모양): 휴업 예정 · 유한 휴업 중 · 종료 예정일 지남(재개 지연) · 운영 중단.
+// 날짜는 목을 연 날 기준이라 새로고침하면 그날 기준으로 다시 계산한다.
+const KST_OFFSET_MS = 9 * 60 * 60 * 1000;
+const kstDay = (days) => new Date(Date.now() + KST_OFFSET_MS + days * 86_400_000).toISOString().slice(0, 10);
+const DEMO_STATUS = {
+  11: { businessStatus: 'paused', closure: { phase: 'overdue', startDate: kstDay(-4), expectedEndDate: kstDay(-1), notice: '사장님이 영업을 다시 시작하면 예약할 수 있어요.\n재료 수급 문제로 쉬고 있어요.' } },
+  12: { businessStatus: 'open', closure: { phase: 'scheduled', startDate: kstDay(3), expectedEndDate: kstDay(5), notice: '내부 공사로 쉬어요' } },
+  13: { businessStatus: 'paused', closure: { phase: 'active', startDate: kstDay(-1), expectedEndDate: kstDay(2), notice: null } },
+  14: { businessStatus: 'closed', closure: null },
+};
+stores = stores.map((item) => (item.id in DEMO_STATUS ? { ...item, ...DEMO_STATUS[item.id] } : item));
 
 // 탈퇴 신청 가게(C7): 참여 가게로 그대로 운영된다. 상인회 A-09 목록에 나온다
 // withdrawRequestedAt: 신청 시각(#380). 가게 15는 칸이 생기기 전(#373) 신청이라 null인 예
@@ -67,8 +80,22 @@ function feesOf(id) {
 
 const isParticipating = (item) => item.joinStatus === 'approved' || item.joinStatus === 'withdraw_requested';
 
+/** 그 날짜(KST)에 새 예약을 받는지 — 서버의 날짜 접수 판단(StoreDayRule)을 목에서 흉내 낸다. 예약 가능 기간은 보지 않는다 */
+export function mockAcceptsOn(id, date) {
+  const item = stores.find((candidate) => candidate.id === id);
+  if (!item) return true;
+  if (item.businessStatus === 'closed' || item.reservationEnabled === false) return false;
+  const { closure } = item;
+  if (!closure) return true;
+  if (closure.phase === 'overdue') return false;
+  if (date < closure.startDate) return true;
+  return closure.expectedEndDate != null && date > closure.expectedEndDate; // 무기한이면 시작일 뒤 모든 날 막힘
+}
+
+/** reservable: 오늘 포함 7일 안에 접수 가능한 날이 하루라도 있으면 true(빈 슬롯은 보장하지 않는다) */
 function toStore(item) {
-  return { ...item, reservable: item.businessStatus === 'open' && item.reservationEnabled };
+  const reservable = Array.from({ length: 7 }, (_, index) => kstDay(index)).some((day) => mockAcceptsOn(item.id, day));
+  return { ...item, closure: item.closure ?? null, reservable };
 }
 
 function toStoreJoin(item) {

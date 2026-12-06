@@ -5,7 +5,7 @@ import { logout } from '@/api/auth.js';
 import { ApiError } from '@/api/client.js';
 import { cancelGuestReservation, getGuestReservations, guestLookup } from '@/api/guest.js';
 import { getNotifications } from '@/api/notifications.js';
-import { CANCEL_REASON_LABELS, RESERVATION_STATUS_LABELS } from '@/api/reservations.js';
+import { RESERVATION_STATUS_LABELS, describeCancel } from '@/api/reservations.js';
 import { ANONYMOUS_SESSION, useSession } from '@/auth/session.js';
 import { useServerNow } from '@/auth/useServerNow.js';
 import { CATEGORY_LABELS } from '@/map/storeCatalog.js';
@@ -186,7 +186,8 @@ function GuestReservations({ items, unread, onLeave, onChanged }) {
 function statusText(reservation) {
   if (isChangePending(reservation)) return '변경 승인 대기';
   if (reservation.status !== 'canceled') return RESERVATION_STATUS_LABELS[reservation.status] ?? reservation.status;
-  const reason = CANCEL_REASON_LABELS[reservation.cancelReason];
+  const { closure, reason } = describeCancel(reservation);
+  if (closure) return reason; // '가게 휴업으로 취소'
   return `취소${reason ? ` · ${reason}` : ''}`;
 }
 
@@ -217,6 +218,7 @@ function GuestReservationCard({ reservation, upcoming = false, onChanged }) {
       </div>
       {/* 사장님 확정 취소 때 적은 사유(D28 cancelNote) */}
       {reservation.status === 'canceled' && reservation.cancelNote && <p className={styles.note}>가게가 남긴 취소 사유 · {reservation.cancelNote}</p>}
+      {reservation.status === 'canceled' && describeCancel(reservation).refund && <p className={styles.note}>{describeCancel(reservation).refund}</p>}
       {isChangePending(reservation) && (
         <p className={styles.note}>
           변경 요청 중 · 원래 {formatSlotTime(reservation.startAt)} {reservation.partySize}명 → 바꾼{' '}

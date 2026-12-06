@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import { getAvailableSlots } from '@/api/reservations.js';
+import { dayClosedText } from '@/components/ClosureNotice/closureNotice.js';
+import { useDayAcceptance } from '@/components/ClosureNotice/useDayAcceptance.js';
 import { formatSlotTime, serviceDateKey, upcomingDays } from '@/pages/customer/reserve/reserveTime.js';
 import styles from './SheetSlotPicker.module.css';
 import SmoothHeight from '@/components/Motion/SmoothHeight.jsx';
@@ -20,8 +22,11 @@ function dayLabel(dateKey, isToday) {
  */
 export default function SheetSlotPicker({ store, priorPlan, onClearPlan, picked, onPick }) {
   const [days] = useState(() => upcomingDays(DATE_CHOICES));
-  const [dateKey, setDateKey] = useState(days[0].key);
+  const [pickedDate, setPickedDate] = useState(null); // 손님이 직접 고른 날짜
   const [loaded, setLoaded] = useState(null); // { key, data } | { key, error }
+  const { isOff, firstOpenKey } = useDayAcceptance(store, days.map((day) => day.key));
+  // 직접 고르기 전에는 가장 가까운 예약 가능한 날짜
+  const dateKey = pickedDate ?? firstOpenKey ?? days[0].key;
 
   const planDay = priorPlan ? serviceDateKey(Date.parse(priorPlan.startAt)) : null;
   const after = planDay === dateKey ? priorPlan.startAt : null;
@@ -47,7 +52,7 @@ export default function SheetSlotPicker({ store, priorPlan, onClearPlan, picked,
   let hint = '시간을 불러오는 중이에요…';
   if (staleSlots) hint = '시간을 불러오는 중이에요…';
   else if (current?.error) hint = '예약 가능한 시간을 불러오지 못했어요.';
-  else if (current?.data && current.data.acceptingReservations === false) hint = '지금은 예약을 받지 않는 가게예요.';
+  else if (current?.data && current.data.acceptingReservations === false) hint = dayClosedText(store);
   else if (current?.data) hint = openCount ? `${label} · 줄 그은 시간은 고를 수 없어요` : `${label}에는 고를 수 있는 시간이 없어요. 다른 날짜를 골라보세요.`;
 
   return (
@@ -71,15 +76,19 @@ export default function SheetSlotPicker({ store, priorPlan, onClearPlan, picked,
       <div className={styles.dates} role="radiogroup" aria-label="날짜 선택">
         {days.map((day, index) => {
           const on = day.key === dateKey;
+          const off = isOff(day.key);
           return (
             <button
               key={day.key}
               type="button"
               role="radio"
               aria-checked={on}
-              className={on ? `${styles.date} ${styles.dateOn}` : styles.date}
+              aria-disabled={off}
+              aria-label={off ? `${day.day}일 ${day.weekday}요일 예약 불가` : undefined}
+              className={[styles.date, on && styles.dateOn, off && styles.dateOff].filter(Boolean).join(' ')}
               onClick={() => {
-                setDateKey(day.key);
+                if (off) return;
+                setPickedDate(day.key);
                 onPick(null);
               }}
             >
