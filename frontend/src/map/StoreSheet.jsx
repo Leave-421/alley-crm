@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import buttonStyles from '@/components/Button/Button.module.css';
 import { recordStoreClick } from '@/api/browsing.js';
+import { pushTrail, storeLink } from './backTrail.js';
 import { couponBenefitText, getCouponOffer } from '@/api/coupons.js';
 import { RECOMMENDATION_BADGE_LABELS } from '@/api/recommendations.js';
 import ClosureNotice from '@/components/ClosureNotice/ClosureNotice.jsx';
@@ -87,8 +88,8 @@ function couponLink(card, alley, baseStoreId) {
 }
 
 /** 추천 가게로 가는 버튼 · 링크. 같은 골목이면 그 자리에서 열고, 다른 골목이면 그 골목으로 가서 연다 */
-// fromStoreId: 지금 연 가게 — 이동한 뒤 '이전 가게 다시 보기'(A37)로 돌아올 곳
-function RecommendationTarget({ card, alley, fromStoreId, onOpenStore, className, children }) {
+// fromStoreId: 지금 연 가게 — 이동한 뒤 '이전 가게 다시 보기'(A37)로 돌아올 곳. backTrail: 그 앞에 지나온 가게들(#570)
+function RecommendationTarget({ card, alley, fromStoreId, backTrail, onOpenStore, className, children }) {
   if (card.store.alley === alley) {
     return (
       <button type="button" className={className} onClick={() => onOpenStore(card.store.id, fromStoreId)}>
@@ -99,7 +100,7 @@ function RecommendationTarget({ card, alley, fromStoreId, onOpenStore, className
   // 다른 골목 가게도 지도에서 누른 것이라 클릭 기록(3.3). 같은 골목은 onOpenStore(AlleyScroll)가 기록한다
   return (
     <Link
-      to={`/alleys/${card.store.alley}?focus=${encodeURIComponent(card.store.id)}&from=${encodeURIComponent(fromStoreId)}&fromAlley=${encodeURIComponent(alley)}`}
+      to={storeLink(card.store.alley, card.store.id, pushTrail(backTrail, { storeId: fromStoreId, alley }))}
       className={className}
       onClick={() => recordStoreClick(card.store.id).catch((error) => console.warn('가게 클릭 기록 실패', error))}
     >
@@ -124,6 +125,7 @@ export default function StoreSheet({
   onModeChange,
   onClose,
   onOpenStore,
+  backTrail = [], // 지나온 가게들(A37, #570) — 다른 골목 추천으로 옮겨 갈 때 주소에 담는다
   recommendation,
   upcoming = [], // 내 앞으로 갈 예약(가까운 것부터) — '예약 시간'의 앞 일정
   courseBase = null, // 이 가게의 다음 코스 기준 예약(A36)
@@ -280,7 +282,7 @@ export default function StoreSheet({
             <div className={styles.nextChips}>
               {/* 통합 순위 숫자 없이 유형 순서(방문 데이터 기반 → 지역 인기)대로. 다른 골목 가게는 골목 이름을 함께 보인다 */}
               {orderedCards.map((card) => (
-                <RecommendationTarget key={card.store.id} card={card} alley={alley} fromStoreId={store.id} onOpenStore={onOpenStore} className={styles.nextChip}>
+                <RecommendationTarget key={card.store.id} card={card} alley={alley} fromStoreId={store.id} backTrail={backTrail} onOpenStore={onOpenStore} className={styles.nextChip}>
                   <span className={styles.nextChipName}>{card.store.name}</span>
                   <span className={styles.nextChipSub}>
                     {CATEGORY_LABELS[card.store.category] ?? card.store.category}
@@ -409,7 +411,7 @@ export default function StoreSheet({
               <button type="button" className={styles.recHide} onClick={() => recommendation.reject(card.store.id)} aria-label={`${card.store.name} 추천 숨기기`}>
                 숨기기
               </button>
-              <RecommendationTarget card={card} alley={alley} fromStoreId={store.id} onOpenStore={onOpenStore} className={styles.recCard}>
+              <RecommendationTarget card={card} alley={alley} fromStoreId={store.id} backTrail={backTrail} onOpenStore={onOpenStore} className={styles.recCard}>
                 <span className={styles.recText}>
                   <span className={styles.recName}>{card.store.name}</span>
                   <span className={styles.recWhere}>

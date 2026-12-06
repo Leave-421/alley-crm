@@ -1,5 +1,6 @@
 import { Link, useParams, useSearchParams } from 'react-router';
 import AlleyScroll from '@/map/AlleyScroll.jsx';
+import { parseTrail } from '@/map/backTrail.js';
 import { ALLEYS } from '@/map/storeCatalog.js';
 import { useStores } from '@/map/useStores.js';
 import NotFoundPage from '@/pages/public/NotFoundPage.jsx';
@@ -30,19 +31,17 @@ export default function AlleyScreen() {
   const focus = searchParams.get('focus');
   // 추천 알림(G-11)으로 열면 `&reservation=기준예약ID`가 붙는다 — 그 가게 시트가 정식 코스 제안을 연다(#425)
   const reservation = focus ? searchParams.get('reservation') : null;
-  // 추천 카드로 다른 골목 가게에 갈 때(A5)는 `&from=가게ID&fromAlley=골목`이 붙는다 — '이전 가게 다시 보기'(A37)로 돌아올 곳
-  const from = focus ? searchParams.get('from') : null;
-  const fromAlley = searchParams.get('fromAlley');
-  const cameFrom = from && ALLEYS.includes(fromAlley) ? { storeId: from, alley: fromAlley } : null;
+  // 추천 카드로 다른 골목 가게에 갈 때(A5)는 `&trail=골목:가게ID,…`(지나온 가게들)가 붙는다 — '이전 가게 다시 보기'(A37)로 차례로 돌아갈 곳
+  const trail = focus ? searchParams.get('trail') : null;
   // 추천 카드로 다른 골목 가게에 갈 때(A5)도 같은 라우트라, 골목 · 가게가 바뀌면 처음 상태로 다시 연다
   return (
     <AlleyScroll
-      key={`${alley}:${focus ?? ''}:${reservation ?? ''}`}
+      key={`${alley}:${focus ?? ''}:${reservation ?? ''}:${trail ?? ''}`}
       alley={alley}
       stores={stores}
       initialSelectedId={focus}
       proposalReservationId={reservation}
-      cameFrom={cameFrom}
+      backTrail={parseTrail(trail)}
       backTo="/alleys"
     />
   );
