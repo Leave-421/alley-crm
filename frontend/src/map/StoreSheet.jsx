@@ -4,13 +4,8 @@ import buttonStyles from '@/components/Button/Button.module.css';
 import { recordStoreClick } from '@/api/browsing.js';
 import { couponBenefitText, getCouponOffer } from '@/api/coupons.js';
 import { RECOMMENDATION_BADGE_LABELS } from '@/api/recommendations.js';
-import { ApiError } from '@/api/client.js';
-import { getGuestReservations } from '@/api/guest.js';
-import { getMyReservations } from '@/api/reservations.js';
 import ClosureNotice from '@/components/ClosureNotice/ClosureNotice.jsx';
 import { reserveBlockedReason, storeStatusTag } from '@/components/ClosureNotice/closureNotice.js';
-import { SESSION_STATUS, useSession } from '@/auth/session.js';
-import { loadServerNowMs } from '@/auth/useServerNow.js';
 import { groupRecommendationCards, nextCourseLink } from '@/pages/customer/reserve/recommendationCards.js';
 import { formatSlotTime } from '@/pages/customer/reserve/reserveTime.js';
 import { ALLEY_LABELS, CATEGORY_LABELS, formatClosedDays, formatHours } from './storeCatalog.js';
@@ -85,50 +80,6 @@ function useCouponOffer(storeId) {
   return loaded?.storeId === storeId ? loaded.offer : null;
 }
 
-/**
- * 회원의 앞으로 갈 예약(신청 · 확정, 시작 전) — 가까운 것부터. '다음 코스로 예약하기'의 기준 가게 예약과
- * 시트 '예약 시간'의 앞 일정을 여기서 찾는다(FR-RSV-11). 비회원 · 로그인 안 함은 알 수 없어 빈 목록.
- */
-function useMyUpcomingReservations() {
-  const { status, role } = useSession();
-  const isMember = status === SESSION_STATUS.AUTHENTICATED && role === 'customer';
-  // 계정 세션이 없으면 비회원 제한 세션(C13)일 수 있다 — 그 전화번호의 비회원 예약도 기준 예약이 된다(#425)
-  const mayBeGuest = status === SESSION_STATUS.ANONYMOUS;
-  const [loaded, setLoaded] = useState(null); // { items } — 불러오지 못하면 빈 목록으로 둔다(시트는 그대로 쓸 수 있게)
-
-  useEffect(() => {
-    if (!isMember && !mayBeGuest) return undefined;
-    let active = true;
-    const reservations = isMember
-      ? getMyReservations().then((data) => data.items.flatMap((group) => group.reservations))
-      : getGuestReservations()
-          .then((data) => data.items)
-          .catch((error) => {
-            // 제한 세션이 없으면 401 · 403 — 비회원 조회를 하지 않은 손님이라 기준 예약이 없다
-            if (error instanceof ApiError && (error.status === 401 || error.status === 403)) return [];
-            throw error;
-          });
-    // 앞으로 갈 예약은 서버(시연) 시각 기준 — G-04와 같은 판단
-    Promise.all([reservations, loadServerNowMs()])
-      .then(([all, nowMs]) => {
-        const items = all
-          .filter((r) => (r.status === 'requested' || r.status === 'confirmed') && Date.parse(r.startAt) > nowMs)
-          .sort((a, b) => Date.parse(a.startAt) - Date.parse(b.startAt));
-        if (active) setLoaded({ isMember, items });
-      })
-      .catch((error) => {
-        console.warn('내 예약을 불러오지 못해 다음 코스를 잠가 둬요.', error);
-        if (active) setLoaded({ isMember, items: [] });
-      });
-    return () => {
-      active = false;
-    };
-  }, [isMember, mayBeGuest]);
-
-  // 세션 종류가 바뀌면 앞 세션의 예약을 쓰지 않는다
-  return (isMember || mayBeGuest) && loaded?.isMember === isMember ? loaded.items : [];
-}
-
 /** '예약 혜택' 카드 밑의 쿠폰 상세 진입(FR-CPN-02). 가게를 누를 때마다 팝업을 띄우지 않고, 손님이 이 줄을 눌렀을 때만 연다 */
 function couponLink(card, alley, baseStoreId) {
   const query = new URLSearchParams({ store: card.store.id, base: baseStoreId });
@@ -174,6 +125,8 @@ export default function StoreSheet({
   onClose,
   onOpenStore,
   recommendation,
+  upcoming = [], // 내 앞으로 갈 예약(가까운 것부터) — '예약 시간'의 앞 일정
+  courseBase = null, // 이 가게의 다음 코스 기준 예약(A36)
   layout = 'sheet',
   panelSide = 'right',
   panelOpen = true,
@@ -193,15 +146,10 @@ export default function StoreSheet({
   const statusTag = storeStatusTag(store); // 휴업 예정 · 휴업 중 · 운영 중단 · 예약 잠시 멈춤
   const blockedReason = reserveBlockedReason(store); // 서버 reservable=false일 때만(날짜를 직접 비교하지 않는다)
 
-  // 기준 가게 예약: 지금 연 가게의 내 예약(가장 가까운 것). 있으면 추천 카드의 '다음 코스로 예약하기'가 열린다(FR-RSV-11)
-  const upcoming = useMyUpcomingReservations();
-  // 정식 코스 제안(추천 알림으로 연 기준 예약)이면 그 예약을 기준으로, 아니면 이 가게의 가장 가까운 예약
-  const formalReservationId = recommendation?.formal ? recommendation.proposalReservationId : null;
-  const baseReservation = store
-    ? ((formalReservationId && upcoming.find((r) => r.id === formalReservationId)) || upcoming.find((r) => r.storeId === store.id))
-    : null;
-  // 정식 제안 ID는 그 제안의 기준 예약으로 갈 때만 싣는다. 탐색 추천 카드는 proposalId 없이 간다(#425, 계약 R-18 그대로)
-  const proposalIdFor = (card) => (baseReservation?.id === formalReservationId ? card.proposalId : null);
+  // 기준 예약(courseBase): 골목 화면(AlleyScroll)이 고른 이 가게의 내 예약(A36) — 있으면 추천 카드의 '다음 코스로 예약하기'가 열린다(FR-RSV-11)
+  const baseReservation = store ? courseBase : null;
+  // 정식 제안 묶음이 그 기준 예약의 것일 때만 다음 코스를 연다. 다른 기준의 제안 ID나 탐색 카드로는 소개 없이 조용히 보내지 않는다
+  const formalForBase = Boolean(recommendation?.formal && baseReservation && recommendation.proposalReservationId === baseReservation.id);
   // 앞 일정: 다른 가게의 가장 가까운 내 예약. '앞 일정 지우기'를 누르면 이 골목 화면에 있는 동안 앞 일정 없이 고른다(목업)
   const [planCleared, setPlanCleared] = useState(false);
   const priorPlan = store && !planCleared ? (upcoming.find((r) => r.storeId !== store.id) ?? null) : null;
@@ -437,6 +385,15 @@ export default function StoreSheet({
                 {store.name} 예약을 신청하면 '다음 코스로 예약하기'가 열려요. 지금은 추천 가게를 새 기준 가게로 골라 따로 예약할 수 있어요.
               </div>
             )}
+            {/* 정식 제안을 못 열었거나(서버가 이 기준 예약을 받지 않음) 표시 기록에 실패하면 소개 없이 보내지 않고 다시 시도하게 한다 */}
+            {recItems.length > 0 && baseReservation && (!formalForBase || recommendation.proposalStatus === 'error') && (
+              <div id="next-course-lock" className={styles.lockNote} role="alert">
+                {formalForBase ? '다음 코스 소개를 준비하지 못했어요.' : '이 예약으로는 다음 코스 소개를 이을 수 없어요.'}{' '}
+                <button type="button" className={styles.lockRetry} onClick={recommendation.retry}>
+                  다시 시도
+                </button>
+              </div>
+            )}
             {groups.map((group) => (
               // 묶음(displayId)이 바뀌면 다시 그려 페이드업한다. 숨기기는 같은 묶음이라 움직이지 않는다
               <section key={`${recommendation?.displayId ?? ''}:${group.badge}`} className={styles.recBatch} aria-label={`${group.title} ${group.items.length}곳`}>
@@ -467,10 +424,15 @@ export default function StoreSheet({
                 </span>
               </RecommendationTarget>
               <div className={styles.recNext}>
-                {baseReservation ? (
-                  <Link {...nextCourseLink(baseReservation, { ...card, proposalId: proposalIdFor(card) })} className={styles.recNextButton}>
+                {/* 정식 제안 ID를 받은 카드만 연다. 기록 중에는 잠그고(빠른 연타 · 이전 응답이 섞이지 않게), 실패하면 위 '다시 시도' */}
+                {baseReservation && formalForBase && card.proposalId ? (
+                  <Link {...nextCourseLink(baseReservation, card)} className={styles.recNextButton}>
                     다음 코스로 예약하기
                   </Link>
+                ) : baseReservation && formalForBase && recommendation.proposalStatus === 'recording' ? (
+                  <button type="button" className={styles.recNextButton} disabled aria-busy="true">
+                    다음 코스 준비 중…
+                  </button>
                 ) : (
                   <button type="button" className={styles.recNextButton} disabled aria-describedby="next-course-lock">
                     다음 코스로 예약하기 · 잠김

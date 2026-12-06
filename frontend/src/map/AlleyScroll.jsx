@@ -4,6 +4,7 @@ import { recordStoreClick } from '@/api/browsing.js';
 import AlleyCorridor from './AlleyCorridor.jsx';
 import { CategoryChips, CategoryFilterSheet } from './CategoryFilter.jsx';
 import { useStoreRecommendations } from './useStoreRecommendations.js';
+import { findMyReservation, pickCourseBase, useMyCourseReservations } from './useMyCourseReservations.js';
 import StoreSheet from './StoreSheet.jsx';
 import { useAlleyBoard } from './useAlleyBoard.js';
 import { ALLEY_LABELS } from './storeCatalog.js';
@@ -62,8 +63,13 @@ export default function AlleyScroll({ alley, stores, initialSelectedId = null, p
   const alleyLabel = ALLEY_LABELS[alley] ?? alley;
   // 연 가게의 지도 추천 — 시트(카드)와 Spotlight(밝힐 가게)가 같은 묶음을 쓴다(숨긴 카드는 빠짐)
   // 추천 알림으로 연 기준 가게만 그 예약의 정식 코스 제안, 다른 가게를 열면 탐색 추천(#425)
-  const formalReservationId = selectedStore && selectedStore.id === initialSelectedId ? proposalReservationId : null;
-  const recommendation = useStoreRecommendations(selectedStore?.id ?? null, formalReservationId);
+  // 정식 코스 제안의 기준 예약(A36): 추천 알림으로 연 예약, 아니면 고른 가게의 내 예약(미래 신청 · 확정 우선, 없으면 오늘 방문 완료).
+  // 내 예약을 다 읽기 전에는 추천을 열지 않는다 — 탐색으로 먼저 그렸다가 정식으로 다시 그리면 같은 카드가 두 번 기록된다
+  const mine = useMyCourseReservations();
+  const notificationBaseId = selectedStore && selectedStore.id === initialSelectedId ? proposalReservationId : null;
+  const courseBase = selectedStore ? ((notificationBaseId && findMyReservation(mine, notificationBaseId)) || pickCourseBase(selectedStore.id, mine)) : null;
+  const formalReservationId = notificationBaseId ?? courseBase?.id ?? null;
+  const recommendation = useStoreRecommendations(selectedStore && mine.loaded ? selectedStore.id : null, formalReservationId);
   const previousStore = cameFrom ? (stores.find((store) => store.id === cameFrom.storeId) ?? null) : null;
   // Spotlight(FR-MAP-05): 기준 가게 + 추천 최대 3곳만 밝게. 선택을 풀면 null(모두 원래대로). 업종 필터가 생겨도 이것이 우선
   const spotlightIds = selectedStore ? [selectedStore.id, ...(recommendation?.items ?? []).map((card) => card.store.id)] : null;
@@ -243,6 +249,8 @@ export default function AlleyScroll({ alley, stores, initialSelectedId = null, p
             onClose={closeStore}
             onOpenStore={openStore}
             recommendation={recommendation}
+            upcoming={mine.upcoming}
+            courseBase={courseBase}
             layout={widePanel ? 'panel' : 'sheet'}
             panelSide={panelSide}
             panelOpen={panelOpen}
