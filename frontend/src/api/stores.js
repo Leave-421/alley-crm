@@ -121,3 +121,13 @@ export function getMyStoreJoin() {
 export function reapplyStoreJoin({ name, category, alley, openTime, closeTime, closedDays }) {
   return api.post('/api/v1/store-joins/mine/reapply', { name, category, alley, openTime, closeTime, closedDays });
 }
+
+/**
+ * 가게 대표 메뉴 · 상품 · 서비스(C27 #508 확정 계약, 회원 · 비회원 누구나). 서버 순서 그대로.
+ * price null = 가격 생략 · 0 = 0원, imageUrl null = 사진 없음(프론트 기준 경로라 src에 그대로). 메뉴 미등록은 200 + items [].
+ * 비공개 · 최종 탈퇴 · 없는 가게는 404 not_found.
+ * @returns {Promise<{ items: { name: string, price: number | null, imageUrl: string | null }[] }>}
+ */
+export function getStoreMenuItems(storeId) {
+  return api.get(`/api/v1/stores/${encodeURIComponent(storeId)}/menu-items`);
+}

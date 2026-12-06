@@ -15,6 +15,8 @@ import { ALLEY_LABELS, CATEGORY_LABELS, formatClosedDays, formatHours } from './
 import { buildingMetrics } from './alleyIllustrations.js';
 import BuildingFace from './BuildingFace.jsx';
 import SheetSlotPicker from './SheetSlotPicker.jsx';
+import StoreMenuSection from './StoreMenuSection.jsx';
+import { useStoreMenuItems } from './useStoreMenuItems.js';
 import styles from './StoreSheet.module.css';
 
 const ctaDate = new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', weekday: 'short' });
@@ -178,6 +180,7 @@ export default function StoreSheet({
   const panel = layout === 'panel';
   // recommendation: 골목 화면(AlleyScroll)이 불러 시트와 Spotlight에 나눠 준다(useStoreRecommendations)
   const couponOffer = useCouponOffer(store?.id ?? null);
+  const menuItems = useStoreMenuItems(store?.id ?? null); // 대표 메뉴(A35): 실패하면 빈 목록이라 메뉴 영역만 숨는다
   const recItems = recommendation?.items ?? []; // 숨긴 카드를 뺀 것
   // 기록 부족 가게: 첫 묶음부터 지역 인기뿐일 때. 리롤로 넘긴 묶음은 지역 인기만 나와도 기록 부족이 아니다
   const thin = recommendation?.data?.page === 0 && recItems.length > 0 && recItems.every((card) => card.badge === 'local_popular');
@@ -369,6 +372,8 @@ export default function StoreSheet({
                 <dd>{store.address ?? '-'} (가상)</dd>
               </div>
             </dl>
+
+            <StoreMenuSection items={menuItems} />
 
             <SheetSlotPicker
               key={store.id}

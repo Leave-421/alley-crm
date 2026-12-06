@@ -1,6 +1,7 @@
 import { commonHandlers } from './common.js';
 import { accountHandlers } from './account.js';
 import { storeHandlers } from './store.js';
+import { storeMenuHandlers } from './storeMenu.js'; // C27 가게 대표 메뉴 공개 조회(#508)
 import { storeJoinHandlers } from './storeJoin.js'; // 1의 권역 조회 · 사장님 쪽 가게 가입(C5)
 import { sharePolicyHandlers } from './sharePolicy.js'; // 1의 정보 공유 설정(C11)
 import { visitReportHandlers } from './visitReport.js'; // 1의 방문 신고(C23) 상인회 쪽
@@ -31,6 +32,7 @@ export const handlers = [
   ...commonHandlers,
   ...accountHandlers,
   ...storeHandlers,
+  ...storeMenuHandlers,
   ...storeJoinHandlers,
   ...sharePolicyHandlers,
   ...visitReportHandlers,
