@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ApiError } from '@/api/client.js';
 import { getCourseProposals, getRecommendations, recordCourseProposals, recordRecommendationExposures, sendRecommendationFeedback } from '@/api/recommendations.js';
 import { groupRecommendationCards } from '@/pages/customer/reserve/recommendationCards.js';
@@ -31,6 +31,8 @@ async function recordWithRetry(body, isActive) {
  * — 같은 조합은 서버가 1건으로 센다(FR-CRS-02 #3). 같은 카드에 탐색 노출은 보내지 않는다. 리롤은 서버 page만,
  * 거절은 화면에서 숨기기만 한다(피드백은 탐색 노출 ID만 받음, 3.11).
  * 서버가 그 기준 예약을 받지 않으면(404 · 409) 탐색 추천으로 열고(formal: false), 그 밖의 실패는 오류로 둔다(retry로 다시).
+ * shown: 카드가 지금 화면에 보이는지(넓은 화면 패널을 접으면 false). 안 보이는 동안은 표시 기록(탐색 노출 · 정식 제안)을 보내지 않고,
+ * 다시 보이면 같은 displayId로 기록한다 — 서버는 같은 표시로 한 번만 센다(#582).
  * proposalStatus(정식만): 'recording' 표시 기록 중 · 'ready' 제안 ID 받음 · 'error' 기록 실패 — 화면은 'ready'에서만 다음 코스를 연다.
  */
 function loadCards(storeId, proposalReservationId, page = 0) {
@@ -44,7 +46,7 @@ function loadCards(storeId, proposalReservationId, page = 0) {
     });
 }
 
-export function useStoreRecommendations(storeId, proposalReservationId = null) {
+export function useStoreRecommendations(storeId, proposalReservationId = null, shown = true) {
   const [loaded, setLoaded] = useState(null); // { storeId, data, displayId, rerolledFrom? } | { storeId, error }
   const [rerolling, setRerolling] = useState(false);
   const [rejected, setRejected] = useState({ displayId: null, storeIds: [] });
@@ -63,10 +65,11 @@ export function useStoreRecommendations(storeId, proposalReservationId = null) {
   const current = loaded?.storeId === storeId && loaded.proposalReservationId === proposalReservationId ? loaded : null;
   const [proposals, setProposals] = useState(null); // 정식 제안: { displayId, ids: { [storeId]: courseProposalId } } | { displayId, error: true }
   const [recorded, setRecorded] = useState(null); // { displayId, exposureIds: { [storeId]: exposureId } }
+  const recordedDisplayId = useRef(null); // 표시 기록이 끝난 묶음 — 패널을 접었다 펼쳐도 다시 보내지 않는다
 
   useEffect(() => {
     const items = current?.data?.items;
-    if (!items?.length) return undefined;
+    if (!items?.length || !shown || recordedDisplayId.current === current.displayId) return undefined;
     let active = true;
     const { displayId } = current;
     // storeIds는 화면에 그린 순서(유형별 그룹 순, 3.1 '화면 순서대로')
@@ -75,7 +78,11 @@ export function useStoreRecommendations(storeId, proposalReservationId = null) {
     if (current.formal) {
       // 정식 제안 표시 기록(3.1, 조합당 1건). 방문자 기록 줄에 서지 않는다(3.13)
       recordCourseProposals(current.proposalReservationId, storeIds)
-        .then((result) => active && setProposals({ displayId, ids: Object.fromEntries(result.items.map((item) => [item.storeId, item.courseProposalId])) }))
+        .then((result) => {
+          if (!active) return;
+          recordedDisplayId.current = displayId;
+          setProposals({ displayId, ids: Object.fromEntries(result.items.map((item) => [item.storeId, item.courseProposalId])) });
+        })
         .catch((error) => {
           if (!active) return;
           // 409: 그사이 후보가 바뀜 — 같은 기준 · 같은 page를 다시 읽어 새 displayId로 그린 뒤 실제로 새로 그린 카드만 기록한다(한 번만)
@@ -98,6 +105,7 @@ export function useStoreRecommendations(storeId, proposalReservationId = null) {
     recordWithRetry({ displayId, baseStoreId: current.storeId, page, storeIds }, () => active)
       .then((result) => {
         if (!active) return;
+        recordedDisplayId.current = displayId;
         setRecorded({ displayId, exposureIds: Object.fromEntries(result.items.map((item) => [item.storeId, item.exposureId])) });
         // 리롤로 그린 묶음이면 새 노출을 기록한 뒤 넘긴 묶음의 리롤을 남긴다(같은 노출 · 종류는 서버가 한 번으로 친다)
         if (current.rerolledFrom?.length) {
@@ -119,7 +127,7 @@ export function useStoreRecommendations(storeId, proposalReservationId = null) {
     return () => {
       active = false;
     };
-  }, [current]);
+  }, [current, shown]);
 
   // 리롤 · 거절 기록은 그 카드를 그렸을 때 받은 노출 ID로만 한다(3.11)
   // 추천을 못 불러왔으면(current.error) displayId가 없다 — 없는 값끼리 같다고 보면 안 된다(#339와 같은 실수)
