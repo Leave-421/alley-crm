@@ -17,6 +17,8 @@ export default defineConfig(({ mode }) => ({
   ].filter(Boolean),
   resolve: {
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
+    // 목 모드의 의존성 사전 번들이 react-router 묶음 안에 React를 한 벌 더 넣어 화면이 비던 것을 막는다(#567)
+    dedupe: ['react', 'react-dom'],
   },
   server: {
     port: 5173,
