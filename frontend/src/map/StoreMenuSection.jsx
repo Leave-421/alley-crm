@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import styles from './StoreMenuSection.module.css';
+import { menuLabel } from './menuLabel.js';
 
 /** 안내 가격: null · undefined는 등록 안 한 것이라 생략하고, 0은 등록된 가격(무료)이다 */
 function priceText(price) {
@@ -17,14 +18,15 @@ function MenuPhoto({ url }) {
 /**
  * 가게 시트의 대표 메뉴 · 상품 · 서비스(A35, FR-STO-02 #10~#11). 조회만 한다.
  * items = [{ name, price, imageUrl }](GET /stores/{storeId}/menu-items, 서버 순서 그대로). 비어 있으면 영역 전체를 숨긴다.
+ * 제목은 업종에 맞춘다(category → menuLabel: 메뉴 · 상품 · 체험).
  * 가게 정면 사진(StorePhoto)과 달리 작은 사진을 메뉴 글자 옆에 둬서 구분한다. 사진이 없는 메뉴는 글자만 보인다.
  */
-export default function StoreMenuSection({ items }) {
+export default function StoreMenuSection({ items, category }) {
   if (!items?.length) return null;
   return (
     <section className={styles.section} aria-labelledby="sheet-menu-title">
       <div id="sheet-menu-title" className={styles.title}>
-        대표 메뉴
+        {menuLabel(category).label}
       </div>
       <ul className={styles.list}>
         {items.map((item, index) => {
