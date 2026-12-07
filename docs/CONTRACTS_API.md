@@ -949,21 +949,22 @@ D2 ~ D18 · D28. 예약 신청(바로 확정) · 상태 · 사장님 확정 취�
 
 #### `GET /api/v1/demo/clock` — 지금 서버 시각
 
-- 역할: 로그인한 누구나(시연 도구)
+- 역할: 로그인한 계정 · 비회원 제한 세션(읽기 전용, 시연 도구)
 - 응답 `200`: `ClockResponse`
+- 실패: 미인증 `401 unauthorized`
 
 #### `POST /api/v1/demo/clock` — 시각 앞당기기 · 맞추기
 
-- 역할: 로그인한 누구나(시연 도구)
+- 역할: 로그인한 계정(시연 도구). 비회원 제한 세션은 `403 forbidden_role`.
 - 요청: `{ "advanceMinutes": 1440 }`(음수면 되돌림) 또는 `{ "at": "2026-12-01T00:00:00Z" }` — 둘 중 하나만
 - 응답 `200`: `ClockResponse`
-- 실패: `invalid`(둘 다 있거나 둘 다 없음) · `unauthorized` · `csrf_invalid`
+- 실패: `invalid`(둘 다 있거나 둘 다 없음) · `unauthorized` · `csrf_invalid` · `forbidden_role`
 
 #### `DELETE /api/v1/demo/clock` — 실제 시각으로 되돌리기
 
-- 역할: 로그인한 누구나(시연 도구)
+- 역할: 로그인한 계정(시연 도구). 비회원 제한 세션은 `403 forbidden_role`.
 - 응답 `200`: `ClockResponse`(`offsetSeconds: 0`)
-- 실패: `unauthorized` · `csrf_invalid`
+- 실패: `unauthorized` · `csrf_invalid` · `forbidden_role`
 
 ### 예약 응답 `Reservation` (D2)
 

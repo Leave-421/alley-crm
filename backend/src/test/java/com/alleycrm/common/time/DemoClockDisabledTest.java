@@ -1,5 +1,6 @@
 package com.alleycrm.common.time;
 
+import static com.alleycrm.common.time.DemoClockControllerTest.guest;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -25,5 +26,10 @@ class DemoClockDisabledTest {
     @WithMockUser
     void 시연_도구가_꺼져_있으면_404() throws Exception {
         mvc.perform(get("/api/v1/demo/clock")).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void 시연_도구가_꺼져_있으면_비회원_조회도_404() throws Exception {
+        mvc.perform(get("/api/v1/demo/clock").with(guest())).andExpect(status().isNotFound());
     }
 }
