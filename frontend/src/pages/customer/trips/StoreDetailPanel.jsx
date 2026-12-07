@@ -6,6 +6,7 @@ import { reserveBlockedReason, storeStatusTag } from '@/components/ClosureNotice
 import { buildFacadeImageMap } from '@/map/alleyIllustrations.js';
 import { ALLEY_LABELS, CATEGORY_LABELS, formatClosedDays, formatHours } from '@/map/storeCatalog.js';
 import StoreMenuSection from '@/map/StoreMenuSection.jsx';
+import { menuLabel } from '@/map/menuLabel.js';
 import StoreThumb from '@/map/StoreThumb.jsx';
 import { loadRegionId } from '@/map/useStores.js';
 import styles from './StoreDetailPanel.module.css';
@@ -132,16 +133,16 @@ export default function StoreDetailPanel({ target, onClose }) {
         {/* 대표 메뉴 · 사진(C27): 가게 정보와 따로 받아서, 실패해도 나머지는 그대로 보인다 */}
         {loadedStore && !loadedStore.error && store && (
           <div className={styles.menu}>
-            {!loadedMenu && <p className={styles.cap}>대표 메뉴를 불러오는 중이에요…</p>}
+            {!loadedMenu && <p className={styles.cap}>{menuLabel(store.category).object} 불러오는 중이에요…</p>}
             {loadedMenu?.error && (
               <p className={styles.cap}>
-                대표 메뉴를 불러오지 못했어요.{' '}
+                {menuLabel(store.category).object} 불러오지 못했어요.{' '}
                 <button type="button" className={styles.retryInline} onClick={retry}>
                   다시 시도
                 </button>
               </p>
             )}
-            {loadedMenu?.items && (loadedMenu.items.length > 0 ? <StoreMenuSection items={loadedMenu.items} /> : <p className={styles.cap}>등록된 대표 메뉴가 없어요.</p>)}
+            {loadedMenu?.items && (loadedMenu.items.length > 0 ? <StoreMenuSection items={loadedMenu.items} category={store.category} /> : <p className={styles.cap}>등록된 {menuLabel(store.category).subject} 없어요.</p>)}
           </div>
         )}
 

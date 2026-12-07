@@ -337,7 +337,7 @@ export default function StoreSheet({
               </div>
             </dl>
 
-            <StoreMenuSection items={menuItems} />
+            <StoreMenuSection items={menuItems} category={store.category} />
 
             <SheetSlotPicker
               key={store.id}
