@@ -25,6 +25,9 @@ const NOTIFICATIONS = {
     { id: 'n-c9', type: 'next_store_recommended', payload: { reservationId: 'm-1-20', baseStoreId: '11' }, readAt: minutesAgo(60 * 22), createdAt: minutesAgo(60 * 24) },
     { id: 'n-c5', type: 'change_approved', payload: { reservationId: 'r-190' }, readAt: minutesAgo(60 * 30), createdAt: minutesAgo(60 * 50) },
     { id: 'n-c6', type: 'change_rejected', payload: { reservationId: 'r-188' }, readAt: minutesAgo(60 * 60), createdAt: minutesAgo(60 * 70) },
+    // #587: 휴업 취소(cancelDetail 'closure') · 사장님 취소(cancelDetail null) — 가게 측 취소 payload(CONTRACTS_API 알림 표)
+    { id: 'n-c14', type: 'reservation_canceled', payload: { reservationId: 'r-182', cancelNote: null, nextCourseReservationIds: [], cancelDetail: 'closure', storeId: '7', storeName: '느린 오후' }, readAt: null, createdAt: minutesAgo(60 * 3) },
+    { id: 'n-c15', type: 'reservation_canceled', payload: { reservationId: 'r-181', cancelNote: '재료 소진', nextCourseReservationIds: [], cancelDetail: null, storeId: '7', storeName: '느린 오후' }, readAt: minutesAgo(60 * 70), createdAt: minutesAgo(60 * 80) },
     { id: 'n-c7', type: 'reservation_canceled', payload: { reservationId: 'r-180' }, readAt: minutesAgo(60 * 90), createdAt: minutesAgo(60 * 96) },
     { id: 'n-c8', type: 'coupon_status', payload: { couponId: 'cp-09', status: 'used' }, readAt: minutesAgo(60 * 100), createdAt: minutesAgo(60 * 120) },
   ],
@@ -39,6 +42,7 @@ const NOTIFICATIONS = {
   guest: [
     { id: 'n-g0', type: 'reminder', payload: { reservationId: 'g-1' }, readAt: null, createdAt: minutesAgo(5) }, // 리마인드 → 비회원 지연 입력(#573)
     { id: 'n-g1', type: 'reservation_confirmed', payload: { reservationId: 'g-1' }, readAt: null, createdAt: minutesAgo(40) },
+    { id: 'n-g3', type: 'reservation_canceled', payload: { reservationId: 'g-2', cancelNote: null, nextCourseReservationIds: [], cancelDetail: 'closure', storeId: '12', storeName: '숯불 한 상' }, readAt: null, createdAt: minutesAgo(60 * 2) }, // #587 휴업 취소(비회원)
     { id: 'n-g2', type: 'next_store_recommended', payload: { reservationId: 'g-2', baseStoreId: '12' }, readAt: minutesAgo(60 * 20), createdAt: minutesAgo(60 * 22) },
   ],
 };
