@@ -1,0 +1,25 @@
+# 통합 테스트 전용 DB. 개발용 alley-crm-mysql(.env의 MYSQL_PORT)과 다른 컨테이너 · 포트 · DB 이름을 쓴다.
+# 데이터는 tmpfs(메모리)에만 있어 컨테이너를 내리면 사라진다. 계정 값은 이 컨테이너 전용 테스트 값이다.
+# 띄우기: docker compose -f tools/itest/compose.itest.yaml up -d --wait
+name: "alley-crm-itest"
+services:
+  mysql:
+    image: mysql:8.4.13
+    container_name: "alley-crm-itest-mysql"
+    labels:
+      alley-crm.itest: "true"
+    environment:
+      MYSQL_DATABASE: alley_itest
+      MYSQL_USER: itest
+      MYSQL_PASSWORD: itestpw
+      MYSQL_ROOT_PASSWORD: itestroot
+      TZ: UTC
+    ports:
+      - "127.0.0.1:3317:3306"
+    tmpfs:
+      - /var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u root -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
