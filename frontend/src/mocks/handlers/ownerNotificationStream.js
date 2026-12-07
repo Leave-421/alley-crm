@@ -7,8 +7,12 @@ import { addMockIncomingReservation } from './reservation.js';
 // `reservation_booked` 알림을 보낸다(탭마다 한 번). 실제 서버는 손님 예약이 확정되면 보낸다.
 // 사장님이 아니면 보내지 않는다(실제 서버는 401 · 403 JSON으로 거절한다).
 
+// 하트비트(C15, F6 #589): 실제 서버처럼 열린 연결마다 25초마다 `event: ping`, `data: {}`(id 없음)를 보낸다.
+
 const FIRST_EVENT_DELAY_MS = 4000;
+const HEARTBEAT_MS = 25_000;
 let sentOnce = false;
+let heartbeat = null;
 let nextNotificationId = 9000;
 
 const todayKey = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
@@ -19,6 +23,10 @@ export const ownerNotificationStreamHandlers = [
       client.close();
       return;
     }
+    // 워커 목에서는 브라우저가 연결을 닫아도 알려 주지 않을 때가 있어, 닫힌 연결에 계속 보내지 않게
+    // 탭의 마지막 연결 하나에만 보낸다(화면은 연결을 하나만 연다).
+    clearInterval(heartbeat);
+    heartbeat = setInterval(() => client.send({ event: 'ping', data: '{}' }), HEARTBEAT_MS);
     if (sentOnce) return;
     sentOnce = true;
     setTimeout(() => {

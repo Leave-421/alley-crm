@@ -95,11 +95,15 @@ export default function OwnerReservationsPage() {
 
   // 새 예약 · 변경 완료 · 취소 · 지연 입력을 새로 고침 없이 받는다(B9, FR-NTF-01 · NFR-05, C15 SSE).
   // 알림이 오면 보고 있는 날짜의 목록을 다시 불러온다(계약 C15 '예약 목록을 다시 불러오면 된다').
-  const streamStatus = useOwnerNotificationStream((notification) => {
-    if (!RESERVATION_RELOAD_TYPES.includes(notification.type)) return;
-    setNotice(REALTIME_NOTICES[notification.type]);
-    setReloadCount((count) => count + 1);
-  });
+  // 다시 연결되면 끊긴 동안 놓친 예약이 있을 수 있어 같은 목록을 한 번 다시 불러온다(F6 #589, 계약 C15 하트비트).
+  const streamStatus = useOwnerNotificationStream(
+    (notification) => {
+      if (!RESERVATION_RELOAD_TYPES.includes(notification.type)) return;
+      setNotice(REALTIME_NOTICES[notification.type]);
+      setReloadCount((count) => count + 1);
+    },
+    () => setReloadCount((count) => count + 1),
+  );
 
   function moveTo(nextKey) {
     setNotice(null);
