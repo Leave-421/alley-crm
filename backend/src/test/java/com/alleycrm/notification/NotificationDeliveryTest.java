@@ -111,9 +111,10 @@ class NotificationDeliveryTest {
 
         states.cancelByOwner(storeId, root, "재료 소진");
 
-        assertThat(notices("guest_reservation", root)).containsExactly(Map.of("type", "reservation_canceled",
-                "payload", Map.of("reservationId", String.valueOf(root), "cancelNote", "재료 소진",
-                        "nextCourseReservationIds", List.of(String.valueOf(next)))));
+        Map<String, Object> payload = new java.util.HashMap<>(Map.of("reservationId", String.valueOf(root), "cancelNote", "재료 소진",
+                "nextCourseReservationIds", List.of(String.valueOf(next)), "storeId", String.valueOf(storeId), "storeName", "알림 생성 가게"));
+        payload.put("cancelDetail", null); // 사장님 취소는 휴업 취소가 아니다(#586)
+        assertThat(notices("guest_reservation", root)).containsExactly(Map.of("type", "reservation_canceled", "payload", payload));
     }
 
     @Test
