@@ -515,7 +515,7 @@ boolean reservable(Facts store, LocalDate today)                        // 기�
 | --- | --- | --- | --- |
 | `reservation_booked` | 그 가게 사장님 | `{ "reservationId" }` | 새 예약(바로 확정) 커밋 뒤(`ReservationRequestedEvent`, D28) |
 | `reservation_confirmed` | 예약한 손님 | `{ "reservationId" }` | 새 예약 커밋 뒤(`ReservationRequestedEvent`, D28). 서버 시작 때 옛 신청이 확정으로 전환될 때도(`ReservationStatusChangedEvent` → `confirmed`) |
-| `reservation_canceled` | 예약한 손님 | `{ "reservationId", "cancelNote", "nextCourseReservationIds": ["string"] }` | 가게 측 취소 커밋 뒤(`canceled` + `store_rejected`: 사장님 확정 취소 · 휴업 중 자동 취소 · 옛 신청 전환 때 자리 없음). `cancelNote`는 사장님이 적은 취소 사유(사장님 취소가 아니면 `null`, D28). `nextCourseReservationIds`는 이 예약을 기준 가게 예약으로 둔 다음 코스 예약 중 그대로 남은(확정) 것, 없으면 `[]`(FR-NTF-03 #2) |
+| `reservation_canceled` | 예약한 손님 | `{ "reservationId", "cancelNote", "nextCourseReservationIds": ["string"], "cancelDetail", "storeId", "storeName" }` | 가게 측 취소 커밋 뒤(`canceled` + `store_rejected`: 사장님 확정 취소 · 휴업 중 자동 취소 · 옛 신청 전환 때 자리 없음). `cancelNote`는 사장님이 적은 취소 사유(사장님 취소가 아니면 `null`, D28). `nextCourseReservationIds`는 이 예약을 기준 가게 예약으로 둔 다음 코스 예약 중 그대로 남은(확정) 것, 없으면 `[]`(FR-NTF-03 #2). `cancelDetail`은 휴업 취소면 `"closure"`, 그 밖은 `null`이고, `storeId` · `storeName`은 그 예약의 가게다(#586). 이 세 필드는 #586 전에 만든 알림에는 없으니 화면은 없을 때 예전 문구로 보여 준다 |
 | `reservation_canceled` | 예약한 손님 | `{ "reservationId" }` | 자동 취소 커밋 뒤(`canceled` + `auto_canceled`) |
 | `reservation_canceled` | 그 가게 사장님 | `{ "reservationId" }` | 손님이 스스로 취소한 커밋 뒤(`canceled` + `customer_canceled`, FR-NTF-01 #2). 손님 본인에게는 만들지 않는다 |
 | `reservation_changed` | 그 가게 사장님 | `{ "reservationId" }` | 손님 예약 변경(바로 반영) 커밋 뒤(D8 · D28, 이벤트 `change = changed`). 손님에게는 만들지 않는다(변경 응답으로 바로 안다) |

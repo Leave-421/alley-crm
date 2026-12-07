@@ -133,6 +133,15 @@ class StoreClosureWriteApiTest {
                 SELECT CONCAT(recipient_type, ':', JSON_EXTRACT(payload, '$.reservationId'), ':', JSON_TYPE(JSON_EXTRACT(payload, '$.cancelNote')))
                 FROM notification WHERE type = 'reservation_canceled' ORDER BY id
                 """, String.class)).containsExactlyInAnyOrder("account:\"" + near + "\":NULL", "guest_reservation:\"" + far + "\":NULL");
+        // #586: 휴업 취소 알림은 cancelDetail "closure"와 가게 ID · 이름을 함께 준다(화면이 휴업 문구로 구분)
+        assertThat(jdbc.queryForList("""
+                SELECT CONCAT(JSON_UNQUOTE(JSON_EXTRACT(n.payload, '$.cancelDetail')), ':',
+                              JSON_UNQUOTE(JSON_EXTRACT(n.payload, '$.storeId')) = CAST(s.id AS CHAR), ':',
+                              JSON_UNQUOTE(JSON_EXTRACT(n.payload, '$.storeName')) = s.name)
+                FROM notification n JOIN reservation r ON r.id = JSON_UNQUOTE(JSON_EXTRACT(n.payload, '$.reservationId'))
+                JOIN store s ON s.id = r.store_id
+                WHERE n.type = 'reservation_canceled'
+                """, String.class)).containsExactly("closure:1:1", "closure:1:1");
         // E28 · E32: 기한 안의 쿠폰은 같은 쿠폰으로 되돌아오고 적용 이력은 남는다(#541 연결 그대로, 한 번만)
         assertThat(jdbc.queryForMap("SELECT status, reservation_id FROM coupon WHERE id = ?", coupon))
                 .containsEntry("status", "downloaded").containsEntry("reservation_id", null);

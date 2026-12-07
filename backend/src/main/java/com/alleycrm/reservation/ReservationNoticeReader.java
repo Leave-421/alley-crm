@@ -35,6 +35,20 @@ public class ReservationNoticeReader {
         return notes.isEmpty() ? null : notes.get(0);
     }
 
+    /**
+     * 가게 측 취소 알림에 붙이는 취소 상세 · 가게(#586). {@code cancelDetail}은 휴업 취소면 "closure", 그 밖은 null.
+     * 예약이 없으면 세 값 모두 null.
+     */
+    public CancelNotice cancelNotice(long reservationId) {
+        List<CancelNotice> rows = jdbc.query("""
+                SELECT r.cancel_detail, s.id, s.name FROM reservation r JOIN store s ON s.id = r.store_id WHERE r.id = ?
+                """, (rs, i) -> new CancelNotice(rs.getString(1), String.valueOf(rs.getLong(2)), rs.getString(3)), reservationId);
+        return rows.isEmpty() ? new CancelNotice(null, null, null) : rows.get(0);
+    }
+
+    public record CancelNotice(String cancelDetail, String storeId, String storeName) {
+    }
+
     /** 방문 일시가 (from, to]인 확정 예약(리마인드 대상, FR-NTF-03 #3) */
     public List<Upcoming> confirmedStartingIn(Instant from, Instant to) {
         return jdbc.query("""

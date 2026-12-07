@@ -52,7 +52,7 @@ class ReservationNotificationListener {
      *   <li>손님 예약 변경(D8 · D28, 바로 반영) → 사장님 reservation_changed</li>
      *   <li>옛 신청 전환으로 확정 → 손님 reservation_confirmed</li>
      *   <li>가게 측 취소(store_rejected) → 손님 reservation_canceled. 사장님이 적은 사유({@code cancelNote}, 없으면 null)와
-     *       그대로 남는 다음 코스 예약 ID를 함께 준다(FR-NTF-03 #2). 자동 취소 → 손님 reservation_canceled</li>
+     *       그대로 남는 다음 코스 예약 ID를 함께 준다(FR-NTF-03 #2). 휴업 취소 구분({@code cancelDetail})과 가게 ID · 이름도 준다(#586). 자동 취소 → 손님 reservation_canceled</li>
      *   <li>손님이 스스로 취소 → 사장님 reservation_canceled(FR-NTF-01 #2). 손님 본인에게는 남기지 않는다</li>
      * </ul>
      * 방문 처리는 남기지 않는다(방문 금액 알림은 D21).
@@ -73,6 +73,11 @@ class ReservationNotificationListener {
                     payload.put("reservationId", id);
                     payload.put("cancelNote", reservations.cancelNote(e.reservationId()));
                     payload.put("nextCourseReservationIds", reservations.liveNextCourseIds(e.reservationId()));
+                    // 휴업 취소 구분 · 가게 이름(#586). 휴업 취소면 cancelDetail = "closure", 그 밖은 null
+                    ReservationNoticeReader.CancelNotice notice = reservations.cancelNotice(e.reservationId());
+                    payload.put("cancelDetail", notice.cancelDetail());
+                    payload.put("storeId", notice.storeId());
+                    payload.put("storeName", notice.storeName());
                     notifyCustomer(e, NotificationType.RESERVATION_CANCELED, payload);
                 } else if (CancelReason.AUTO_CANCELED.equals(e.cancelReason())) {
                     notifyCustomer(e, NotificationType.RESERVATION_CANCELED, Map.of("reservationId", id));
