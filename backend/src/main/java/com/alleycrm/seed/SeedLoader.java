@@ -33,6 +33,7 @@ class SeedLoader {
     private final DemoAccountSeeder demoAccounts;
     private final PublicStatSeeder publicStats;
     private final DemoReservationSeeder demoReservations;
+    private final DemoShowcaseSeeder demoShowcase;
     private final DemoCourseSeeder demoCourses;
     private final DemoCouponSeeder demoCoupons;
     private final DemoUpcomingSeeder demoUpcoming;
@@ -42,7 +43,7 @@ class SeedLoader {
     SeedLoader(JdbcTemplate jdbc, SeedTableCleaner cleaner, RegionStoreSeeder regionStores, DemoMenuSeeder demoMenus,
             DemoAccountSeeder demoAccounts,
             PublicStatSeeder publicStats, DemoReservationSeeder demoReservations, DemoCourseSeeder demoCourses,
-            DemoCouponSeeder demoCoupons, DemoUpcomingSeeder demoUpcoming, DemoClosureSeeder demoClosures, Clock clock) {
+            DemoCouponSeeder demoCoupons, DemoUpcomingSeeder demoUpcoming, DemoClosureSeeder demoClosures, DemoShowcaseSeeder demoShowcase, Clock clock) {
         this.jdbc = jdbc;
         this.cleaner = cleaner;
         this.regionStores = regionStores;
@@ -54,13 +55,15 @@ class SeedLoader {
         this.demoCoupons = demoCoupons;
         this.demoUpcoming = demoUpcoming;
         this.demoClosures = demoClosures;
+        this.demoShowcase = demoShowcase;
         this.clock = clock;
     }
 
     record Result(List<String> clearedTables, RegionStoreSeeder.Result regionStores, int menuStores, List<String> demoAccounts,
             int publicStats, DemoReservationSeeder.Result demoReservations, DemoCourseSeeder.Result demoCourses,
             DemoCouponSeeder.Result demoCoupons, DemoPeriod period, DemoUpcomingSeeder.Result demoUpcoming,
-            DemoClosureSeeder.Result demoClosures, int todayCourseVisits) {
+            DemoClosureSeeder.Result demoClosures, int todayCourseVisits,
+            DemoShowcaseSeeder.Result demoShowcase) {
     }
 
     @Transactional
@@ -82,8 +85,10 @@ class SeedLoader {
             // 다가올 예약과 쿠폰을 넣은 뒤 실제 서비스 경로로 휴업 사례를 만들고, 영업 중인 가게에만 방문 동선을 보완한다.
             DemoClosureSeeder.Result closures = demoClosures.insert(stores, now);
             int todayCourseVisits = demoReservations.addShowcaseVisits(regionStoreData, stores, reservations);
+            // 마지막: 시연 계정 화면(지난 방문 · 쿠폰함 · 상인회 행사 · 알림함)이 비어 보이지 않게 채운다
+            DemoShowcaseSeeder.Result showcase = demoShowcase.insert(stores, now);
             return new Result(cleared, stores, menuData.stores().size(), accounts, stats, reservations, courses,
-                    coupons, period, upcoming, closures, todayCourseVisits);
+                    coupons, period, upcoming, closures, todayCourseVisits, showcase);
         } finally {
             releaseLock();
         }
