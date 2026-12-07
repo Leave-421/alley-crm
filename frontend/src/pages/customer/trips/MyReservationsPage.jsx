@@ -320,7 +320,8 @@ function ReservationCard({ reservation, isRoot, hasNextCourse, nowMs, onChanged,
             <span className={badgeClass}>{statusText(reservation, isRoot)}</span>
             {awaitingVisit && <span className={styles.awaitBadge}>방문 처리 대기</span>}
           </div>
-          {reservation.coupon && <div className={styles.cap}>쿠폰 · 예약에 적용됨</div>}
+          {/* coupon.status: applied(예약에 적용됨) · used(사장님이 사용 확인함) — CONTRACTS_API 「예약 응답」 coupon */}
+          {reservation.coupon && <div className={styles.cap}>쿠폰 · {reservation.coupon.status === 'used' ? '사용 완료' : '예약에 적용됨'}</div>}
         </div>
       </div>
       {awaitingVisit && (
