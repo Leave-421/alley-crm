@@ -60,7 +60,7 @@ export default function CouponOfferPage() {
   useEffect(() => {
     if (!storeId) return undefined;
     let active = true;
-    // 남은 기간(D-n)은 서버(시연) 시각 기준. 시계 조회는 로그인이 필요해 회원일 때만 묻는다(D-n은 받은 쿠폰이 있을 때만 보인다)
+    // 남은 기간(D-n)은 서버(시연) 시각 기준. D-n은 받은 쿠폰이 있을 때만 보이고 비회원은 받은 쿠폰이 없어서(3.4 myCoupons = []) 회원일 때만 묻는다
     Promise.all([getCouponOffer(storeId), isMember ? loadServerNowMs() : Date.now()])
       .then(([offer, nowMs]) => active && setLoaded({ offer, nowMs }))
       .catch((error) => active && setLoaded({ error }));
