@@ -61,6 +61,8 @@ class OwnerNotificationStreamTest {
     TransactionTemplate tx;
     @Autowired
     AfterCommitTasks tasks;
+    @Autowired
+    OwnerNotificationStream stream;
 
     long regionId;
     long storeA;
@@ -137,6 +139,25 @@ class OwnerNotificationStreamTest {
         });
 
         assertThat(a.getResponse().getContentAsString()).doesNotContain("event:notification");
+    }
+
+    @Test
+    void F6_알림이_없어도_ping_이벤트가_가고_닫힌_연결은_정리된다() throws Exception {
+        MvcResult a = open(login(ownerA));
+
+        stream.ping(); // 25초 주기 작업이 부르는 것과 같다
+
+        String body = a.getResponse().getContentAsString();
+        // 브라우저 JS가 받을 수 있게 이름 있는 이벤트로(주석 줄은 EventSource가 넘겨주지 않는다). id는 붙이지 않는다
+        assertThat(body).contains("event:ping\ndata:{}");
+        assertThat(body.substring(body.indexOf("event:ping"))).doesNotContain("id:");
+
+        // 닫힌 연결은 다음 ping에서 보내기 실패로 빠지고, 다른 연결의 ping · 알림은 그대로 간다
+        a.getRequest().getAsyncContext().complete();
+        MvcResult b = open(login(ownerA));
+        stream.ping();
+        reserve(storeA);
+        assertThat(b.getResponse().getContentAsString()).contains("event:ping").contains("event:notification");
     }
 
     @Test

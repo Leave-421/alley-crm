@@ -542,6 +542,14 @@ boolean reservable(Facts store, LocalDate today)                        // 기�
   ```
   - `data`는 위 `Notification`과 같다. 화면(O-01)은 `reservation_booked` · `reservation_changed` · `reservation_canceled` · `delay_reported`를 받으면 예약 목록을 다시 불러오면 된다(FR-NTF-01 #1).
   - 연결이 없을 때 생긴 알림은 다시 보내지 않는다. 알림함(`GET /api/v1/notifications`)에서 본다.
+- **하트비트(F6)**: 알림이 없어도 열린 연결마다 25초(`app.sse.heartbeat-interval`)마다 `ping` 이벤트를 보낸다. `id`는 붙이지 않는다(재연결의 `Last-Event-ID`는 마지막 알림 id로 남는다).
+  ```text
+  event: ping
+  data: {}
+  ```
+  - 화면(O-01)은 `ping` · `notification`이 올 때마다 감시 시간을 새로 잡고, 60초(ping 두 번 넘게) 동안 아무 이벤트가 없으면 연결이 죽은 것으로 보고 닫은 뒤 새로 연결한다. 중간 프록시가 서버 쪽만 끊긴 연결을 붙잡고 있으면 브라우저 `onerror`가 오지 않아서다.
+  - 다시 연결되면(`open`) 끊긴 동안 놓친 변경이 있을 수 있으니 보고 있는 날짜의 예약 목록을 REST로 다시 불러온다.
+  - 서버 세션은 메모리에 있어 서버가 재시작되면 다시 연결이 `401`이 되고 `EventSource`가 닫힌다. 화면은 "새로 고침" 안내를 보이고, 새로 고침하면 로그인으로 간다.
 - 연결은 30분 뒤 서버가 닫는다. 브라우저 `EventSource`가 다시 연결한다.
 
 #### `GET /api/v1/notifications` — 내 알림 목록
