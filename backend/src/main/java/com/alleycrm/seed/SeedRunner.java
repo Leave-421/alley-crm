@@ -123,6 +123,10 @@ class SeedRunner {
         log.info("[seed] 휴업 · 운영 중단 사례 {}, 휴업 취소 {}건 · 환불 {}원, 운영 중단으로 적용 취소된 쿠폰 {}장", closures.cases(), closures.canceled(),
                 closures.refunded(), closures.closedCouponsCanceled());
         log.info("[seed] 평일 오늘의 코스 보완 방문 {}건", result.todayCourseVisits());
+        DemoShowcaseSeeder.Result showcase = result.demoShowcase();
+        log.info("[seed] 시연 화면 보강: 시연 손님 지난 방문 {}건 · 가게 쿠폰 {}장 · 상인회 행사 {} · 알림 {}건", showcase.pastVisits(),
+                showcase.storeCoupons(), showcase.associationEvent() ? "1건" : "없음", showcase.notifications());
+        log.info("[seed] 공동 기금 여유: 소개 방문 {}건을 이어 수수료 {}원 추가", showcase.referralsAdded(), showcase.fundAdded());
     }
 
     private void logPlan(SeedRegionData data) {
