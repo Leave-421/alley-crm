@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.alleycrm.TestcontainersConfiguration;
 import com.alleycrm.common.time.AppClock;
+import com.alleycrm.recommend.todaycourse.TodayCourseService;
 import java.sql.Date;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -39,6 +40,9 @@ class SeedClosureIntegrationTest {
     @Autowired
     AppClock clock;
 
+    @Autowired
+    TodayCourseService todayCourses;
+
     Map<String, Long> ids;
 
     @BeforeEach
@@ -49,6 +53,20 @@ class SeedClosureIntegrationTest {
     @AfterEach
     void resetClock() {
         clock.reset();
+    }
+
+    @Test
+    void 시연일_휴업과_운영_중단이_있어도_평일_오후와_저녁에_두_코스_이상_보인다() {
+        clock.setTo(Instant.parse("2026-12-10T01:00:00Z"));
+        SeedLoader.Result result = loader.resetAndLoad(SeedDataLoader.loadRegionStores());
+        long regionId = result.regionStores().regionId();
+
+        assertThat(result.demoClosures().cases()).hasSize(6);
+        assertThat(result.todayCourseVisits()).isPositive();
+        clock.setTo(Instant.parse("2026-12-10T06:00:00Z"));
+        assertThat(todayCourses.todayCourses(regionId).items()).hasSizeBetween(2, 3);
+        clock.setTo(Instant.parse("2026-12-10T09:30:00Z"));
+        assertThat(todayCourses.todayCourses(regionId).items()).hasSizeBetween(2, 3);
     }
 
     @Test

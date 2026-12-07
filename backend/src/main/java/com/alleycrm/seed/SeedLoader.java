@@ -60,7 +60,7 @@ class SeedLoader {
     record Result(List<String> clearedTables, RegionStoreSeeder.Result regionStores, int menuStores, List<String> demoAccounts,
             int publicStats, DemoReservationSeeder.Result demoReservations, DemoCourseSeeder.Result demoCourses,
             DemoCouponSeeder.Result demoCoupons, DemoPeriod period, DemoUpcomingSeeder.Result demoUpcoming,
-            DemoClosureSeeder.Result demoClosures) {
+            DemoClosureSeeder.Result demoClosures, int todayCourseVisits) {
     }
 
     @Transactional
@@ -79,10 +79,11 @@ class SeedLoader {
             DemoCourseSeeder.Result courses = demoCourses.insert(regionStoreData, stores, reservations);
             DemoCouponSeeder.Result coupons = demoCoupons.insert(regionStoreData, stores, reservations, courses);
             DemoUpcomingSeeder.Result upcoming = demoUpcoming.insert(regionStoreData, stores, reservations, now);
-            // 휴업 · 운영 중단 사례는 마지막에 실제 서비스 경로로(다가올 예약 · 쿠폰이 모두 있어야 취소 · 환불 · 되돌림이 운영과 같다)
+            // 다가올 예약과 쿠폰을 넣은 뒤 실제 서비스 경로로 휴업 사례를 만들고, 영업 중인 가게에만 방문 동선을 보완한다.
             DemoClosureSeeder.Result closures = demoClosures.insert(stores, now);
+            int todayCourseVisits = demoReservations.addShowcaseVisits(regionStoreData, stores, reservations);
             return new Result(cleared, stores, menuData.stores().size(), accounts, stats, reservations, courses,
-                    coupons, period, upcoming, closures);
+                    coupons, period, upcoming, closures, todayCourseVisits);
         } finally {
             releaseLock();
         }
