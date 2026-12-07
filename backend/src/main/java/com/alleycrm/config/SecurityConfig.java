@@ -60,7 +60,8 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/v1/guest/lookup").permitAll()
                         .requestMatchers("/api/v1/guest/**").hasRole(GuestPrincipal.ROLE)
                         // 계정과 비회원 제한 세션이 같이 쓰는 경로. 받는 쪽은 세션으로 정한다
-                        .requestMatchers(HttpMethod.GET, "/api/v1/notifications", "/api/v1/course-proposals").authenticated()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/notifications", "/api/v1/course-proposals",
+                                "/api/v1/demo/clock").authenticated()
                         .requestMatchers(HttpMethod.POST, "/api/v1/notifications/*/read", "/api/v1/auth/logout", "/api/v1/course-proposals").authenticated()
                         // 그 밖은 로그인한 계정만. 비회원 제한 세션은 403 forbidden_role
                         .anyRequest().access((authentication, context) -> new AuthorizationDecision(
