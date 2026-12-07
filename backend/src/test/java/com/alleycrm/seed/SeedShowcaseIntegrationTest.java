@@ -74,5 +74,14 @@ class SeedShowcaseIntegrationTest {
                 SELECT COUNT(*) FROM referral_fee f JOIN settlement s ON s.month = f.settlement_month AND s.status = 'confirmed'
                 WHERE f.settlement_id IS NULL
                 """, Integer.class)).isZero();
+        // 모든 소개 수수료는 '기준 예약 신청 < 제안 표시 < 다음 예약 신청 < 기준 예약일 다음 날 자정(KST)' 순서를 지킨다
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM referral_fee f
+                JOIN reservation n ON n.id = f.reservation_id
+                JOIN course_proposal p ON p.id = n.course_proposal_id
+                JOIN reservation b ON b.id = p.base_reservation_id
+                WHERE NOT (b.requested_at < p.first_shown_at AND p.first_shown_at < n.requested_at
+                           AND n.requested_at < TIMESTAMP(DATE(b.start_at + INTERVAL 9 HOUR) + INTERVAL 1 DAY) - INTERVAL 9 HOUR)
+                """, Integer.class)).isZero();
     }
 }

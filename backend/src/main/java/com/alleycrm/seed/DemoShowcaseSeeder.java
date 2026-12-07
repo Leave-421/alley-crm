@@ -61,7 +61,7 @@ class DemoShowcaseSeeder {
     /** 기금이 모자라 수량을 줄일 때 이보다 적으면 행사를 만들지 않는다 */
     static final int EVENT_MIN_QUANTITY = 5;
     /** 시연 행사 예산을 잡은 뒤 기금에 남길 여유(원) */
-    static final long FUND_HEADROOM = 100_000;
+    static final long FUND_HEADROOM = 80_000;
 
     /**
      * @param pastVisits 넣은 지난 방문 수 · @param storeCoupons 받은 가게 쿠폰 수
@@ -199,7 +199,8 @@ class DemoShowcaseSeeder {
 
     /**
      * 기금이 target보다 적으면, 확정되지 않은 달의 '같은 손님 · 같은 날 · 3시간 안 · 다른 가게' 방문 쌍을 소개 방문으로 이어 수수료를 남긴다.
-     * 금액이 큰 방문부터 쓰고, 다음 예약 하나는 한 번만 쓴다. 이미 코스로 이어졌거나 수수료가 있는 예약은 건너뛴다.
+     * 소개 규칙(D12)대로 '기준 예약 신청 → 제안 표시 → 다음 예약 신청(기준 예약일 자정 전)' 순서가 맞는 쌍만 쓴다. 예약 시각은 바꾸지 않고
+     * 제안 표시 시각만 두 신청 사이(기준 신청 뒤 최대 90분)에 둔다. 금액이 큰 방문부터 쓰고, 다음 예약 하나는 한 번만 쓴다. 이미 코스로 이어졌거나 수수료가 있는 예약은 건너뛴다.
      *
      * @return [이은 건수, 기금에 더한 금액]
      */
@@ -210,11 +211,14 @@ class DemoShowcaseSeeder {
         }
         BigDecimal rate = new BigDecimal(SettingKey.REFERRAL_FEE_RATE.defaultValue());
         List<Map<String, Object>> pairs = jdbc.queryForList("""
-                SELECT b.id AS base_id, b.store_id AS sender_id, COALESCE(b.visited_at, b.start_at) AS shown_at,
+                SELECT b.id AS base_id, b.store_id AS sender_id,
+                       TIMESTAMPADD(SECOND, LEAST(90 * 60, TIMESTAMPDIFF(SECOND, b.requested_at, n.requested_at) DIV 2), b.requested_at) AS shown_at,
                        n.id AS next_id, n.store_id AS receiving_id, n.visit_amount, n.visited_at, n.settlement_month
                 FROM reservation b
                 JOIN reservation n ON n.customer_id = b.customer_id AND n.store_id <> b.store_id
                      AND n.start_at > b.start_at AND n.start_at <= b.start_at + INTERVAL 3 HOUR
+                     AND n.requested_at >= b.requested_at + INTERVAL 2 MINUTE
+                     AND n.requested_at < TIMESTAMP(DATE(b.start_at + INTERVAL 9 HOUR) + INTERVAL 1 DAY) - INTERVAL 9 HOUR
                 WHERE b.status = 'visited' AND n.status = 'visited' AND b.data_source = ? AND n.data_source = ?
                   AND b.course_root_id IS NULL AND n.course_root_id IS NULL AND n.course_proposal_id IS NULL
                   AND n.visit_amount > 0 AND n.settlement_month IS NOT NULL
