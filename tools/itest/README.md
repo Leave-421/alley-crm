@@ -7,7 +7,9 @@
 > 1. 셸: `SPRING_PROFILES_ACTIVE`에 `prod`가 없고, `BASE`가 `http://localhost` · `http://127.0.0.1`이다.
 > 2. 컨테이너: `alley-crm-itest-mysql`이 켜져 있고, 테스트 전용 표시(label `alley-crm.itest=true`) · DB 이름 `alley_itest` · 포트 3317이 모두 맞다. 개발용 `alley-crm-mysql`은 쓰지 않는다.
 > 3. 백엔드 연결 대상: 테스트 DB에만 임시 계정을 넣고 `BASE` 백엔드로 로그인해 본다. 백엔드가 다른 DB(개발용 · 시연 DB)에 붙어 있으면 로그인이 안 되어 멈춘다. 임시 계정은 바로 지운다.
-> 4. 시드 초기화는 `.env` 값 대신 테스트 DB 접속 값(127.0.0.1:3317 · `alley_itest`)을 환경 변수로 못박아 실행한다.
+> 4. 화면 흐름(`ui-*`)도 돌리면: 화면 주소(`UI`, 기본 `http://localhost:5180`)의 브라우저 안에서 같은 임시 계정으로 `/api` 로그인을 해 본다. 개발 서버의 `/api` 프록시가 다른 백엔드로 가거나, 목 모드(`dev:mock`)거나, 프론트가 꺼져 있으면 멈춘다.
+> 5. 시드 초기화: 테스트 DB 접속 값(`127.0.0.1:3317/alley_itest`)을 **명령줄 인자**(`--spring.datasource.*`)로 준다. Spring에서 명령줄 인자는 환경 변수 · `SPRING_APPLICATION_JSON` · `.env`보다 먼저라 덮어써지지 않는다. 접속 설정을 바꿀 수 있는 환경 변수(`SPRING_DATASOURCE_*` · `SPRING_APPLICATION_JSON` · `SPRING_CONFIG_*` · `JAVA_TOOL_OPTIONS` 등)도 지우고 실행한다.
+> 6. 시드 뒤 확인: 시드 로그의 대상 DB가 `127.0.0.1:3317/alley_itest`인지, 시드 전에 테스트 DB에 넣어 둔 표식 계정이 지워졌는지(= 시드가 실제로 테스트 DB를 초기화했는지) 본다.
 
 ## 준비
 
@@ -86,3 +88,8 @@ Windows Git Bash에서는 `/` 경로가 바뀌지 않게 `MSYS_NO_PATHCONV=1`을
 | 백엔드가 개발용 DB에 붙음(테스트 DB 스키마 없음 / 있음) | 종료 코드 2로 멈춤. 개발용 DB 예약 수 2989건 그대로, 임시 계정 남지 않음 |
 | 백엔드가 테스트 DB에 붙음 → `ITEST_ONLY=t1-money` | 시드 · t1 30/30, 종료 코드 0 |
 | 검사 실패 1건 · 잘못된 SQL 1건 · 정상 1건을 같이 실행 | 실패 2건을 모아 `== 실패: …`, 종료 코드 1 |
+| 시드 셸에 `SPRING_DATASOURCE_URL` · `SPRING_APPLICATION_JSON`을 개발용 DB(3307)로 넣고 실행 | 시드 로그 대상 DB `127.0.0.1:3317/alley_itest`, 개발용 DB 예약 수 2989건 그대로 |
+| 화면 주소가 꺼진 포트(5199) · 목 모드 프론트(5181) | 각각 종료 코드 2로 멈춤(시드 전, 테스트 DB도 그대로) |
+| 정상(백엔드 · 프론트 모두 테스트 DB) → `ITEST_ONLY=ui-customer` | 화면 확인 통과, 18/18, 종료 코드 0 |
+
+- `ui-customer`가 혼자 돌 때 앞 스크립트가 바꿔 둔 데이터(가게 예약금 1인 10,000원 · 지갑 잔액)에 기대고 있어 실패하던 것을 고쳤다. 시작할 때 직접 맞춘다.

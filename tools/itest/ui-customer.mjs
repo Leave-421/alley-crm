@@ -3,8 +3,11 @@ import { open, uiLogin, step, shot, won } from './ui-lib.mjs';
 import { Session, check, summary, one, sql, invariants } from './lib.mjs';
 const api = new Session('c'); await api.login('democustomer');
 const bal = async () => (await api.get('/api/v1/wallets/me')).body.balance;
+if ((await bal()) < 100000) await api.post('/api/v1/wallets/me/charge', { amount: 100000 }); // 혼자 돌아도 예약 · 변경 차액을 낼 수 있게
 const storeId = one(`SELECT store_id FROM account WHERE login_id='demoowner'`);
 const alley = one(`SELECT alley FROM store WHERE id=${storeId}`);
+// 아래 금액 검사는 1인 10,000원 기준이다. 시드 값(0원일 수 있음)이나 앞 스크립트에 기대지 않고 혼자 돌아도 되게 맞춘다
+sql(`UPDATE store SET deposit_per_person=10000 WHERE id=${storeId}`);
 const custId = one(`SELECT c.id FROM customer c JOIN account a ON a.id=c.account_id WHERE a.login_id='democustomer'`);
 const row = (id) => { const [st, party, dep, refund, start] = sql(`SELECT status, party_size, deposit_amount, IFNULL(refund_amount,'-'), DATE_FORMAT(CONVERT_TZ(start_at,'+00:00','+09:00'),'%c월 %e일|%H:%i') FROM reservation WHERE id=${id}`)[0]; return { st, party: +party, dep: +dep, refund, start }; };
 for (const [id] of sql(`SELECT id FROM reservation WHERE customer_id=${custId} AND status='confirmed' AND start_at > UTC_TIMESTAMP()`)) await api.post(`/api/v1/reservations/${id}/cancel`); // 앞 테스트가 남긴 예정 예약 정리

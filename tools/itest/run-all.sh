@@ -37,14 +37,30 @@ curl -s -o /dev/null -c "$JAR" "$BASE/api/v1/csrf"
 XSRF=$(awk '$6=="XSRF-TOKEN"{print $7}' "$JAR" 2>/dev/null | tr -d '\r')
 CODE=$(curl -s -o /dev/null -w '%{http_code}' -b "$JAR" -H "X-XSRF-TOKEN: $XSRF" -H 'Content-Type: application/json' -X POST "$BASE/api/v1/auth/login" -d "{\"loginId\":\"$NONCE\",\"password\":\"$NONCE\"}")
 rm -f "$JAR"
+UI_CODE=skip
+if [ -z "${ITEST_ONLY:-}" ] || echo "$ITEST_ONLY" | grep -q 'ui-'; then
+  # 3-1. 화면 흐름도 돌리면: 화면 주소(UI)의 /api도 같은 테스트 DB 백엔드로 가야 한다(개발 서버 프록시 대상 · 목 모드 확인)
+  (cd "$HERE" && node ui-probe.mjs "$NONCE" "$NONCE"); UI_CODE=$?
+fi
 q "DELETE FROM account WHERE login_id=\"$NONCE\"" || true
 [ "$CODE" = 200 ] || die "$BASE 백엔드가 테스트 DB($DB)에 붙어 있지 않습니다(로그인 $CODE). README 준비 2의 환경 변수로 다시 띄워 주세요"
-echo "확인: 컨테이너 $C · DB $DB · 백엔드 $BASE → 같은 테스트 DB"
+[ "$UI_CODE" = skip ] || [ "$UI_CODE" = 0 ] || die "화면(UI=${UI:-http://localhost:5180})의 API 요청이 테스트 DB 백엔드로 가지 않습니다. 프론트를 npm run dev(목 모드 아님)로, 백엔드를 8080에 띄웠는지 확인해 주세요"
+echo "확인: 컨테이너 $C · DB $DB · 백엔드 $BASE$([ "$UI_CODE" = 0 ] && echo " · 화면 ${UI:-http://localhost:5180}") → 같은 테스트 DB"
 
-# 4. 시드 초기화: 연결 대상을 테스트 DB로 못박아 실행한다(.env 값보다 환경 변수가 먼저)
+# 4. 시드 초기화: 접속 설정을 명령줄 인자로 못박는다(Spring에서 명령줄 인자가 환경 변수 · SPRING_APPLICATION_JSON · .env보다 먼저).
+#    접속 설정을 바꿀 수 있는 환경 변수도 지우고 실행한다. 끝난 뒤 시드가 실제로 테스트 DB를 바꿨는지 표식 계정으로 확인한다.
 echo "기준: $(cd "$ROOT" && git rev-parse --short HEAD) ($(cd "$ROOT" && git log -1 --format=%s))"
-(cd "$ROOT/backend" && env -u SPRING_PROFILES_ACTIVE MYSQL_HOST=127.0.0.1 MYSQL_PORT=$PORT MYSQL_DATABASE=$DB MYSQL_USER=itest MYSQL_PASSWORD=itestpw \
-  ./gradlew bootRun --args="--spring.profiles.active=seed --seed.confirm=reset-all-data" > "$HERE/out/seed.log" 2>&1) || die "시드 실패 — out/seed.log"
+MARK="seedmark$(date +%s)$RANDOM"
+q "INSERT INTO account (login_id,password_hash,role) VALUES (\"$MARK\",\"x\",\"association\")" || die "시드 확인용 표식을 넣지 못했습니다"
+JDBC="jdbc:mysql://127.0.0.1:$PORT/$DB?serverTimezone=UTC&characterEncoding=UTF-8"
+(cd "$ROOT/backend" && env -u SPRING_PROFILES_ACTIVE -u SPRING_APPLICATION_JSON -u SPRING_DATASOURCE_URL -u SPRING_DATASOURCE_USERNAME -u SPRING_DATASOURCE_PASSWORD \
+    -u SPRING_CONFIG_LOCATION -u SPRING_CONFIG_ADDITIONAL_LOCATION -u SPRING_CONFIG_IMPORT -u SPRING_PROFILES_INCLUDE -u JAVA_TOOL_OPTIONS -u JDK_JAVA_OPTIONS \
+    MYSQL_HOST=127.0.0.1 MYSQL_PORT=$PORT MYSQL_DATABASE=$DB MYSQL_USER=itest MYSQL_PASSWORD=itestpw \
+  ./gradlew bootRun --args="--spring.profiles.active=seed --seed.confirm=reset-all-data --spring.datasource.url=$JDBC --spring.datasource.username=itest --spring.datasource.password=itestpw" \
+  > "$HERE/out/seed.log" 2>&1) || die "시드 실패 — out/seed.log"
+grep -q "\[seed\] 대상 DB 127.0.0.1:$PORT/$DB" "$HERE/out/seed.log" || die "시드 로그의 대상 DB가 127.0.0.1:$PORT/$DB가 아닙니다 — out/seed.log 확인"
+[ "$(q "SELECT COUNT(*) FROM account WHERE login_id=\"$MARK\"")" = 0 ] || die "시드가 테스트 DB를 초기화하지 않았습니다(표식 계정이 남음) — 다른 DB에 시드가 들어갔을 수 있습니다. out/seed.log 확인"
+[ "$(q 'SELECT COUNT(*) FROM account WHERE login_id LIKE "demo%"')" -gt 0 ] || die "시드 뒤 테스트 DB에 시드 계정이 없습니다 — out/seed.log 확인"
 
 # 5. 시드 계정 비밀번호를 localpw로, 사장님 계정이 없는 가게에는 itowner<가게ID> 계정을 만든다
 H=$(bcrypt localpw) && [ -n "$H" ] || die "비밀번호 해시를 만들지 못했습니다"
