@@ -40,9 +40,11 @@ export class Session {
   }
 }
 
+/** 테스트 전용 컨테이너(compose.itest.yaml)만 쓴다. 실패하면 예외를 던져 스크립트가 0이 아닌 코드로 끝난다 */
+export const DB_CONTAINER = 'alley-crm-itest-mysql';
 export function sql(q) {
-  const out = execFileSync('docker', ['exec', 'alley-crm-mysql', 'sh', '-c',
-    `mysql -uroot -p"$MYSQL_ROOT_PASSWORD" -N -B --default-character-set=utf8mb4 $MYSQL_DATABASE -e "${q.replace(/"/g, '\\"')}" 2>/dev/null`], { encoding: 'utf8' });
+  const out = execFileSync('docker', ['exec', DB_CONTAINER, 'sh', '-c',
+    `MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot -N -B --default-character-set=utf8mb4 $MYSQL_DATABASE -e "${q.replace(/"/g, '\\"')}"`], { encoding: 'utf8' });
   return out.trim() === '' ? [] : out.trim().split('\n').map((l) => l.split('\t'));
 }
 export const one = (q) => sql(q)[0]?.[0];
@@ -53,7 +55,7 @@ export function check(name, ok, detail = '') {
 }
 
 /** 지갑 잔액 = 거래 합, 회원 예약별 예약금 순지출이 상태와 맞는지 */
-export const startId = +(execFileSync('docker', ['exec', 'alley-crm-mysql', 'sh', '-c', 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" -N -B $MYSQL_DATABASE -e "SELECT COALESCE(MAX(id),0) FROM reservation" 2>/dev/null'], { encoding: 'utf8' }).trim());
+export const startId = +one('SELECT COALESCE(MAX(id),0) FROM reservation');
 export function invariants(tag, minId = startId) {
   const bad = sql(`SELECT w.id, w.owner_type, w.owner_id, w.balance, COALESCE(SUM(t.amount),0) s FROM wallet w
     LEFT JOIN wallet_tx t ON t.wallet_id = w.id GROUP BY w.id HAVING w.balance <> s`);

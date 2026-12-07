@@ -1,13 +1,25 @@
 # 통합 테스트 (로컬 격리 DB)
 
-실제 백엔드 · 실제 화면을 띄워 예약 · 방문 · 환불 · 정산 · 동시성 · 휴업(D30) · 쿠폰 · 비회원 흐름을 확인한다. 테스트 데이터는 로컬 Docker MySQL에만 만든다.
+실제 백엔드 · 실제 화면을 띄워 예약 · 방문 · 환불 · 정산 · 동시성 · 휴업(D30) · 쿠폰 · 비회원 흐름을 확인한다. 테스트 데이터는 **테스트 전용 컨테이너**(`compose.itest.yaml`)에만 만든다.
 
-> **배포 DB · 시연 DB에서 돌리지 않는다.** `run-all.sh`는 시드 초기화(`reset-all-data`)로 백엔드 설정의 DB를 전부 지운다. `MYSQL_HOST`가 localhost가 아니거나 `SPRING_PROFILES_ACTIVE`에 `prod`가 있으면 멈춘다. 배포용 환경 변수를 넣어 둔 셸에서는 실행하지 않는다.
+> **개발용 로컬 DB · 시연 DB · 배포 DB에서 돌리지 않는다.** `run-all.sh`는 시드 초기화(`reset-all-data`)로 DB를 전부 지운다. 그래서 지우기 전에 아래를 모두 확인하고, 하나라도 어긋나면 아무것도 지우지 않고 종료 코드 2로 멈춘다.
+>
+> 1. 셸: `SPRING_PROFILES_ACTIVE`에 `prod`가 없고, `BASE`가 `http://localhost` · `http://127.0.0.1`이다.
+> 2. 컨테이너: `alley-crm-itest-mysql`이 켜져 있고, 테스트 전용 표시(label `alley-crm.itest=true`) · DB 이름 `alley_itest` · 포트 3317이 모두 맞다. 개발용 `alley-crm-mysql`은 쓰지 않는다.
+> 3. 백엔드 연결 대상: 테스트 DB에만 임시 계정을 넣고 `BASE` 백엔드로 로그인해 본다. 백엔드가 다른 DB(개발용 · 시연 DB)에 붙어 있으면 로그인이 안 되어 멈춘다. 임시 계정은 바로 지운다.
+> 4. 시드 초기화는 `.env` 값 대신 테스트 DB 접속 값(127.0.0.1:3317 · `alley_itest`)을 환경 변수로 못박아 실행한다.
 
 ## 준비
 
-1. 저장소 루트에서 `docker compose up -d --wait` (컨테이너 `alley-crm-mysql`)
-2. 백엔드: `cd backend && DEMO_TOOLS_ENABLED=true ./gradlew bootRun` (8080, 시연 시계를 쓴다)
+1. 테스트 DB: 저장소 루트에서 `docker compose -f tools/itest/compose.itest.yaml up -d --wait`
+   - 컨테이너 `alley-crm-itest-mysql`, 포트 `127.0.0.1:3317`. 데이터는 메모리(tmpfs)에만 있어 `docker compose -f tools/itest/compose.itest.yaml down`으로 내리면 사라진다.
+   - 개발용 `docker compose up`(alley-crm-mysql)과 따로 돌아가며 서로의 데이터를 건드리지 않는다.
+2. 백엔드를 **테스트 DB에 붙여** 띄운다(8080, 시연 시계를 쓴다):
+   ```bash
+   cd backend
+   DEMO_TOOLS_ENABLED=true MYSQL_HOST=127.0.0.1 MYSQL_PORT=3317 MYSQL_DATABASE=alley_itest MYSQL_USER=itest MYSQL_PASSWORD=itestpw ./gradlew bootRun
+   ```
+   환경 변수가 `.env` 값보다 먼저라서, 이렇게 띄우면 `.env`가 개발용 DB를 가리켜도 테스트 DB에 붙는다. 처음 띄울 때 Flyway가 스키마를 만든다.
 3. 프론트(화면 흐름만): `cd frontend && npm run dev -- --port 5180` (다른 주소면 `UI=http://localhost:포트`)
 4. 이 폴더에서 한 번만: `npm install && npx playwright install chromium`
 5. Docker로 `httpd:2.4-alpine` 이미지를 받을 수 있어야 한다(비밀번호 해시 생성)
@@ -18,9 +30,16 @@
 bash tools/itest/run-all.sh
 ```
 
-순서: 시드 초기화(백엔드 seed 프로필) → 시드 계정 비밀번호를 `localpw`로 · 사장님 계정이 없는 가게에 `itowner<가게ID>` 계정 추가 → API 연동 t1 ~ t5 → 화면 흐름 3개. 실패한 검사만 `FAIL`로 보인다.
+순서: 안전 확인(위 1 ~ 3) → 시드 초기화(백엔드 seed 프로필, 테스트 DB) → 시드 계정 비밀번호를 `localpw`로 · 사장님 계정이 없는 가게에 `itowner<가게ID>` 계정 추가 → API 연동 t1 ~ t5 → 화면 흐름 3개.
 
-하나만 다시 돌릴 때는 이 폴더에서 `node t3-visit-settle.mjs`처럼 실행한다. 다만 앞 실행이 남긴 데이터(확정한 달, 처리한 신고 등)에 따라 달라지니, 결과를 기록할 때는 `run-all.sh`로 깨끗한 시드부터 돈다. `ui-assoc`는 2027-01 정산을 확정하므로 시드 한 번에 한 번만 돈다.
+결과와 종료 코드:
+
+- 화면에는 스크립트별 `통과` 줄과 실패한 검사(`FAIL`)만 보인다. 전체 출력은 `out/<스크립트>.log`.
+- 검사 실패, SQL 실행 오류, 스크립트 예외가 하나라도 있으면 그 스크립트를 실패로 모으고, 끝에 `== 실패: …`를 찍고 **종료 코드 1**로 끝난다. 모두 통과하면 `== 전체 통과`, 종료 코드 0.
+- 안전 확인 · 시드 · 계정 설정에서 멈추면 **종료 코드 2**(테스트는 돌지 않는다).
+- 일부만 돌릴 때: `ITEST_ONLY="t1-money t3-visit-settle" bash tools/itest/run-all.sh` (안전 확인 · 시드는 똑같이 한다).
+
+하나만 다시 돌릴 때는 이 폴더에서 `node t3-visit-settle.mjs`처럼 실행한다(테스트 DB 컨테이너에만 SQL을 보낸다). 다만 앞 실행이 남긴 데이터(확정한 달, 처리한 신고 등)에 따라 달라지니, 결과를 기록할 때는 `run-all.sh`로 깨끗한 시드부터 돈다. `ui-assoc`는 2027-01 정산을 확정하므로 시드 한 번에 한 번만 돈다.
 
 Windows Git Bash에서는 `/` 경로가 바뀌지 않게 `MSYS_NO_PATHCONV=1`을 붙인다(`run-all.sh`는 이미 붙인다).
 
@@ -58,3 +77,12 @@ Windows Git Bash에서는 `/` 경로가 바뀌지 않게 `MSYS_NO_PATHCONV=1`을
   - 휴업 기간 백필: 최종 탈퇴한 가게는 넣지 않고, `changed_at`이 NULL이면 마이그레이션 시각을 쓴다.
   - `StoreClosureHistory`는 기간 테이블을 먼저 보고, 기간이 없는 가게만 기존 컬럼으로 대신한다.
 - **실행 뒤 동작:** 같은 DB로 t1 ~ t4(휴업 미리보기 · 확정 · 연장 · 재개 · 재개 지연 · 휴업 취소 환불 · 쿠폰 복원)를 돌려 모두 통과했다.
+
+## 안전장치 · 실패 처리 검증 (12-07)
+
+| 상황 | 결과 |
+| --- | --- |
+| 테스트 컨테이너 없음 · `BASE`가 외부 주소 · `SPRING_PROFILES_ACTIVE=prod` | 각각 종료 코드 2로 멈춤 |
+| 백엔드가 개발용 DB에 붙음(테스트 DB 스키마 없음 / 있음) | 종료 코드 2로 멈춤. 개발용 DB 예약 수 2989건 그대로, 임시 계정 남지 않음 |
+| 백엔드가 테스트 DB에 붙음 → `ITEST_ONLY=t1-money` | 시드 · t1 30/30, 종료 코드 0 |
+| 검사 실패 1건 · 잘못된 SQL 1건 · 정상 1건을 같이 실행 | 실패 2건을 모아 `== 실패: …`, 종료 코드 1 |
