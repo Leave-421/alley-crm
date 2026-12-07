@@ -226,7 +226,7 @@ class SeedLoaderIntegrationTest {
         assertThat(count("customer")).isEqualTo(80);
         assertThat(count("reservation"))
                 .isEqualTo(result.demoReservations().reservations() + result.demoUpcoming().reservations()
-                        + result.demoClosures().reservationsAdded()).isPositive();
+                        + result.demoClosures().reservationsAdded() + result.todayCourseVisits()).isPositive();
         assertThat(countReal("customer")).isZero();
         assertThat(countReal("reservation")).isZero();
         // 시각 칸은 UTC. 운영 시간대(KST)로 바꿔 지난 기록(방문 · 취소)이 학기 중 9 ~ 11월(어제까지)인지 본다

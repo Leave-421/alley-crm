@@ -122,6 +122,7 @@ class SeedRunner {
         DemoClosureSeeder.Result closures = result.demoClosures();
         log.info("[seed] 휴업 · 운영 중단 사례 {}, 휴업 취소 {}건 · 환불 {}원, 운영 중단으로 적용 취소된 쿠폰 {}장", closures.cases(), closures.canceled(),
                 closures.refunded(), closures.closedCouponsCanceled());
+        log.info("[seed] 평일 오늘의 코스 보완 방문 {}건", result.todayCourseVisits());
     }
 
     private void logPlan(SeedRegionData data) {

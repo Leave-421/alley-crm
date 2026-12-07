@@ -1,6 +1,7 @@
 package com.alleycrm.seed;
 
 import com.alleycrm.common.time.ServiceTime;
+import com.alleycrm.store.StoreService;
 import java.sql.PreparedStatement;
 import java.sql.Statement;
 import java.time.Instant;
@@ -9,9 +10,11 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -34,10 +37,12 @@ class DemoReservationSeeder {
 
     private final JdbcTemplate jdbc;
     private final DemoDataProperties properties;
+    private final StoreService stores;
 
-    DemoReservationSeeder(JdbcTemplate jdbc, DemoDataProperties properties) {
+    DemoReservationSeeder(JdbcTemplate jdbc, DemoDataProperties properties, StoreService stores) {
         this.jdbc = jdbc;
         this.properties = properties;
+        this.stores = stores;
     }
 
     /**
@@ -70,6 +75,22 @@ class DemoReservationSeeder {
         int canceled = (int) plan.reservations().stream().filter(r -> "canceled".equals(r.status())).count();
         return new Result(plan.customers().size(), plan.reservations().size(), canceled,
                 plan.reservations().size() - canceled, plan, customerIds, reservationIds);
+    }
+
+    int addShowcaseVisits(SeedRegionData data, RegionStoreSeeder.Result regionStores, Result history) {
+        List<Long> candidates = jdbc.queryForList("""
+                SELECT id FROM store WHERE region_id = ? AND join_status = 'approved'
+                    AND business_status = 'open' AND reservation_enabled = TRUE
+                """, Long.class, regionStores.regionId());
+        Map<Long, String> statuses = stores.effectiveStatuses(candidates);
+        Set<String> bookableCodes = regionStores.storeIdsByCode().entrySet().stream()
+                .filter(entry -> "open".equals(statuses.get(entry.getValue())))
+                .map(Map.Entry::getKey).collect(Collectors.toSet());
+        Set<String> reservationNos = new HashSet<>(jdbc.queryForList("SELECT reservation_no FROM reservation", String.class));
+        List<DemoReservationPlanner.Reservation> visits = DemoReservationPlanner.showcaseVisits(
+                data.stores(), history.plan(), properties.randomSeed(), bookableCodes, reservationNos);
+        insertReservations(visits, history.customerIds(), regionStores.storeIdsByCode());
+        return visits.size();
     }
 
     private long insertCustomer(DemoReservationPlanner.Customer c, List<DemoReservationPlanner.Reservation> mine) {

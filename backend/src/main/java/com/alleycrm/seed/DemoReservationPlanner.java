@@ -95,6 +95,23 @@ public final class DemoReservationPlanner {
         return new DemoReservationPlanner(stores, period, seed).build(customerCount);
     }
 
+    /** 기존 예약·추천·쿠폰 계획을 만든 뒤 별도 난수 흐름으로 평일 시연 동선을 보완한다. */
+    static List<Reservation> showcaseVisits(List<SeedRegionData.Store> stores, Plan history, long seed,
+            Set<String> bookableCodes, Set<String> reservationNos) {
+        DemoReservationPlanner planner = new DemoReservationPlanner(stores, history.period(), seed);
+        List<Reservation> reservations = new ArrayList<>(history.reservations());
+        Map<String, Integer> teamsPerSlot = new HashMap<>();
+        Map<String, SeedRegionData.Store> byCode = new HashMap<>();
+        stores.forEach(store -> byCode.put(store.code(), store));
+        for (Reservation reservation : reservations) {
+            LocalDateTime start = LocalDateTime.ofInstant(reservation.startAt(), SERVICE_ZONE);
+            teamsPerSlot.merge(slotKey(byCode.get(reservation.storeCode()), start), 1, Integer::sum);
+        }
+        planner.new SameDayVisits(history.customers(), reservations, teamsPerSlot, reservationNos)
+                .addShowcaseVisits(bookableCodes);
+        return List.copyOf(reservations.subList(history.reservations().size(), reservations.size()));
+    }
+
     private Plan build(int customerCount) {
         List<Customer> customers = new ArrayList<>();
         for (int i = 0; i < customerCount; i++) {
@@ -350,6 +367,7 @@ public final class DemoReservationPlanner {
     static final int COURSE_MIN_CUSTOMERS = 5;
     static final int COURSE_MAX_CUSTOMERS = 12;
     private static final int COURSE_ATTEMPTS = 600;
+    private static final int SHOWCASE_CUSTOMERS = 6;
 
     /**
      * 오늘의 코스 동선 틀: 요일 구분 · 첫 방문 시각대 · 가게 3곳(시드 코드). 칸마다 첫 가게가 다른 동선을 3개 둔다(오늘의 코스 최대 3개가 다 차게).
@@ -378,6 +396,13 @@ public final class DemoReservationPlanner {
             new CourseTemplate(true, 17, 21, List.of("S09", "S07", "S14")),
             new CourseTemplate(true, 17, 21, List.of("S03", "S07", "S11")));
 
+    // 평일 오후·저녁에 휴업 시연 가게가 포함된 기존 동선을 보완한다. 주말과 점심의 원래 계획은 그대로 쓴다.
+    private static final List<CourseTemplate> SHOWCASE_COURSES = List.of(
+            new CourseTemplate(false, 14, 17, List.of("S05", "S08", "S01")),
+            new CourseTemplate(false, 14, 17, List.of("S08", "S07", "S05")),
+            new CourseTemplate(false, 17, 21, List.of("S01", "S08", "S05")),
+            new CourseTemplate(false, 17, 21, List.of("S05", "S07", "S01")));
+
     /** 기존 계획에 같은 날 이어 방문을 더한다. 손님 · 날짜별로 이미 있는 예약을 보고, 사이에 다른 방문이 끼지 않게 한다. */
     private final class SameDayVisits {
 
@@ -402,6 +427,69 @@ public final class DemoReservationPlanner {
         void add() {
             cafeToDessert();
             courses();
+        }
+
+        private void addShowcaseVisits(Set<String> bookableCodes) {
+            LocalDate firstUnsettledDay = period.lastConfirmedMonth().plusMonths(1).atDay(1);
+            LocalDate firstDay = firstUnsettledDay.isAfter(period.start()) ? firstUnsettledDay : period.start();
+            if (!firstDay.isBefore(period.end())) {
+                return;
+            }
+            // 어제부터 시작할 수 있는 재개 지연 구간과 이미 확정한 과거 월은 건드리지 않는다.
+            List<LocalDate> days = firstDay.datesUntil(period.end())
+                    .filter(day -> day.getDayOfWeek().getValue() <= DayOfWeek.FRIDAY.getValue()).toList();
+            if (days.isEmpty()) {
+                return;
+            }
+            Map<Integer, Instant> lastVisits = new HashMap<>();
+            for (Reservation reservation : reservations) {
+                if (reservation.visitedAt() != null) {
+                    lastVisits.merge(reservation.customerIndex(), reservation.visitedAt(),
+                            (first, second) -> first.isAfter(second) ? first : second);
+                }
+            }
+            for (CourseTemplate template : SHOWCASE_COURSES) {
+                if (bookableCodes.containsAll(template.storeCodes())) {
+                    addShowcaseCourse(template, days, lastVisits);
+                }
+            }
+        }
+
+        private void addShowcaseCourse(CourseTemplate template, List<LocalDate> days, Map<Integer, Instant> lastVisits) {
+            if (lastVisits.size() < SHOWCASE_CUSTOMERS) {
+                return;
+            }
+            List<SeedRegionData.Store> route = template.storeCodes().stream().map(byCode::get).toList();
+            Set<Integer> chosen = new HashSet<>();
+            for (int attempt = 0; attempt < COURSE_ATTEMPTS && chosen.size() < SHOWCASE_CUSTOMERS; attempt++) {
+                Customer customer = customers.get(random.nextInt(customers.size()));
+                Instant lastVisit = lastVisits.get(customer.index());
+                LocalDate day = days.get(random.nextInt(days.size()));
+                if (lastVisit == null || chosen.contains(customer.index()) || busy.containsKey(busyKey(customer, day))) {
+                    continue;
+                }
+                List<LocalDateTime> starts = routeStarts(route, day, template);
+                if (starts == null || starts.getLast().plusMinutes(5).atZone(SERVICE_ZONE).toInstant().isAfter(lastVisit)) {
+                    continue;
+                }
+                for (int i = 0; i < route.size(); i++) {
+                    bookShowcaseVisit(customer, route.get(i), starts.get(i));
+                }
+                chosen.add(customer.index());
+            }
+        }
+
+        private void bookShowcaseVisit(Customer customer, SeedRegionData.Store store, LocalDateTime start) {
+            teamsPerSlot.merge(slotKey(store, start), 1, Integer::sum);
+            Instant startAt = start.atZone(SERVICE_ZONE).toInstant();
+            Instant requestedAt = startAt.minus(1, ChronoUnit.HOURS);
+            int party = partySize(store);
+            Reservation reservation = new Reservation(reservationNo(reservationNos), customer.index(), store.code(),
+                    startAt, party, requestedAt, "visited", null, requestedAt.plus(5, ChronoUnit.MINUTES),
+                    startAt.plus(5, ChronoUnit.MINUTES), null, visitAmount(store.category(), party),
+                    store.depositPerPerson() * party);
+            reservations.add(reservation);
+            markBusy(reservation);
         }
 
         /** NFR-08 패턴 1: 방문한 카페 예약마다 연령대별 비율로 같은 날 바로 다음 방문을 디저트로. */
