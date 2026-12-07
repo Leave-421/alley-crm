@@ -4,7 +4,10 @@ import { getClock } from '@/api/demoClock.js';
 /** 화면을 열어 둔 동안 '지금'을 다시 계산하는 간격(B34 #562) */
 const TICK_MS = 30_000;
 
-/** 서버 기준 '지금'(ms). 시연 시계(D18)를 켜면 서버 시각이 앞당겨져 있어서 먼저 묻고, 시연 도구가 꺼져 있거나(404) 실패하면 기기 시각 */
+/**
+ * 서버 기준 '지금'(ms). 시연 시계(D18)를 켜면 서버 시각이 앞당겨져 있어서 먼저 묻는다.
+ * 로그인한 계정과 비회원 제한 세션은 물을 수 있다(D18 GET, #560). 로그인 안 함(401) · 시연 도구가 꺼져 있음(404) · 실패면 기기 시각.
+ */
 export function loadServerNowMs() {
   return getClock()
     .then((clock) => Date.parse(clock.now))
@@ -14,7 +17,7 @@ export function loadServerNowMs() {
 
 /**
  * 손님 화면의 '지금'(예정 · 지난 예약, 지연 입력 기한). 브라우저 시계 대신 서버(시연) 시각을 쓴다.
- * enabled가 false면(로그인 안 함 — 시연 시계 조회는 로그인 필요) 묻지 않고 null. 받기 전에도 null.
+ * enabled가 false면(그 화면을 볼 수 없는 세션 — 예: 내 예약에 로그인 안 한 손님) 묻지 않고 null. 받기 전에도 null.
  *
  * 한 번 받은 서버 시각과 기기 시각의 차이(offset)를 두고, 화면을 열어 둔 동안 TICK_MS마다 기기 시각 + 차이로 다시 계산한다.
  * 다시 보이거나(visibilitychange) 창에 돌아오면(focus) 서버 시각을 다시 받아 차이를 맞춘다(시연 시계를 그사이 바꿨을 수 있음).
