@@ -33,19 +33,19 @@ export const customerRoutes = [
       { path: 'alleys/:alley/coupon', handle: { title: '예약 혜택' }, element: <CouponOfferPage /> },
       // 다음 코스 예약(G-03): G-02 완료 화면의 '다음 코스로 예약하기' → ?store=추천가게ID&proposal=정식제안ID
       { path: 'reservations/:reservationId/next', handle: { title: '다음 코스 예약' }, element: <NextCoursePage /> }, // G-03 A10
-      { path: 'reservations', handle: { title: '내 예약' }, element: <MyReservationsPage /> }, // G-04 A11
+      { path: 'reservations', handle: { title: '내 예약', headerHeading: true }, element: <MyReservationsPage /> }, // G-04 A11
       { path: 'reservations/:reservationId/change', handle: { title: '예약 변경' }, element: <ChangeReservationPage /> }, // G-05 A12
-      { path: 'reservations/route', handle: { title: '길찾기' }, element: <RoutePage /> }, // G-06 A18
+      { path: 'reservations/route', handle: { title: '길찾기', headerHeading: true }, element: <RoutePage /> }, // G-06 A18
       { path: 'reservations/:reservationId/delay', handle: { title: '늦을 것 같아요' }, element: <DelayPage /> }, // G-07 A19
       // 마이(G-10)는 비회원에게도 '로그인하고 쿠폰 받기'를 보여줘서 가드를 걸지 않는다(회원 부분은 화면이 나눈다)
-      { path: 'my', handle: { title: '마이' }, element: <MyPage /> }, // G-10 A14
-      { path: 'my/coupons', handle: { title: '내 쿠폰' }, element: <MyCouponsPage /> }, // G-10 쿠폰함 A17
-      { path: 'my/activity', handle: { title: '활동 기록' }, element: <ActivityPage /> }, // G-16 A26
-      { path: 'policy', handle: { title: '정책 · 개인정보' }, element: <PolicyPage /> }, // G-12 A16
-      { path: 'notifications', handle: { title: '알림함' }, element: <NotificationsPage /> }, // G-11 A15(사장님 O-10과 같은 화면)
+      { path: 'my', handle: { title: '마이', headerHeading: true }, element: <MyPage /> }, // G-10 A14
+      { path: 'my/coupons', handle: { title: '내 쿠폰', headerHeading: true }, element: <MyCouponsPage /> }, // G-10 쿠폰함 A17
+      { path: 'my/activity', handle: { title: '활동 기록', headerHeading: true }, element: <ActivityPage /> }, // G-16 A26
+      { path: 'policy', handle: { title: '정책 · 개인정보', headerHeading: true }, element: <PolicyPage /> }, // G-12 A16
+      { path: 'notifications', handle: { title: '알림함', headerHeading: true }, element: <NotificationsPage /> }, // G-11 A15(사장님 O-10과 같은 화면)
       // 비회원 예약 조회(G-13): 로그인 화면(G-08) · G-02 완료 화면에서 진입. 알림은 같은 알림함을 비회원 모드로 연다
       { path: 'guest-reservation', handle: { title: '비회원 예약 조회' }, element: <GuestReservationPage /> }, // G-13 A13
-      { path: 'guest-reservation/notifications', handle: { title: '알림함' }, element: <NotificationsPage guest /> },
+      { path: 'guest-reservation/notifications', handle: { title: '알림함', headerHeading: true }, element: <NotificationsPage guest /> },
       { path: 'guest-reservation/:reservationId/change', handle: { title: '예약 변경' }, element: <ChangeReservationPage guest /> }, // G-13 → G-05(비회원)
       { path: 'guest-reservation/:reservationId/delay', handle: { title: '늦을 것 같아요' }, element: <DelayPage guest /> }, // G-13 · 리마인드 → G-07(비회원, #573)
     ],
