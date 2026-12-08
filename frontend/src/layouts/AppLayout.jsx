@@ -12,11 +12,14 @@ import styles from './AppLayout.module.css';
  * menu.sidebar가 있는 영역(손님 · 사장님 · 상인회)은 넓은 화면(1024px~)에서 왼쪽 사이드바 + 본문 두 단이 되고 하단 탭을 숨긴다.
  * menu는 layouts/menus.js의 CUSTOMER_MENU · OWNER_MENU · ASSOCIATION_MENU 중 하나.
  * 제목은 라우트의 handle.title(가장 안쪽 것), 없으면 menu.defaultTitle.
+ * 화면 안에 큰 제목(h1)이 없는 라우트는 handle.headerHeading: true로 머리말 제목을 h1으로 그린다(화면마다 h1 하나 — h1이 있는 화면과 겹치지 않게).
  * 알림 아이콘에는 안 읽은 알림 수 배지(#292, C14 unreadCount)를 붙인다.
  * 오른쪽 끝의 '프로필 · 역할 전환' 아이콘은 시연 도구(/demo, B20)로 간다(확정 목업과 같음).
  */
 export default function AppLayout({ menu }) {
-  const title = useRouteTitle() ?? menu.defaultTitle;
+  const route = useRouteTitle();
+  const title = route?.title ?? menu.defaultTitle;
+  const TitleTag = route?.headerHeading ? 'h1' : 'div';
   const unread = useUnreadCount(Boolean(menu.notificationsTo));
   const hasUnread = unread !== null && unread > 0;
   const withSidebar = Boolean(menu.sidebar);
@@ -26,11 +29,11 @@ export default function AppLayout({ menu }) {
       {withSidebar && <Sidebar menu={menu} unread={unread ?? 0} />}
       <div className={styles.main}>
         <header className={styles.header}>
-          <div className={title === menu.defaultTitle ? `${styles.title} ${styles.titleBrand}` : styles.title}>
+          <TitleTag className={title === menu.defaultTitle ? `${styles.title} ${styles.titleBrand}` : styles.title}>
             {group && group !== title && title !== menu.defaultTitle && <span className={styles.crumbGroup}>{group}</span>}
             {title === menu.defaultTitle ? <Logo className={styles.titleLogo} /> : title}
             {menu.areaChip && <span className={styles.chip}>{menu.areaChip}</span>}
-          </div>
+          </TitleTag>
           <div className={styles.headerActions}>
             {menu.notificationsTo && (
               <Link
@@ -97,11 +100,12 @@ function useSidebarGroup(sidebar) {
   return hit?.label ?? null;
 }
 
+/** 가장 안쪽 handle.title과 같은 라우트의 headerHeading. 제목이 없으면 null */
 function useRouteTitle() {
   const matches = useMatches();
   for (let i = matches.length - 1; i >= 0; i -= 1) {
-    const title = matches[i].handle?.title;
-    if (title) return title;
+    const handle = matches[i].handle;
+    if (handle?.title) return { title: handle.title, headerHeading: Boolean(handle.headerHeading) };
   }
   return null;
 }

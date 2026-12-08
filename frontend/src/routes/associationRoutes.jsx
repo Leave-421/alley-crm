@@ -37,7 +37,7 @@ export const associationRoutes = [
           { path: 'settlement/coupons', handle: { title: '상인회 쿠폰' }, element: <AssociationCouponsPage /> },
           // A-11 신고 처리(B28, 번호 임시). 처리 안 된 신고가 있으면 정산을 확정할 수 없어 '정산' 탭 안, A-04에서 진입(배치는 B가 정함)
           { path: 'settlement/reports', handle: { title: '신고 처리' }, element: <VisitReportsPage /> },
-          { path: 'settlement/fund', handle: { title: '공동 기금 적립 내역' }, element: <FundLedgerPage /> }, // A-07 A28
+          { path: 'settlement/fund', handle: { title: '공동 기금 적립 내역', headerHeading: true }, element: <FundLedgerPage /> }, // A-07 A28
           // A-08 정보 공유 설정 · A-09 탈퇴 처리(B21). A-05 가게 관리에서 진입('가게 성과' 탭 안)
           { path: 'stores/manage/share', handle: { title: '정보 공유 설정' }, element: <SharePolicyPage /> },
           { path: 'stores/manage/withdrawals', handle: { title: '탈퇴 처리' }, element: <StoreWithdrawalsPage /> },
